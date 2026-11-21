@@ -12,3 +12,7 @@
 - Pisz krótki, modularny kod w nowoczesnym Luau (`task.wait`, `task.spawn`, `task.defer` zamiast starego `wait`/`spawn`).
 - Nie modyfikuj ani nie usuwaj działających plików spoza bieżącego zadania.
 - Po każdej zmianie napisz krótko po polsku, które pliki zmieniłeś i jak to przetestować w Studio.
+
+## Dokumentacja
+- Przed rozpoczęciem każdego zadania przeczytaj odpowiednie pliki z folderu `docs/`.
+- Po zakończeniu etapu odhacz go w `docs/04-Zadania.md`.
