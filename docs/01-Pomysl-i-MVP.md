@@ -1,21 +1,24 @@
-# Stacja Meteorów — Pomysł i MVP
+# Meteor Station — Concept & MVP
+
+## Język gry
+- Cała gra (UI, nazwy przedmiotów, leaderstats, komunikaty, ProximityPrompt) jest w 100% po **ANGIELSKU**.
 
 ## Główna pętla rozgrywki
-1. Gracz trenuje **Siłę** machając kilofem.
-2. W kraterze spadają meteory (5 poziomów rzadkości). Gracz rozbija meteor kilofem.
-3. Po rozbiciu meteoru gracz podnosi **Skałę na plecy** (lekko zwalnia) i niesie ją na swoją działkę.
-4. Na działce wrzuca skałę do **Inkubatora**. Po krótkim odliczaniu wykluwa się **Ziutek**.
-5. Ziutek trafia na wolne stanowisko na działce i pasywnie generuje **Kasę ($/s)**.
-6. Za Kasę gracz kupuje lepsze kilofy (wyższy mnożnik treningu i obrażeń) oraz ulepszenia działki.
+1. Gracz staje na **Training Pad** (strefa treningu przy bazie, działa jak bieżnia) — **Strength** nabija się automatycznie co 0.5s.
+2. W kraterze spadają meteory (5 poziomów rzadkości). Gracz rozbija je kilofem (im wyższy Strength i lepszy kilof, tym szybciej).
+3. Po rozbiciu meteoru gracz podnosi **Meteor Rock** na plecy (lekko zwalnia) i niesie na swoją działkę.
+4. Na działce wrzuca skałę do **Incubator**. Po odliczaniu wykluwa się **Goober** (kosmiczny stworek).
+5. Goober trafia na wolny slot na działce i pasywnie generuje **Cash ($/s)**.
+6. Za Cash gracz kupuje lepsze **Pickaxes** (wyższy mnożnik treningu i obrażeń).
 
-## Zakres MVP (Wersja 1.0 — robimy najpierw)
-- Trening Siły + HUD (Siła i Kasa) + sklep z 5 kilofami.
-- Spadanie meteorów w kraterze (5 tierów), HP i podnoszenie skały na plecy.
-- Automatyczne przypisywanie działki graczowi + Inkubator z odliczaniem.
-- Wykluwanie Ziutków na slotach + pasywna Kasa + sprzedawanie słabszych Ziutków.
+## Zakres MVP (Wersja 1.0)
+- Strefa auto-treningu (`TrainingPad`), HUD (Strength & Cash) i config 5 kilofów.
+- Testowa mapa + spawner 5 meteorów w kraterze, HP i noszenie skały na plecach.
+- Przypisywanie działki + działający Incubator z odliczaniem.
+- Wykluwanie Gooberów na slotach + pasywny Cash + sprzedaż + sklep z kilofami.
 - Zapis postępu (DataStore).
 
 ## Faza 2 (Po działającym MVP)
-- Eventy pogodowe na serwerze i świecące mutacje Ziutków.
-- Płatne produkty (Developer Products): **Stun/Ragdoll wybranego gracza** na kilka sekund oraz **Zrzut Rzadkiego Meteoru / Eventu** dla całego serwera.
+- Eventy pogodowe na serwerze i świecące mutacje Gooberów.
+- Developer Products za Robuxy: **Stun/Ragdoll** wybranego gracza oraz **Server Meteor Event**.
 - Zarabianie offline + efekty wizualne i dźwięki (juice).

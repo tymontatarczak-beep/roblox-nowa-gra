@@ -1,105 +1,147 @@
 --!strict
--- HUD: liczniki Siły i Kasy + pływający napis "+X Siły"
+-- English HUD: Strength/Cash panel, floating gains, training indicator, pad billboard
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Hud = {}
 
 local function formatNumber(n: number): string
-	local s = tostring(math.floor(n))
-	local formatted = s:reverse():gsub("(%d%d%d)", "%1 "):reverse()
-	return (formatted:gsub("^ ", ""))
+	local s = tostring(math.floor(n + 0.5))
+	local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	if formatted:sub(1, 1) == "," then
+		formatted = formatted:sub(2)
+	end
+	return formatted
 end
 
-local function makeLabel(parent: Instance, text: string, y: number, color: Color3): TextLabel
+local function corner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function makeLabel(parent: Instance, y: number, color: Color3): TextLabel
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -20, 0, 30)
-	label.Position = UDim2.new(0, 10, 0, y)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
-	label.TextSize = 24
+	label.Position = UDim2.new(0, 14, 0, y)
+	label.Size = UDim2.new(1, -28, 0, 30)
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 22
 	label.TextColor3 = color
 	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.Text = text
 	label.Parent = parent
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1.5
-	stroke.Color = Color3.new(0, 0, 0)
-	stroke.Parent = label
 	return label
 end
 
-local function floatText(gui: ScreenGui, amount: number)
-	local label = Instance.new("TextLabel")
-	label.AnchorPoint = Vector2.new(0.5, 0.5)
-	label.Size = UDim2.fromOffset(200, 40)
-	label.Position = UDim2.new(0.5, math.random(-40, 40), 0.5, -60)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
-	label.TextSize = 28
-	label.TextColor3 = Color3.fromRGB(255, 200, 60)
-	label.Text = "+" .. formatNumber(amount) .. " Siły"
-	label.Parent = gui
+local function setupPadBillboard()
+	local pad = workspace:WaitForChild("TrainingPad") :: BasePart
+	local board = Instance.new("BillboardGui")
+	board.Name = "TrainingZoneLabel"
+	board.Adornee = pad
+	board.Size = UDim2.fromOffset(240, 50)
+	board.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	board.AlwaysOnTop = true
+	board.MaxDistance = 150
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2
-	stroke.Color = Color3.new(0, 0, 0)
-	stroke.Parent = label
-
-	local info = TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(label, info, {
-		Position = label.Position - UDim2.fromOffset(0, 70),
-		TextTransparency = 1,
-	}):Play()
-	TweenService:Create(stroke, info, { Transparency = 1 }):Play()
-	task.delay(0.85, label.Destroy, label)
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.GothamBlack
+	text.Text = "TRAINING ZONE"
+	text.TextScaled = true
+	text.TextColor3 = Color3.fromRGB(255, 255, 255)
+	text.TextStrokeTransparency = 0
+	text.Parent = board
+	board.Parent = pad
 end
 
 function Hud.Init()
 	local player = Players.LocalPlayer
-
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "StatsHud"
+	gui.Name = "MainHud"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
-
-	local frame = Instance.new("Frame")
-	frame.Size = UDim2.fromOffset(240, 80)
-	frame.Position = UDim2.fromOffset(10, 10)
-	frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
-	frame.BackgroundTransparency = 0.25
-	frame.BorderSizePixel = 0
-	frame.Parent = gui
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = frame
-
-	local strengthLabel = makeLabel(frame, "💪 Siła: 0", 5, Color3.fromRGB(255, 200, 60))
-	local cashLabel = makeLabel(frame, "💰 Kasa: 0 $", 42, Color3.fromRGB(110, 230, 110))
-
 	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local panel = Instance.new("Frame")
+	panel.Position = UDim2.new(0, 16, 0, 16)
+	panel.Size = UDim2.fromOffset(220, 84)
+	panel.BackgroundColor3 = Color3.fromRGB(25, 28, 40)
+	panel.BackgroundTransparency = 0.15
+	panel.Parent = gui
+	corner(panel, 12)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(0, 170, 255)
+	stroke.Thickness = 2
+	stroke.Parent = panel
+
+	local strengthLabel = makeLabel(panel, 8, Color3.fromRGB(255, 255, 255))
+	local cashLabel = makeLabel(panel, 44, Color3.fromRGB(120, 255, 130))
+
+	-- Training indicator
+	local indicator = Instance.new("TextLabel")
+	indicator.Position = UDim2.new(0, 16, 0, 108)
+	indicator.Size = UDim2.fromOffset(160, 28)
+	indicator.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+	indicator.Font = Enum.Font.GothamBold
+	indicator.TextSize = 16
+	indicator.Text = "TRAINING ACTIVE"
+	indicator.TextColor3 = Color3.new(1, 1, 1)
+	indicator.Visible = false
+	indicator.Parent = gui
+	corner(indicator, 8)
 
 	local leaderstats = player:WaitForChild("leaderstats")
 	local strength = leaderstats:WaitForChild("Strength") :: NumberValue
 	local cash = leaderstats:WaitForChild("Cash") :: NumberValue
 
-	local lastStrength = strength.Value
-	strengthLabel.Text = "💪 Siła: " .. formatNumber(strength.Value)
-	cashLabel.Text = "💰 Kasa: " .. formatNumber(cash.Value) .. " $"
+	local function refresh()
+		strengthLabel.Text = "Strength: " .. formatNumber(strength.Value)
+		cashLabel.Text = "Cash: $" .. formatNumber(cash.Value)
+	end
+	refresh()
+	strength.Changed:Connect(refresh)
+	cash.Changed:Connect(refresh)
 
-	strength.Changed:Connect(function(value)
-		strengthLabel.Text = "💪 Siła: " .. formatNumber(value)
-		local delta = value - lastStrength
-		lastStrength = value
-		if delta > 0 then
-			floatText(gui, delta)
+	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("StrengthGained") :: RemoteEvent
+	local lastGain = 0
+	remote.OnClientEvent:Connect(function(gain: number)
+		lastGain = os.clock()
+		indicator.Visible = true
+
+		local popup = Instance.new("TextLabel")
+		popup.AnchorPoint = Vector2.new(0.5, 0.5)
+		popup.Position = UDim2.new(0.5, math.random(-40, 40), 0.5, -60)
+		popup.Size = UDim2.fromOffset(220, 40)
+		popup.BackgroundTransparency = 1
+		popup.Font = Enum.Font.GothamBlack
+		popup.TextSize = 28
+		popup.Text = "+" .. formatNumber(gain) .. " Strength"
+		popup.TextColor3 = Color3.fromRGB(80, 200, 255)
+		popup.TextStrokeTransparency = 0.3
+		popup.Parent = gui
+
+		local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(popup, info, {
+			Position = popup.Position - UDim2.fromOffset(0, 70),
+			TextTransparency = 1,
+			TextStrokeTransparency = 1,
+		}):Play()
+		task.delay(1.05, function()
+			popup:Destroy()
+		end)
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			if indicator.Visible and os.clock() - lastGain > 0.9 then
+				indicator.Visible = false
+			end
 		end
 	end)
-	cash.Changed:Connect(function(value)
-		cashLabel.Text = "💰 Kasa: " .. formatNumber(value) .. " $"
-	end)
+
+	task.spawn(setupPadBillboard)
 end
 
 return Hud

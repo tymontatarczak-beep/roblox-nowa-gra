@@ -1,3 +1,2 @@
--- Punkt wejścia serwera: Stats musi wystartować przed PickaxeTool (atrybut kilofa)
+-- Server entry point (Stage 1: stats + auto-training)
 require(script.Stats).Init()
-require(script.PickaxeTool).Init()

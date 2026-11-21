@@ -16,3 +16,9 @@
 ## Dokumentacja
 - Przed rozpoczęciem każdego zadania przeczytaj odpowiednie pliki z folderu `docs/`.
 - Po zakończeniu etapu odhacz go w `docs/04-Zadania.md`.
+
+## Język gry
+- Odpowiadaj użytkownikowi po polsku, ale WSZYSTKIE teksty widoczne w grze (UI, leaderstats, nazwy przedmiotów, ProximityPrompt, komunikaty) muszą być wyłącznie po angielsku.
+
+## Język gry
+- Odpowiadaj użytkownikowi po polsku, ale WSZYSTKIE teksty widoczne w grze (UI, leaderstats, nazwy przedmiotów, ProximityPrompt, komunikaty) muszą być wyłącznie po angielsku.
