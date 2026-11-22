@@ -1,30 +1,42 @@
 --!strict
--- Compact, walled "simulator" map (Stage 2.5). Ground level is Y = 0 (every floor top = 0).
---   Workspace/SpawnZone   - 140 x 110 grass courtyard (Safe Zone) ringed by 32-stud cliffs, stalls + machines (visuals only)
---   Workspace/PlotSpawns  - 6 fenced bases (Plot_1..Plot_6), each with its own tagged "TrainingPad"
---   Workspace/MeteorZones - one closed ravine, Zone_1..Zone_N generated in a loop from MeteorConfig.Zones
+-- Spacious, walled "simulator" map (Stage 2.5).
+-- Strict Y-top hierarchy (prevents Z-fighting):
+--   Ground / biome floors: Y = 0.0
+--   Courtyard stone path:  Y = 0.08
+--   Boundary / zone lines: Y = 0.15
+--   Plot bases (1..6):     Y = 0.30
+--   SpawnLocation:         Y = 0.40
+--   TrainingPad frames:    Y = 0.50
+--   TrainingPads & glows:  Y = 0.60
 -- The whole map is rebuilt on every server start. Everything is Anchored.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
 
+-- Remove default Baseplate so it can never Z-fight with the map floor
+local defaultBaseplate = workspace:FindFirstChild("Baseplate")
+if defaultBaseplate then
+	defaultBaseplate:Destroy()
+end
+
 -- Layout ---------------------------------------------------------------------
 local WALL_H = 32
 local CAP_H = 3
-local COURT_HALF_X = 70 -- courtyard 140 (X) x 110 (Z)
-local COURT_HALF_Z = 55
+local COURT_HALF_X = 105 -- courtyard 210 (X) x 150 (Z)
+local COURT_HALF_Z = 75
 local COURT_WALL_T = 10
-local OPENING = 76 -- passage on the -Z side == ravine width
+local OPENING = 116 -- passage on the -Z side == ravine width
 local OPEN_HALF = OPENING / 2
 local RAVINE_WALL_T = 12
 
 local ZONE_W = OPENING
-local ZONE_L = 48
+local ZONE_L = 72
 local ZONE_START_Z = -COURT_HALF_Z
 
-local PLOT_SIZE = 34
-local PAD_SIZE = Vector3.new(10, 0.6, 10)
+local PLOT_SIZE = 38
+local PLOT_FLOOR_TOP = 0.3
+local PAD_SIZE = Vector3.new(10, 0.3, 10) -- sits on plot floor (0.3 -> 0.6)
 local PAD_TAG = "TrainingPad"
 
 local BLOCK = Enum.PartType.Block
@@ -97,9 +109,9 @@ local function subFolder(name: string, parent: Instance): Folder
 	return f
 end
 
--- Flat glowing circle lying on the ground.
+-- Flat glowing circle lying on the ground (top surface at Y = 0.6).
 local function glowCircle(parent: Instance, cf: CFrame, diameter: number, color: Color3)
-	local p = makePart(parent, "GlowCircle", Vector3.new(0.2, diameter, diameter), cf * CFrame.Angles(0, 0, math.pi / 2), color, M.Neon)
+	local p = makePart(parent, "GlowCircle", Vector3.new(0.6, diameter, diameter), cf * CFrame.Angles(0, 0, math.pi / 2), color, M.Neon)
 	p.Shape = Enum.PartType.Cylinder
 	p.Transparency = 0.25
 	p.CanCollide = false
@@ -387,7 +399,7 @@ local function buildStall(parent: Instance, name: string, pos: Vector3, faceDir:
 		makePart(model, "PickHead", Vector3.new(3.4, 0.7, 0.7), o * CFrame.new(0, 4.4, -2.1) * CFrame.Angles(0, 0.4, 0), rgb(185, 190, 200), M.Metal)
 	end
 
-	glowCircle(model, o * CFrame.new(0, 0.12, -8), 10, glow)
+	glowCircle(model, o * CFrame.new(0, 0.3, -8), 10, glow)
 	model.PrimaryPart = counter
 	model.Parent = parent
 end
@@ -429,7 +441,7 @@ local function buildMachine(parent: Instance, name: string, pos: Vector3, faceDi
 	makePart(model, "SignSupportLeft", Vector3.new(0.5, 2.6, 0.5), o * CFrame.new(-4.5, 9.3, 0), metal, M.Metal)
 	makePart(model, "SignSupportRight", Vector3.new(0.5, 2.6, 0.5), o * CFrame.new(4.5, 9.3, 0), metal, M.Metal)
 
-	glowCircle(model, o * CFrame.new(0, 0.12, -8), 10, accent)
+	glowCircle(model, o * CFrame.new(0, 0.3, -8), 10, accent)
 	model.PrimaryPart = body
 	model.Parent = parent
 end
@@ -437,11 +449,13 @@ end
 local function buildSafeGate(parent: Instance, zone: MeteorConfig.Zone)
 	local z = ZONE_START_Z + 1.5
 	local green = rgb(70, 235, 110)
-	-- boundary line on the ground: red / white hazard tiles across the passage
-	for i = 0, 18 do
-		local x = -OPEN_HALF + 2 + i * 4
+	-- boundary line on the ground (top Y = 0.15): red / white hazard tiles across the full passage
+	local tileW = 4
+	local tileCount = OPENING // tileW
+	for i = 0, tileCount - 1 do
+		local x = -OPEN_HALF + tileW / 2 + i * tileW
 		local c = if i % 2 == 0 then rgb(235, 60, 60) else rgb(250, 250, 250)
-		local t = makePart(parent, "SafeLine", Vector3.new(4, 0.15, 1.6), CFrame.new(x, 0.075, ZONE_START_Z + 4), c, M.SmoothPlastic)
+		local t = makePart(parent, "SafeLine", Vector3.new(tileW, 0.15, 1.6), CFrame.new(x, 0.075, ZONE_START_Z + 4), c, M.SmoothPlastic)
 		t.CanCollide = false
 	end
 	local wood = rgb(70, 74, 84)
@@ -449,7 +463,7 @@ local function buildSafeGate(parent: Instance, zone: MeteorConfig.Zone)
 	makePart(parent, "SafeGatePostRight", Vector3.new(3, 12, 3), CFrame.new(OPEN_HALF - 2.5, 6, z), wood, M.Metal)
 	makePart(parent, "SafeGateBeam", Vector3.new(OPENING - 2, 1.6, 3), CFrame.new(0, 12.8, z), wood, M.Metal)
 	makePart(parent, "SafeGateGlow", Vector3.new(OPENING - 2, 0.4, 3.2), CFrame.new(0, 11.8, z), green, M.Neon)
-	local sign = makePart(parent, "SafeGateSign", Vector3.new(30, 5, 1), CFrame.new(0, 16.1, z), rgb(18, 24, 20), M.SmoothPlastic)
+	local sign = makePart(parent, "SafeGateSign", Vector3.new(34, 5, 1), CFrame.new(0, 16.1, z), rgb(18, 24, 20), M.SmoothPlastic)
 	addSignText(sign, Enum.NormalId.Back, "SAFE ZONE", green) -- read from the courtyard (+Z side)
 	addSignText(sign, Enum.NormalId.Front, "METEOR ZONES", zone.AccentColor) -- read from the ravine
 end
@@ -465,7 +479,7 @@ local function buildSpawnZone()
 	local walls = subFolder("Walls", folder)
 	local decor = subFolder("Decor", folder)
 
-	-- checkerboard grass, 10 x 10 tiles
+	-- checkerboard grass, non-overlapping 10 x 10 tiles (top Y = 0.0)
 	local tile = 10
 	local cols, rows = (COURT_HALF_X * 2) // tile, (COURT_HALF_Z * 2) // tile
 	for ix = 0, cols - 1 do
@@ -474,14 +488,14 @@ local function buildSpawnZone()
 			makePart(ground, "Tile", Vector3.new(tile, 1, tile), CFrame.new(-COURT_HALF_X + tile / 2 + ix * tile, -0.5, -COURT_HALF_Z + tile / 2 + iz * tile), c, M.Grass)
 		end
 	end
-	-- stone path from the spawn to the passage
-	local path = makePart(ground, "Path", Vector3.new(14, 0.1, 62), CFrame.new(0, 0.05, -20), rgb(200, 182, 140), M.Pavement)
+	-- stone path from SpawnLocation (+4) to SafeLine (-70.2), top Y = 0.08 (no overlap with either)
+	local path = makePart(ground, "Path", Vector3.new(14, 0.08, 74), CFrame.new(0, 0.04, -33.1), rgb(200, 182, 140), M.Pavement)
 	path.CanCollide = false
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "SpawnLocation"
 	spawn.Size = Vector3.new(12, 0.4, 12)
-	spawn.CFrame = CFrame.new(0, 0.2, 10) -- LookVector = -Z (toward the ravine)
+	spawn.CFrame = CFrame.new(0, 0.2, 10) -- LookVector = -Z (toward the ravine), top Y = 0.4
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Duration = 0
@@ -496,7 +510,7 @@ local function buildSpawnZone()
 	buildCliff(walls, "CliffBack", Vector3.new(0, 0, COURT_HALF_Z + COURT_WALL_T / 2), Vector3.new(fullX * 2, 0, COURT_WALL_T), theme, Vector3.new(0, 0, -1))
 	for _, side in { -1, 1 } do
 		buildCliff(walls, "CliffSide", Vector3.new(side * (COURT_HALF_X + COURT_WALL_T / 2), 0, 0), Vector3.new(COURT_WALL_T, 0, COURT_HALF_Z * 2), theme, Vector3.new(-side, 0, 0))
-		-- front segment from the ravine wall (X = OPEN_HALF + RAVINE_WALL_T) to the corner
+		-- front segment from the ravine wall (X = OPEN_HALF + RAVINE_WALL_T) to the outer corner
 		local x0 = OPEN_HALF + RAVINE_WALL_T
 		local len = fullX - x0
 		buildCliff(walls, "CliffFront", Vector3.new(side * (x0 + len / 2), 0, -COURT_HALF_Z - COURT_WALL_T / 2), Vector3.new(len, 0, COURT_WALL_T), theme, Vector3.new(0, 0, 1))
@@ -505,33 +519,40 @@ local function buildSpawnZone()
 	-- props on top of the cliffs (bigger, non-colliding)
 	local zone1 = MeteorConfig.Zones[1]
 	local rng = Random.new(2025)
-	for x = -72, 72, 12 do
+	for x = -COURT_HALF_X, COURT_HALF_X, 14 do
 		decorStyles.Meadow(decor, Vector3.new(x + rng:NextNumber(-2, 2), WALL_H, COURT_HALF_Z + rng:NextNumber(3, 8)), rng, zone1, 1.5)
 	end
-	for z = -44, 48, 14 do
+	for z = -COURT_HALF_Z + 10, COURT_HALF_Z - 6, 14 do
 		for _, side in { -1, 1 } do
 			decorStyles.Meadow(decor, Vector3.new(side * (COURT_HALF_X + rng:NextNumber(3, 8)), WALL_H, z + rng:NextNumber(-2, 2)), rng, zone1, 1.5)
+		end
+	end
+	for _, side in { -1, 1 } do
+		for x = OPEN_HALF + RAVINE_WALL_T + 6, COURT_HALF_X + 2, 14 do
+			decorStyles.Meadow(decor, Vector3.new(side * (x + rng:NextNumber(-2, 2)), WALL_H, -COURT_HALF_Z - rng:NextNumber(3, 8)), rng, zone1, 1.5)
 		end
 	end
 
 	buildSafeGate(folder, zone1)
 
-	-- left of the passage: Pickaxe Shop + Crafting Machine; right: Speed Shop + Sell Machine
-	buildStall(folder, "PickaxeShop", Vector3.new(-27, 0, -38), Vector3.new(1, 0, 0), "PICKAXE SHOP", rgb(220, 50, 50), rgb(250, 250, 250), rgb(255, 90, 90), rgb(255, 220, 60), false)
-	buildMachine(folder, "CraftingMachine", Vector3.new(-27, 0, -18), Vector3.new(1, 0, 0), "CRAFTING MACHINE", rgb(255, 160, 40), "gear")
-	buildStall(folder, "SpeedShop", Vector3.new(27, 0, -38), Vector3.new(-1, 0, 0), "SPEED SHOP", rgb(250, 210, 40), rgb(250, 250, 250), rgb(255, 235, 80), rgb(120, 200, 255), true)
-	buildMachine(folder, "SellMachine", Vector3.new(27, 0, -18), Vector3.new(-1, 0, 0), "SELL MACHINE", rgb(90, 235, 120), "coin")
+	-- symmetrical line along the -Z wall on both sides of the gate, facing +Z (courtyard centre)
+	-- left of gate: Pickaxe Shop + Crafting Machine; right of gate: Speed Shop + Sell Machine
+	buildStall(folder, "PickaxeShop", Vector3.new(-69, 0, -70), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(220, 50, 50), rgb(250, 250, 250), rgb(255, 90, 90), rgb(255, 220, 60), false)
+	buildMachine(folder, "CraftingMachine", Vector3.new(-89, 0, -70), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 160, 40), "gear")
+	buildStall(folder, "SpeedShop", Vector3.new(69, 0, -70), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(250, 210, 40), rgb(250, 250, 250), rgb(255, 235, 80), rgb(120, 200, 255), true)
+	buildMachine(folder, "SellMachine", Vector3.new(89, 0, -70), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(90, 235, 120), "coin")
 end
 
 -- PlotSpawns ----------------------------------------------------------------------
--- Horseshoe along the back and side cliffs. facing = direction from the base toward the courtyard.
+-- Horseshoe along the back and side cliffs with 14-15 stud gaps between all adjacent plots
+-- and 7-stud clearance from the cliffs. facing = direction from the base toward the courtyard.
 local PLOTS = {
-	{ pos = Vector3.new(-52, 0, -35), facing = Vector3.new(1, 0, 0) },
-	{ pos = Vector3.new(-52, 0, 1), facing = Vector3.new(1, 0, 0) },
-	{ pos = Vector3.new(-19, 0, 37), facing = Vector3.new(0, 0, -1) },
-	{ pos = Vector3.new(19, 0, 37), facing = Vector3.new(0, 0, -1) },
-	{ pos = Vector3.new(52, 0, 1), facing = Vector3.new(-1, 0, 0) },
-	{ pos = Vector3.new(52, 0, -35), facing = Vector3.new(-1, 0, 0) },
+	{ pos = Vector3.new(-79, 0, -27), facing = Vector3.new(1, 0, 0) },
+	{ pos = Vector3.new(-79, 0, 25), facing = Vector3.new(1, 0, 0) },
+	{ pos = Vector3.new(-26, 0, 49), facing = Vector3.new(0, 0, -1) },
+	{ pos = Vector3.new(26, 0, 49), facing = Vector3.new(0, 0, -1) },
+	{ pos = Vector3.new(79, 0, 25), facing = Vector3.new(-1, 0, 0) },
+	{ pos = Vector3.new(79, 0, -27), facing = Vector3.new(-1, 0, 0) },
 }
 local PLOT_COLORS = {
 	rgb(235, 80, 80),
@@ -547,7 +568,7 @@ local function fenceRun(model: Model, o: CFrame, ax: number, az: number, bx: num
 	local len = math.abs(bx - ax) + math.abs(bz - az)
 	local mx, mz = (ax + bx) / 2, (az + bz) / 2
 	local rot = if math.abs(bx - ax) > 0.01 then 0 else math.pi / 2
-	local base = o * CFrame.new(mx, 0, mz) * CFrame.Angles(0, rot, 0)
+	local base = o * CFrame.new(mx, PLOT_FLOOR_TOP, mz) * CFrame.Angles(0, rot, 0)
 	makePart(model, "RailLow", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 1.1, 0), color, M.SmoothPlastic)
 	makePart(model, "RailHigh", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 2.3, 0), color, M.SmoothPlastic)
 	local posts = math.max(1, math.floor(len / 4))
@@ -569,7 +590,8 @@ local function buildPlots()
 		local model = Instance.new("Model")
 		model.Name = "Plot_" .. i
 
-		local base = makePart(model, "Base", Vector3.new(PLOT_SIZE, 1, PLOT_SIZE), o * CFrame.new(0, -0.4, 0), rgb(124, 184, 96), M.Grass)
+		-- plot floor: bottom Y = 0.0, top Y = 0.3
+		local base = makePart(model, "Base", Vector3.new(PLOT_SIZE, PLOT_FLOOR_TOP, PLOT_SIZE), o * CFrame.new(0, PLOT_FLOOR_TOP / 2, 0), rgb(124, 184, 96), M.Grass)
 		model.PrimaryPart = base
 
 		-- low coloured fence, wide entrance (16 studs) on the courtyard side
@@ -579,23 +601,23 @@ local function buildPlots()
 		fenceRun(model, o, -half, -half, -8, -half, color) -- front left
 		fenceRun(model, o, 8, -half, half, -half, color) -- front right
 
-		-- entrance arch + sign
-		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, 4.5, -half), wood, M.Wood)
-		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, 4.5, -half), wood, M.Wood)
-		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, 9.5, -half), color, M.SmoothPlastic)
-		local board = makePart(model, "PostSign", Vector3.new(12, 3.4, 0.6), o * CFrame.new(0, 11.7, -half), rgb(25, 25, 30), M.SmoothPlastic)
+		-- entrance arch + sign (rests on plot floor Y = 0.3)
+		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, PLOT_FLOOR_TOP + 4.5, -half), wood, M.Wood)
+		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, PLOT_FLOOR_TOP + 4.5, -half), wood, M.Wood)
+		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, PLOT_FLOOR_TOP + 9.5, -half), color, M.SmoothPlastic)
+		local board = makePart(model, "PostSign", Vector3.new(12, 3.4, 0.6), o * CFrame.new(0, PLOT_FLOOR_TOP + 11.7, -half), rgb(25, 25, 30), M.SmoothPlastic)
 		addSignText(board, Enum.NormalId.Front, "BASE " .. i, rgb(255, 255, 255))
 
-		-- TrainingPad in the corner next to the entrance
-		local padCf = o * CFrame.new(-10.5, PAD_SIZE.Y / 2 + 0.1, -10)
-		makePart(model, "TrainingPadFrame", Vector3.new(11.4, 0.5, 11.4), o * CFrame.new(-10.5, 0.35, -10), rgb(30, 32, 40), M.SmoothPlastic)
+		-- TrainingPad inside the base: frame top Y = 0.5, pad top Y = 0.6
+		local padCf = o * CFrame.new(-11.5, PLOT_FLOOR_TOP + PAD_SIZE.Y / 2, -11)
+		makePart(model, "TrainingPadFrame", Vector3.new(11.4, 0.2, 11.4), o * CFrame.new(-11.5, PLOT_FLOOR_TOP + 0.1, -11), rgb(30, 32, 40), M.SmoothPlastic)
 		local pad = makePart(model, "TrainingPad", PAD_SIZE, padCf, rgb(0, 200, 255), M.Neon)
 		pad.CanCollide = true
 		CollectionService:AddTag(pad, PAD_TAG)
 
 		-- small blocky trees in the back corners
 		for _, sx in { -1, 1 } do
-			local t = o * CFrame.new(sx * 13.5, 0, half - 3.5)
+			local t = o * CFrame.new(sx * (half - 4), PLOT_FLOOR_TOP, half - 3.5)
 			makePart(model, "TreeTrunk", Vector3.new(1.2, 5, 1.2), t * CFrame.new(0, 2.5, 0), rgb(110, 75, 45), M.Wood)
 			makePart(model, "TreeLeaves", Vector3.new(5, 3, 5), t * CFrame.new(0, 6.5, 0), rgb(60, 145, 60), M.Grass)
 			makePart(model, "TreeTop", Vector3.new(3, 2.5, 3), t * CFrame.new(0, 9.2, 0), rgb(75, 165, 70), M.Grass)
@@ -614,17 +636,17 @@ local function buildZoneDecor(model: Model, zone: MeteorConfig.Zone, zStart: num
 	local style = decorStyles[zone.DecorStyle] or decorStyles.Meadow
 	for _, side in { -1, 1 } do
 		local rng = Random.new(zone.Index * 1000 + (if side < 0 then 1 else 2))
-		-- along the cliff foot (outside the meteor area, X beyond 34)
-		local ground = 7
+		-- along the cliff foot (outside the meteor spawn area, hugging the new ravine edges)
+		local ground = 10
 		for k = 1, ground do
 			local z = zStart - 8 - (k - 0.5) / ground * (ZONE_L - 12) + rng:NextNumber(-1, 1)
-			style(folder, Vector3.new(side * rng:NextNumber(34.6, 36.4), 0, z), rng, zone, 1)
+			style(folder, Vector3.new(side * rng:NextNumber(OPEN_HALF - 3.4, OPEN_HALF - 1.6), 0, z), rng, zone, 1)
 		end
 		-- on top of the cliffs
-		local top = 5
+		local top = 7
 		for k = 1, top do
 			local z = zStart - (k - 0.5) / top * ZONE_L + rng:NextNumber(-1.5, 1.5)
-			style(folder, Vector3.new(side * rng:NextNumber(40, 46), WALL_H, z), rng, zone, 1.6)
+			style(folder, Vector3.new(side * rng:NextNumber(OPEN_HALF + 2, OPEN_HALF + RAVINE_WALL_T - 2), WALL_H, z), rng, zone, 1.6)
 		end
 		wallExtras(folder, zone, side, zStart, rng)
 	end
@@ -644,18 +666,18 @@ local function buildZone(parent: Instance, zone: MeteorConfig.Zone, i: number)
 	local floor = makePart(model, "Floor", Vector3.new(ZONE_W, 1, ZONE_L), CFrame.new(0, -0.5, zCenter), zone.FloorColor, zone.FloorMaterial)
 	model.PrimaryPart = floor
 
-	-- invisible area used by the meteor spawner: kept well inside the floor (decor starts at |X| = 34)
-	local area = makePart(model, "SpawnArea", Vector3.new(ZONE_W - 8, 1, ZONE_L - 6), CFrame.new(0, -0.5, zCenter), zone.AccentColor, nil)
+	-- invisible area used by the meteor spawner: kept well inside the floor (decor starts near |X| = OPEN_HALF - 3.4)
+	local area = makePart(model, "SpawnArea", Vector3.new(ZONE_W - 10, 1, ZONE_L - 6), CFrame.new(0, -0.5, zCenter), zone.AccentColor, nil)
 	area.Transparency = 1
 	area.CanCollide = false
 	area.CanQuery = false
 	area.CanTouch = false
 
-	-- border strip at the zone entrance + glowing edges
-	local strip = makePart(model, "EntranceStrip", Vector3.new(ZONE_W, 0.1, 1.2), CFrame.new(0, 0.05, zStart - 0.6), zone.AccentColor, zone.AccentMaterial)
+	-- border strip at the zone entrance + glowing edges (top Y = 0.15, non-overlapping)
+	local strip = makePart(model, "EntranceStrip", Vector3.new(ZONE_W, 0.15, 1.5), CFrame.new(0, 0.075, zStart - 0.75), zone.AccentColor, zone.AccentMaterial)
 	strip.CanCollide = false
 	for _, side in { -1, 1 } do
-		local glow = makePart(model, "EdgeGlow", Vector3.new(0.6, 0.1, ZONE_L - 1.2), CFrame.new(side * (OPEN_HALF - 5.5), 0.05, zCenter - 0.6), zone.AccentColor, zone.AccentMaterial)
+		local glow = makePart(model, "EdgeGlow", Vector3.new(0.6, 0.15, ZONE_L - 1.5), CFrame.new(side * (OPEN_HALF - 5.5), 0.075, zCenter - 0.75), zone.AccentColor, zone.AccentMaterial)
 		glow.CanCollide = false
 	end
 
