@@ -1,28 +1,24 @@
 # Mechaniki gry (specyfikacja dla kodu)
 
-## 1. Auto-Trening Siły i Kilofy (`src/shared/PickaxeConfig.luau`)
-- W `Workspace` stoi strefa `TrainingPad` (jako zwykły Part przy spawnie).
-- Kiedy gracz stoi na `TrainingPad`, serwer co `0.5s` automatycznie dodaje mu `Strength += StrengthGain` z aktualnie posiadanego kilofa (bez używania zawodnego `.Touched` — sprawdzanie pozycji po stronie serwera).
-- 5 startowych kilofów (nazwy w grze po angielsku):
-  1. `Wood Pickaxe` — Price: `0`, StrengthGain: `1`, DamageMult: `1`
-  2. `Stone Pickaxe` — Price: `100`, StrengthGain: `4`, DamageMult: `2`
-  3. `Iron Pickaxe` — Price: `750`, StrengthGain: `15`, DamageMult: `5`
-  4. `Crystal Pickaxe` — Price: `4000`, StrengthGain: `60`, DamageMult: `15`
-  5. `Cosmic Pickaxe` — Price: `25000`, StrengthGain: `250`, DamageMult: `50`
+## 1. Auto-Trening i Kilofy (`src/shared/PickaxeConfig.luau`)
+- `TrainingPad` dodaje automatycznie `Strength += StrengthGain` co `0.5s`.
+- 5 startowych kilofów: `Wood Pickaxe`, `Stone Pickaxe`, `Iron Pickaxe`, `Crystal Pickaxe`, `Cosmic Pickaxe`.
 
-## 2. Meteory i noszenie skały (`src/shared/MeteorConfig.luau`)
-- 5 tierów (Name / HP / IncubatorTime / CashPerSec):
-  1. `Stone Meteor` — HP: `20`, Time: `5s`, Goober: `3 $/s`
-  2. `Iron Meteor` — HP: `150`, Time: `10s`, Goober: `15 $/s`
-  3. `Crystal Meteor` — HP: `1200`, Time: `15s`, Goober: `75 $/s`
-  4. `Magma Meteor` — HP: `10000`, Time: `25s`, Goober: `400 $/s`
-  5. `Cosmic Meteor` — HP: `80000`, Time: `40s`, Goober: `2500 $/s`
-- Po zbiciu HP do 0 gracz dostaje skałę na plecy (Weld do HumanoidRootPart, maks. 1 skała naraz, WalkSpeed = 12).
+## 2. Biomy, Cykl Dnia i Meteory (`src/shared/MeteorConfig.luau`)
+- `DAY_DURATION = 300` (5 minut — łatwa do zmiany stała na górze pliku do testów).
+- Strefy (biomy) zdefiniowane jako rozszerzalna tablica (1..5, łatwo dopisać 6, 7...):
+  1. `Meadow` (trawa)
+  2. `Desert` (piasek/ziemia)
+  3. `Frost` (śnieg/lód)
+  4. `Volcano` (bazalt/lawa)
+  5. `Void` (kosmos/fiolet)
+- Każdy biom ma **6 unikalnych typów meteorów** (każdy ma stałe powiązanie 1:1 z konkretnym `GooberName`, który ujawni się dopiero w Inkubatorze).
+- Losowy `SizeMultiplier` (`0.75` – `1.85`) skaluje wygląd meteoru, jego `MaxHP` i późniejszy zarobek Goobera.
+- Nowe meteory pojawiają się WYŁĄCZNIE na początku każdego dnia. Koniec dnia teleportuje graczy na Spawn/Bazę (niesiona skała zostaje na plecach), czyści pole i zaczyna nowy dzień.
 
-## 3. Działka, Inkubator i Goobers
-- Serwer przypisuje wolną działkę z `PlotTemplate` przy wejściu gracza.
-- Podejście do `Incubator` ze skałą (ProximityPrompt: `"Place Rock"`) uruchamia timer.
-- Po czasie wykluwa się Goober na wolnym `Slot_1..6` i dodaje Cash co sekundę; można go sprzedać (ProximityPrompt: `"Sell Goober"`).
-
-## 4. Zapis danych (DataStore)
-- Zapisujemy: `Strength`, `Cash`, `OwnedPickaxes`, `EquippedPickaxe`, `PlacedGoobers`.
+## 3. Kopanie i Noszenie Skały (bez nazw i cyfr HP)
+- Nad meteorem: WYŁĄCZNIE czysty Healthbar (zero nazw, zero liczb HP).
+- Na meteorze: `ProximityPrompt` z samym napisem `"Mine"` (`ObjectText = ""`).
+- Kliknięcie `"Mine"` uruchamia automatyczne kopanie po stronie serwera (tick `0.5s`, obrażenia `(1 + Strength) * DamageMult`, przerwanie przy odejściu > 18 studów).
+- Po wykopaniu skała pojawia się na plecach (`WeldConstraint`, `WalkSpeed = 12`). Zapisujemy w atrybutach gracza: `CarriedRockZone`, `CarriedRockId`, `CarriedRockSize`.
+- UI podczas noszenia: **brak jakiegokolwiek napisu o nazwie skały** — na dole ekranu pojawia się wyłącznie czerwony kwadratowy przycisk `"DROP"`.

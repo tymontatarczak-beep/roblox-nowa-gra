@@ -1,10 +1,8 @@
 --!strict
--- "Carrying: <Meteor Name>" panel with a Drop button + short toast notices
+-- Red square DROP button (visible only while carrying a rock) + short toast notices ("Hands full!")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
 
 local CarryHud = {}
 
@@ -25,68 +23,44 @@ function CarryHud.Init()
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	-- carrying panel
-	local panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0.5, 1)
-	panel.Position = UDim2.new(0.5, 0, 1, -110)
-	panel.Size = UDim2.fromOffset(300, 54)
-	panel.BackgroundColor3 = Color3.fromRGB(25, 28, 40)
-	panel.BackgroundTransparency = 0.15
-	panel.Visible = false
-	panel.Parent = gui
-	corner(panel, 12)
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2
-	stroke.Parent = panel
-
-	local label = Instance.new("TextLabel")
-	label.Position = UDim2.fromOffset(14, 0)
-	label.Size = UDim2.new(1, -100, 1, 0)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = 18
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextTruncate = Enum.TextTruncate.AtEnd
-	label.Parent = panel
-
 	local button = Instance.new("TextButton")
-	button.AnchorPoint = Vector2.new(1, 0.5)
-	button.Position = UDim2.new(1, -10, 0.5, 0)
-	button.Size = UDim2.fromOffset(70, 34)
-	button.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+	button.Name = "DropButton"
+	button.AnchorPoint = Vector2.new(0.5, 1)
+	button.Position = UDim2.new(0.5, 0, 1, -24)
+	button.Size = UDim2.fromOffset(72, 72)
+	button.BackgroundColor3 = Color3.fromRGB(215, 45, 45)
+	button.AutoButtonColor = true
 	button.Font = Enum.Font.GothamBlack
-	button.TextSize = 16
+	button.Text = "DROP"
+	button.TextSize = 22
 	button.TextColor3 = Color3.new(1, 1, 1)
-	button.Text = "Drop"
-	button.Parent = panel
-	corner(button, 8)
+	button.Visible = false
+	button.Parent = gui
+	corner(button, 14)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(120, 15, 15)
+	stroke.Parent = button
 	button.Activated:Connect(function()
 		dropRemote:FireServer()
 	end)
 
 	local function refresh()
-		local tier = player:GetAttribute("CarriedRockTier")
-		local cfg = if type(tier) == "number" then MeteorConfig.ByTier[tier] else nil
-		panel.Visible = cfg ~= nil
-		if cfg then
-			label.Text = "Carrying: " .. cfg.Name
-			stroke.Color = cfg.AccentColor
-		end
+		button.Visible = player:GetAttribute("CarriedRockZone") ~= nil
 	end
 	refresh()
-	player:GetAttributeChangedSignal("CarriedRockTier"):Connect(refresh)
+	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(refresh)
 
 	-- toast
 	local toast = Instance.new("TextLabel")
 	toast.AnchorPoint = Vector2.new(0.5, 0)
 	toast.Position = UDim2.new(0.5, 0, 0, 90)
-	toast.Size = UDim2.fromOffset(520, 44)
+	toast.Size = UDim2.fromOffset(260, 44)
 	toast.BackgroundColor3 = Color3.fromRGB(25, 28, 40)
 	toast.BackgroundTransparency = 1
 	toast.TextTransparency = 1
 	toast.Font = Enum.Font.GothamBold
-	toast.TextSize = 20
+	toast.TextSize = 22
 	toast.TextColor3 = Color3.fromRGB(255, 200, 80)
 	toast.Parent = gui
 	corner(toast, 10)
@@ -98,7 +72,7 @@ function CarryHud.Init()
 		toast.Text = message
 		toast.BackgroundTransparency = 0.15
 		toast.TextTransparency = 0
-		task.delay(2, function()
+		task.delay(1.5, function()
 			if token == mine then
 				TweenService:Create(toast, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
 			end

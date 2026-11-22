@@ -1,7 +1,8 @@
 --!strict
--- Server-side mining: validates MineMeteor requests, deals damage, hands out the rock.
+-- Server-side auto-mining: pressing "Mine" starts a 0.5s tick loop that damages the meteor.
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -11,78 +12,103 @@ local Remotes = require(script.Parent.Remotes)
 local MeteorSpawner = require(script.Parent.MeteorSpawner)
 local RockCarry = require(script.Parent.RockCarry)
 
-local COOLDOWN_TOLERANCE = 0.05 -- network jitter
-
 local Mining = {}
 
-local lastMine: { [Player]: number } = {}
+local sessions: { [Player]: Model } = {} -- meteor currently mined by each player
 local lastNotice: { [Player]: number } = {}
 
+function Mining.Stop(player: Player)
+	sessions[player] = nil
+end
+
+function Mining.StopAll()
+	table.clear(sessions)
+end
+
+local function getDamage(player: Player): number
+	local pickaxeName = player:GetAttribute("EquippedPickaxe")
+	local pickaxe = if type(pickaxeName) == "string" then PickaxeConfig.ByName[pickaxeName] else nil
+	local mult = if pickaxe then pickaxe.DamageMult else 1
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local strengthValue = leaderstats and leaderstats:FindFirstChild("Strength")
+	local strength = if strengthValue and strengthValue:IsA("NumberValue") then strengthValue.Value else 0
+	return (1 + strength) * mult
+end
+
+local function getRoot(player: Player): BasePart?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if humanoid and humanoid.Health > 0 and hrp and hrp:IsA("BasePart") then
+		return hrp
+	end
+	return nil
+end
+
+local function isAlive(meteor: Model): boolean
+	local hp = meteor:GetAttribute("HP")
+	return meteor.Parent ~= nil and type(hp) == "number" and hp > 0 and CollectionService:HasTag(meteor, MeteorConfig.Tag)
+end
+
+local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent)
+	sessions[player] = meteor
+	task.spawn(function()
+		while sessions[player] == meteor do
+			local hrp = getRoot(player)
+			if not hrp or not isAlive(meteor) or RockCarry.IsCarrying(player) then
+				break
+			end
+			if MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.StopMineRange then
+				break
+			end
+
+			local destroyed = MeteorSpawner.Damage(meteor, getDamage(player))
+			hitRemote:FireAllClients(meteor)
+			if destroyed then
+				local zone, id, size = meteor:GetAttribute("Zone"), meteor:GetAttribute("MeteorId"), meteor:GetAttribute("SizeMultiplier")
+				if type(zone) == "number" and type(id) == "number" and type(size) == "number" then
+					RockCarry.Give(player, zone, id, size)
+				end
+				break
+			end
+			task.wait(MeteorConfig.MineTick)
+		end
+		if sessions[player] == meteor then
+			sessions[player] = nil
+		end
+	end)
+end
+
 function Mining.Init()
-	local mineRemote = Remotes.Get("MineMeteor")
 	local hitRemote = Remotes.Get("MeteorHit")
 	local noticeRemote = Remotes.Get("Notice")
 
 	Players.PlayerRemoving:Connect(function(player)
-		lastMine[player] = nil
+		sessions[player] = nil
 		lastNotice[player] = nil
 	end)
 
-	mineRemote.OnServerEvent:Connect(function(player: Player, meteor: unknown)
-		-- argument + cooldown
-		if typeof(meteor) ~= "Instance" or not meteor:IsA("Model") or not CollectionService:HasTag(meteor, MeteorConfig.Tag) then
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
+		local meteor = prompt.Parent and prompt.Parent.Parent
+		if not (meteor and meteor:IsA("Model") and prompt.Name == "MinePrompt" and isAlive(meteor)) then
 			return
 		end
-		local now = os.clock()
-		if now - (lastMine[player] or 0) < MeteorConfig.MineCooldown - COOLDOWN_TOLERANCE then
+		local hrp = getRoot(player)
+		if not hrp or MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.StopMineRange then
 			return
 		end
-		lastMine[player] = now
-
-		-- character alive
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local hrp = character and character:FindFirstChild("HumanoidRootPart")
-		if not (character and humanoid and hrp and hrp:IsA("BasePart")) or humanoid.Health <= 0 then
-			return
-		end
-
-		-- owned pickaxe (equipped in hand)
-		local pickaxeName = player:GetAttribute("EquippedPickaxe")
-		local pickaxe = if type(pickaxeName) == "string" then PickaxeConfig.ByName[pickaxeName] else nil
-		local tool = character:FindFirstChildOfClass("Tool")
-		if not pickaxe or not tool or tool.Name ~= pickaxe.Name then
-			return
-		end
-
-		-- meteor state + distance
-		local tier = meteor:GetAttribute("Tier")
-		if type(tier) ~= "number" or meteor:GetAttribute("Landed") ~= true then
-			return
-		end
-		if MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.ServerMineRange then
-			return
-		end
-
-		-- one rock at a time
 		if RockCarry.IsCarrying(player) then
+			local now = os.clock()
 			if now - (lastNotice[player] or 0) > 1.5 then
 				lastNotice[player] = now
 				noticeRemote:FireClient(player, MeteorConfig.HandsFullMessage)
 			end
 			return
 		end
-
-		local leaderstats = player:FindFirstChild("leaderstats")
-		local strengthValue = leaderstats and leaderstats:FindFirstChild("Strength")
-		local strength = if strengthValue and strengthValue:IsA("NumberValue") then strengthValue.Value else 0
-		local damage = (1 + strength) * pickaxe.DamageMult
-
-		local destroyed = MeteorSpawner.Damage(meteor, damage)
-		hitRemote:FireAllClients(meteor, damage, player.UserId)
-		if destroyed then
-			RockCarry.Give(player, tier)
+		if sessions[player] == meteor then
+			return -- already mining this one
 		end
+		startMining(player, meteor, hitRemote)
 	end)
 end
 
