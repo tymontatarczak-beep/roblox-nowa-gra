@@ -10,7 +10,11 @@ local DROP_FILL_COLOR = Color3.fromRGB(255, 25, 25)
 local DROP_STROKE_COLOR = Color3.fromRGB(120, 0, 0)
 local DROP_SHADOW_FILL = Color3.fromRGB(130, 0, 0)
 local DROP_SHADOW_STROKE = Color3.fromRGB(90, 0, 0)
-local BANNER_TEXT_COLOR = Color3.fromRGB(255, 228, 60)
+local BANNER_TEXT_COLOR = Color3.fromRGB(255, 40, 40)
+local VIGNETTE_COLOR = Color3.fromRGB(235, 22, 28)
+local VIGNETTE_TRANSPARENCY_MIN = 0.42
+local VIGNETTE_TRANSPARENCY_MAX = 0.80
+local VIGNETTE_HALF_CYCLE_SEC = 0.55 -- ~1.1s full smooth pulse wave
 
 local function corner(parent: Instance, radius: number)
 	local c = Instance.new("UICorner")
@@ -98,16 +102,62 @@ end
 
 function CarryHud.Init()
 	local player = Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local dropRemote = remotes:WaitForChild("DropRock") :: RemoteEvent
 	local noticeRemote = remotes:WaitForChild("Notice") :: RemoteEvent
+
+	-- Full-screen pulsing red edge vignette (IgnoreGuiInset = true, low DisplayOrder/ZIndex so it never blocks Drop)
+	local vignetteGui = Instance.new("ScreenGui")
+	vignetteGui.Name = "CarryVignetteGui"
+	vignetteGui.ResetOnSpawn = false
+	vignetteGui.IgnoreGuiInset = true
+	vignetteGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	vignetteGui.DisplayOrder = 2
+	vignetteGui.Enabled = false
+	vignetteGui.Parent = playerGui
+
+	local vignetteFade = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.0),
+		NumberSequenceKeypoint.new(0.45, 0.55),
+		NumberSequenceKeypoint.new(1, 1.0),
+	})
+
+	local vignetteEdges: { Frame } = {}
+	local edgeSpecs = {
+		{ name = "TopEdge", anchor = Vector2.new(0, 0), pos = UDim2.fromScale(0, 0), size = UDim2.fromScale(1, 0.22), rot = 90 },
+		{ name = "BottomEdge", anchor = Vector2.new(0, 1), pos = UDim2.fromScale(0, 1), size = UDim2.fromScale(1, 0.22), rot = 270 },
+		{ name = "LeftEdge", anchor = Vector2.new(0, 0), pos = UDim2.fromScale(0, 0), size = UDim2.fromScale(0.16, 1), rot = 0 },
+		{ name = "RightEdge", anchor = Vector2.new(1, 0), pos = UDim2.fromScale(1, 0), size = UDim2.fromScale(0.16, 1), rot = 180 },
+	}
+	for _, spec in edgeSpecs do
+		local edge = Instance.new("Frame")
+		edge.Name = spec.name
+		edge.AnchorPoint = spec.anchor
+		edge.Position = spec.pos
+		edge.Size = spec.size
+		edge.BackgroundColor3 = VIGNETTE_COLOR
+		edge.BackgroundTransparency = 1
+		edge.BorderSizePixel = 0
+		edge.Active = false
+		edge.Selectable = false
+		edge.ZIndex = 1
+		edge.Parent = vignetteGui
+
+		local grad = Instance.new("UIGradient")
+		grad.Rotation = spec.rot
+		grad.Transparency = vignetteFade
+		grad.Parent = edge
+
+		table.insert(vignetteEdges, edge)
+	end
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CarryHud"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 5
-	gui.Parent = player:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
 
 	-- Top-center Carry Mode prompt ("TAKE IT TO BASE!")
 	local bannerHolder = Instance.new("Frame")
@@ -126,17 +176,17 @@ function CarryHud.Init()
 
 	local bannerShadow = Instance.new("TextLabel")
 	bannerShadow.Name = "Shadow"
-	bannerShadow.Position = UDim2.fromOffset(3, 4)
+	bannerShadow.Position = UDim2.fromOffset(3, 5)
 	bannerShadow.Size = UDim2.fromScale(1, 1)
 	bannerShadow.BackgroundTransparency = 1
 	bannerShadow.Font = Enum.Font.FredokaOne
 	bannerShadow.Text = "TAKE IT TO BASE!"
 	bannerShadow.TextSize = 52
-	bannerShadow.TextColor3 = Color3.new(0, 0, 0)
-	bannerShadow.TextTransparency = 0.15
+	bannerShadow.TextColor3 = Color3.fromRGB(12, 0, 0)
+	bannerShadow.TextTransparency = 0.1
 	bannerShadow.ZIndex = 1
 	bannerShadow.Parent = bannerHolder
-	addStroke(bannerShadow, 5.5, Color3.new(0, 0, 0), nil, 0.15)
+	addStroke(bannerShadow, 7, Color3.new(0, 0, 0), nil, 0.1)
 
 	local bannerLabel = Instance.new("TextLabel")
 	bannerLabel.Name = "Title"
@@ -149,7 +199,7 @@ function CarryHud.Init()
 	bannerLabel.TextColor3 = BANNER_TEXT_COLOR
 	bannerLabel.ZIndex = 2
 	bannerLabel.Parent = bannerHolder
-	addStroke(bannerLabel, 5.5, Color3.new(0, 0, 0))
+	addStroke(bannerLabel, 6.5, Color3.new(0, 0, 0))
 
 	-- Wide 3D candy red "Drop" button (bottom-center, raised above bottom edge)
 	local dropWrapper = Instance.new("Frame")
@@ -246,11 +296,17 @@ function CarryHud.Init()
 	end)
 
 	local pulseTween: Tween? = nil
+	local vignetteTweens: { Tween } = {}
 	local function setPulseActive(active: boolean)
 		if pulseTween then
 			pulseTween:Cancel()
 			pulseTween = nil
 		end
+		for _, vt in vignetteTweens do
+			vt:Cancel()
+		end
+		table.clear(vignetteTweens)
+
 		bannerScale.Scale = 1
 		if active then
 			local tween = TweenService:Create(
@@ -260,6 +316,20 @@ function CarryHud.Init()
 			)
 			pulseTween = tween
 			tween:Play()
+
+			vignetteGui.Enabled = true
+			local vInfo = TweenInfo.new(VIGNETTE_HALF_CYCLE_SEC, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+			for _, edge in vignetteEdges do
+				edge.BackgroundTransparency = VIGNETTE_TRANSPARENCY_MAX
+				local vt = TweenService:Create(edge, vInfo, { BackgroundTransparency = VIGNETTE_TRANSPARENCY_MIN })
+				table.insert(vignetteTweens, vt)
+				vt:Play()
+			end
+		else
+			vignetteGui.Enabled = false
+			for _, edge in vignetteEdges do
+				edge.BackgroundTransparency = 1
+			end
 		end
 	end
 

@@ -3,6 +3,7 @@
 -- 3D floating "💪 +X" popups, Space/JumpRequest exit with subtle hint, and random "👆" boost button.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -21,10 +22,51 @@ local NORMAL_SPARK_COLORS = ColorSequence.new({
 })
 
 local BOOST_SPARK_COLORS = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 140, 255)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 155, 255)),
 	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(185, 75, 255)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 235, 255)),
 })
+
+local NORMAL_DEBRIS_COLORS = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(146, 154, 172)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(104, 112, 130)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(76, 84, 102)),
+})
+
+local BOOST_DEBRIS_COLORS = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(220, 135, 255)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(145, 92, 196)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(92, 78, 120)),
+})
+
+local BOULDER_PART_NAMES = {
+	"Boulder",
+	"BoulderChunkA",
+	"BoulderChunkB",
+	"BoulderChunkC",
+	"BoulderCrackA",
+	"BoulderCrackB",
+	"BoulderCrackC",
+}
+
+local CRACK_PART_NAMES = {
+	"BoulderCrackA",
+	"BoulderCrackB",
+	"BoulderCrackC",
+}
+
+local CAMERA_SHAKE_BIND = "TrainingCameraMicroShake"
+
+type BoulderCache = {
+	BaseCFrames: { [BasePart]: CFrame },
+	CrackBaseColors: { [BasePart]: Color3 },
+	Pivot: Vector3,
+	Token: number,
+	ShakeConn: RBXScriptConnection?,
+	CrackTweens: { Tween },
+}
+
+local boulderCaches: { [Model]: BoulderCache } = {}
 
 local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp" }
 
@@ -41,18 +83,176 @@ local function abbreviateNumber(n: number): string
 	return text .. SUFFIXES[tier + 1]
 end
 
+local function getBoulderCache(station: Model, boulder: BasePart): BoulderCache
+	local cache = boulderCaches[station]
+	if cache then
+		return cache
+	end
+
+	local baseCFrames: { [BasePart]: CFrame } = {}
+	for _, partName in BOULDER_PART_NAMES do
+		local p = station:FindFirstChild(partName)
+		if p and p:IsA("BasePart") then
+			baseCFrames[p] = p.CFrame
+		end
+	end
+
+	local crackBaseColors: { [BasePart]: Color3 } = {}
+	for _, crackName in CRACK_PART_NAMES do
+		local p = station:FindFirstChild(crackName)
+		if p and p:IsA("BasePart") then
+			crackBaseColors[p] = p.Color
+		end
+	end
+
+	cache = {
+		BaseCFrames = baseCFrames,
+		CrackBaseColors = crackBaseColors,
+		Pivot = boulder.Position,
+		Token = 0,
+		ShakeConn = nil,
+		CrackTweens = {},
+	}
+	boulderCaches[station] = cache
+
+	station.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			if cache.ShakeConn then
+				cache.ShakeConn:Disconnect()
+				cache.ShakeConn = nil
+			end
+			boulderCaches[station] = nil
+		end
+	end)
+
+	return cache
+end
+
+local function triggerCameraMicroShake(isBoosted: boolean)
+	RunService:UnbindFromRenderStep(CAMERA_SHAKE_BIND)
+
+	local duration = if isBoosted then 0.065 else 0.11
+	local amplitude = if isBoosted then 0.12 else 0.085
+	local dirX = if rng:NextInteger(0, 1) == 0 then -1 else 1
+	local elapsed = 0
+
+	RunService:BindToRenderStep(CAMERA_SHAKE_BIND, Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+		elapsed += dt
+		if elapsed >= duration then
+			RunService:UnbindFromRenderStep(CAMERA_SHAKE_BIND)
+			return
+		end
+
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+
+		local alpha = elapsed / duration
+		local decay = (1 - alpha) * (1 - alpha)
+		local wave = math.cos(alpha * math.pi * 2.5)
+		local ox = dirX * wave * amplitude * 0.65 * decay
+		local oy = -math.abs(wave) * amplitude * decay
+		camera.CFrame = camera.CFrame * CFrame.new(ox, oy, 0)
+	end)
+end
+
 local function flashBoulder(station: Model, isBoosted: boolean)
 	local boulder = station:FindFirstChild("Boulder")
 	if not (boulder and boulder:IsA("BasePart")) then
 		return
 	end
 
-	local sparks = boulder:FindFirstChild("TrainingSparks")
-	if sparks and sparks:IsA("ParticleEmitter") then
-		sparks.Color = if isBoosted then BOOST_SPARK_COLORS else NORMAL_SPARK_COLORS
-		sparks:Emit(if isBoosted then 28 else 14)
+	local speedMul = if isBoosted then 2.0 else 1.0
+	local cache = getBoulderCache(station, boulder)
+	cache.Token += 1
+
+	-- Cancel any previous boulder shake & restore exact base CFrames before starting new impulse
+	if cache.ShakeConn then
+		cache.ShakeConn:Disconnect()
+		cache.ShakeConn = nil
+	end
+	for part, origCf in cache.BaseCFrames do
+		if part.Parent then
+			part.CFrame = origCf
+		end
 	end
 
+	-- Crisp damped boulder recoil & vibration (always returns to exact original CFrames)
+	local shakeDuration = 0.18 / speedMul
+	local posAmp = if isBoosted then 0.22 else 0.16
+	local rotAmp = math.rad(if isBoosted then 3.6 else 2.5)
+	local impulseDir = Vector3.new(rng:NextNumber(-1, 1), -0.45, rng:NextNumber(-1, 1)).Unit
+	local elapsed = 0
+	local pivotCf = CFrame.new(cache.Pivot)
+	local pivotInv = pivotCf:Inverse()
+
+	cache.ShakeConn = RunService.RenderStepped:Connect(function(dt: number)
+		elapsed += dt
+		if elapsed >= shakeDuration or not station.Parent then
+			if cache.ShakeConn then
+				cache.ShakeConn:Disconnect()
+				cache.ShakeConn = nil
+			end
+			for part, origCf in cache.BaseCFrames do
+				if part.Parent then
+					part.CFrame = origCf
+				end
+			end
+			return
+		end
+
+		local alpha = elapsed / shakeDuration
+		local decay = (1 - alpha) * (1 - alpha)
+		local osc = math.sin(alpha * math.pi * 3.5)
+		local offset = impulseDir * (posAmp * decay * (0.55 + 0.45 * osc))
+			+ Vector3.new(rng:NextNumber(-0.04, 0.04), rng:NextNumber(-0.03, 0.03), rng:NextNumber(-0.04, 0.04)) * decay
+		local rot = CFrame.Angles(rotAmp * decay * osc, 0, -rotAmp * decay * osc * 0.8)
+		local delta = CFrame.new(offset) * pivotCf * rot * pivotInv
+
+		for part, origCf in cache.BaseCFrames do
+			if part.Parent then
+				part.CFrame = delta * origCf
+			end
+		end
+	end)
+
+	-- Neon cracks flash (instant bright surge -> smooth return to original glow color)
+	for _, t in cache.CrackTweens do
+		t:Cancel()
+	end
+	table.clear(cache.CrackTweens)
+
+	local flashColor = if isBoosted then Color3.fromRGB(248, 165, 255) else Color3.fromRGB(235, 255, 255)
+	local crackFadeInfo = TweenInfo.new(0.18 / speedMul, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	for crackPart, origColor in cache.CrackBaseColors do
+		if crackPart.Parent then
+			crackPart.Color = flashColor
+			local ct = TweenService:Create(crackPart, crackFadeInfo, { Color = origColor })
+			table.insert(cache.CrackTweens, ct)
+			ct:Play()
+		end
+	end
+
+	-- Stronger burst of sparks & rock debris from the impact point
+	local emitterHost: Instance = boulder:FindFirstChild("ImpactPoint") or boulder
+	local sparks = emitterHost:FindFirstChild("TrainingSparks") or boulder:FindFirstChild("TrainingSparks")
+	if sparks and sparks:IsA("ParticleEmitter") then
+		sparks.Color = if isBoosted then BOOST_SPARK_COLORS else NORMAL_SPARK_COLORS
+		sparks.Speed = if isBoosted then NumberRange.new(16, 28) else NumberRange.new(10, 20)
+		sparks.Lifetime = if isBoosted then NumberRange.new(0.2, 0.4) else NumberRange.new(0.32, 0.65)
+		sparks:Emit(if isBoosted then 44 else 26)
+	end
+
+	local debris = emitterHost:FindFirstChild("TrainingDebris") or boulder:FindFirstChild("TrainingDebris")
+	if debris and debris:IsA("ParticleEmitter") then
+		debris.Color = if isBoosted then BOOST_DEBRIS_COLORS else NORMAL_DEBRIS_COLORS
+		debris.Speed = if isBoosted then NumberRange.new(12, 24) else NumberRange.new(8, 16)
+		debris.Lifetime = if isBoosted then NumberRange.new(0.24, 0.46) else NumberRange.new(0.38, 0.72)
+		debris:Emit(if isBoosted then 20 else 12)
+	end
+
+	-- Brief surface impact highlight flash
 	local hl = Instance.new("Highlight")
 	hl.FillColor = if isBoosted then Color3.fromRGB(215, 95, 255) else Color3.new(1, 1, 1)
 	hl.FillTransparency = 0.25
@@ -60,7 +260,7 @@ local function flashBoulder(station: Model, isBoosted: boolean)
 	hl.DepthMode = Enum.HighlightDepthMode.Occluded
 	hl.Parent = boulder
 
-	local tween = TweenService:Create(hl, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+	local tween = TweenService:Create(hl, TweenInfo.new(0.18 / speedMul, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		FillTransparency = 1,
 	})
 	tween:Play()
@@ -271,6 +471,7 @@ function Training.Init()
 
 		if not nowTraining then
 			clearBoostButton()
+			PickaxeSwing.RestorePlayer(localPlayer)
 			return
 		end
 
@@ -293,6 +494,7 @@ function Training.Init()
 		if not isLocalTraining then
 			return
 		end
+		PickaxeSwing.RestorePlayer(localPlayer)
 		stopRemote:FireServer()
 	end
 
@@ -311,7 +513,7 @@ function Training.Init()
 
 	PickaxeSwing.Init()
 
-	-- Hit visual effects (synchronized swing impact + rock flash + sparks + 3D floating "💪 +X")
+	-- Hit visual effects (synchronized swing impact + boulder shake + crack flash + sparks/debris + micro camera shake + 3D "💪 +X")
 	hitRemote.OnClientEvent:Connect(function(trainingPlayer: Player, gain: number, isBoosted: boolean, station: Instance?)
 		if typeof(trainingPlayer) ~= "Instance" or not trainingPlayer:IsA("Player") then
 			return
@@ -319,11 +521,15 @@ function Training.Init()
 		if type(gain) ~= "number" then
 			return
 		end
+		local boosted = isBoosted == true
 		PickaxeSwing.NotifyHit(trainingPlayer)
 		if station and station:IsA("Model") then
-			flashBoulder(station, isBoosted == true)
+			flashBoulder(station, boosted)
 		end
-		spawnFloatingGain3D(trainingPlayer, gain, isBoosted == true)
+		if trainingPlayer == localPlayer then
+			triggerCameraMicroShake(boosted)
+		end
+		spawnFloatingGain3D(trainingPlayer, gain, boosted)
 	end)
 end
 

@@ -1194,8 +1194,16 @@ local function buildSafeBorder(parent: Instance)
 	line.CanQuery = false
 	line.CanTouch = false
 
-	-- Enlarged (~50%) flat SAFE ZONE floor strip right in front of the red line (top Y = 0.15, exact 1:1 ratio)
-	local strip = makePart(parent, "SafeZoneStrip", Vector3.new(72, 0.15, 8.25), CFrame.new(0, 0.075, ZONE_START_Z + 7.2), rgb(58, 214, 118), M.SmoothPlastic)
+	-- Enlarged (~50%) flat SAFE ZONE floor strip right in front of the red line (top Y = 0.15, exact 1:1 PixelsPerStud).
+	-- Rotated 90° clockwise from above so Top-face SurfaceGui text reads horizontally left-to-right from SpawnZone toward Zone 1.
+	local strip = makePart(
+		parent,
+		"SafeZoneStrip",
+		Vector3.new(8.25, 0.15, 72),
+		CFrame.new(0, 0.075, ZONE_START_Z + 7.2) * CFrame.Angles(0, -math.pi / 2, 0),
+		rgb(58, 214, 118),
+		M.SmoothPlastic
+	)
 	strip.CanCollide = false
 	strip.CanQuery = false
 	strip.CanTouch = false
@@ -1216,6 +1224,8 @@ local function buildSafeBorder(parent: Instance)
 	label.TextColor3 = rgb(255, 255, 255)
 	label.TextScaled = false
 	label.TextSize = 144
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.Parent = gui
 
 	local stroke = Instance.new("UIStroke")
@@ -1463,25 +1473,55 @@ local function addTrainingBillboard(adornee: Part)
 end
 
 local function addTrainingSparks(boulder: Part)
+	local impact = Instance.new("Attachment")
+	impact.Name = "ImpactPoint"
+	impact.Position = Vector3.new(0, 0.25, -1.75)
+	impact.Parent = boulder
+
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Name = "TrainingSparks"
 	sparks.Enabled = false
-	sparks.Rate = 24
-	sparks.Lifetime = NumberRange.new(0.35, 0.7)
-	sparks.Speed = NumberRange.new(6, 14)
-	sparks.SpreadAngle = Vector2.new(70, 70)
-	sparks.Acceleration = Vector3.new(0, -18, 0)
+	sparks.Rate = 32
+	sparks.Lifetime = NumberRange.new(0.32, 0.65)
+	sparks.Speed = NumberRange.new(10, 20)
+	sparks.SpreadAngle = Vector2.new(85, 85)
+	sparks.Drag = 2.5
+	sparks.Acceleration = Vector3.new(0, -24, 0)
 	sparks.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, rgb(255, 245, 140)),
 		ColorSequenceKeypoint.new(0.5, rgb(80, 225, 255)),
 		ColorSequenceKeypoint.new(1, rgb(255, 255, 255)),
 	})
 	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(0, 0.52),
+		NumberSequenceKeypoint.new(0.6, 0.28),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	sparks.LightEmission = 0.8
-	sparks.Parent = boulder
+	sparks.LightEmission = 0.9
+	sparks.Parent = impact
+
+	local debris = Instance.new("ParticleEmitter")
+	debris.Name = "TrainingDebris"
+	debris.Enabled = false
+	debris.Rate = 18
+	debris.Lifetime = NumberRange.new(0.38, 0.72)
+	debris.Speed = NumberRange.new(8, 16)
+	debris.SpreadAngle = Vector2.new(75, 75)
+	debris.Acceleration = Vector3.new(0, -34, 0)
+	debris.RotSpeed = NumberRange.new(-360, 360)
+	debris.Rotation = NumberRange.new(0, 360)
+	debris.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(146, 154, 172)),
+		ColorSequenceKeypoint.new(0.5, rgb(104, 112, 130)),
+		ColorSequenceKeypoint.new(1, rgb(76, 84, 102)),
+	})
+	debris.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.30),
+		NumberSequenceKeypoint.new(0.7, 0.22),
+		NumberSequenceKeypoint.new(1, 0.06),
+	})
+	debris.LightEmission = 0
+	debris.Parent = impact
 end
 
 local function buildTrainingStations()

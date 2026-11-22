@@ -196,7 +196,32 @@ function ZoneBanner.Init()
 		t:Play()
 	end
 
+	local function isCarrying(): boolean
+		return player:GetAttribute("CarriedRockId") ~= nil or player:GetAttribute("CarriedRockZone") ~= nil
+	end
+
+	local function hideBannerImmediately()
+		animToken += 1
+		cancelTweens()
+		container.Visible = false
+		label.TextTransparency = 1
+		mainStroke.Transparency = 1
+		shadow.TextTransparency = 1
+		shadowStroke.Transparency = 1
+	end
+
+	local function onCarryStateChanged()
+		if isCarrying() then
+			hideBannerImmediately()
+		end
+	end
+	player:GetAttributeChangedSignal("CarriedRockId"):Connect(onCarryStateChanged)
+	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(onCarryStateChanged)
+
 	local function showBanner(text: string, color: Color3)
+		if isCarrying() then
+			return
+		end
 		animToken += 1
 		local token = animToken
 		cancelTweens()
