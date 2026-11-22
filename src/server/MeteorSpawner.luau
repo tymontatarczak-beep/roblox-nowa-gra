@@ -223,10 +223,11 @@ end
 
 local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (Model?, BasePart?, CFrame, MeteorConfig.Meteor?, number)
 	local cfg = MeteorConfig.RandomType(zoneIdx, rng)
-	local size = MeteorConfig.RandomSize(rng)
-	local model = MeteorVisuals.Build(zoneIdx, cfg.Id, size, true)
+	local sizeLevel = MeteorConfig.RollSizeLevel(rng)
+	local visualScale = MeteorConfig.GetVisualScale(sizeLevel)
+	local model = MeteorVisuals.Build(zoneIdx, cfg.Id, visualScale, true)
 	if not model or not model.PrimaryPart then
-		return nil, nil, CFrame.new(), nil, size
+		return nil, nil, CFrame.new(), nil, visualScale
 	end
 	local body = model.PrimaryPart
 
@@ -235,17 +236,18 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 	local targetCf = model:GetPivot() + Vector3.new(0, groundY - (bbCf.Position.Y - bbSize.Y / 2), 0)
 	model:PivotTo(targetCf)
 
-	local maxHp = math.max(1, math.ceil(cfg.BaseHP * size))
+	local maxHp = MeteorConfig.CalculateHP(zoneIdx, cfg.Rarity, sizeLevel)
 	model:SetAttribute("Zone", zoneIdx)
 	model:SetAttribute("MeteorId", cfg.Id)
 	model:SetAttribute("Rarity", cfg.Rarity)
-	model:SetAttribute("SizeMultiplier", size)
+	model:SetAttribute("SizeLevel", sizeLevel)
+	model:SetAttribute("SizeMultiplier", visualScale)
 	model:SetAttribute("MaxHP", maxHp)
 	model:SetAttribute("HP", maxHp)
 	model:SetAttribute("BrokenChunks", 0)
 	model:SetAttribute("GroundY", groundY)
 
-	return model, body, targetCf, cfg, size
+	return model, body, targetCf, cfg, visualScale
 end
 
 local function activateMeteor(model: Model, body: BasePart, cfg: MeteorConfig.Meteor)

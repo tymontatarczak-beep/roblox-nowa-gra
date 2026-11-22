@@ -1,7 +1,7 @@
 --!strict
 -- Carried meteor core: the exact dedicated Core of the mined meteor is held overhead with both hands,
 -- slowing the player down while in Carry Mode.
--- Attributes on the player: CarriedRockZone, CarriedRockId, CarriedRockSize. No name is ever shown.
+-- Attributes on the player: CarriedRockZone, CarriedRockId, CarriedRockSize, CarriedRockSizeLevel. No name is ever shown.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,6 +22,7 @@ local function clearAttributes(player: Player)
 	player:SetAttribute("CarriedRockZone", nil)
 	player:SetAttribute("CarriedRockId", nil)
 	player:SetAttribute("CarriedRockSize", nil)
+	player:SetAttribute("CarriedRockSizeLevel", nil)
 end
 
 -- Removes the carried core and restores normal speed.
@@ -39,7 +40,7 @@ function RockCarry.Clear(player: Player)
 end
 
 -- Places the meteor's dedicated Core overhead between both raised hands. Returns false if hands are full / no character.
-function RockCarry.Give(player: Player, zone: number, id: number, size: number): boolean
+function RockCarry.Give(player: Player, zone: number, id: number, size: number, sizeLevel: number?): boolean
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -86,6 +87,7 @@ function RockCarry.Give(player: Player, zone: number, id: number, size: number):
 	player:SetAttribute("CarriedRockZone", zone)
 	player:SetAttribute("CarriedRockId", id)
 	player:SetAttribute("CarriedRockSize", size)
+	player:SetAttribute("CarriedRockSizeLevel", if type(sizeLevel) == "number" then sizeLevel else 1)
 	humanoid.WalkSpeed = MeteorConfig.CarryWalkSpeed
 	return true
 end

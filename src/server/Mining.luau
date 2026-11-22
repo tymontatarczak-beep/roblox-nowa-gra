@@ -45,14 +45,22 @@ function Mining.StopAll()
 	table.clear(sessions)
 end
 
+local function getStrength(player: Player): number
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local strengthValue = leaderstats and leaderstats:FindFirstChild("Strength")
+	return if strengthValue and strengthValue:IsA("NumberValue") then strengthValue.Value else 0
+end
+
+-- Exact DPS = Strength * DamageMult per 1.0s; each tick applies DPS * MeteorConfig.MineTick.
 local function getDamage(player: Player): number
+	local strength = getStrength(player)
+	if strength <= 0 then
+		return 0
+	end
 	local pickaxeName = player:GetAttribute("EquippedPickaxe")
 	local pickaxe = if type(pickaxeName) == "string" then PickaxeConfig.ByName[pickaxeName] else nil
 	local mult = if pickaxe then pickaxe.DamageMult else 1
-	local leaderstats = player:FindFirstChild("leaderstats")
-	local strengthValue = leaderstats and leaderstats:FindFirstChild("Strength")
-	local strength = if strengthValue and strengthValue:IsA("NumberValue") then strengthValue.Value else 0
-	return (1 + strength) * mult
+	return (strength * mult) * MeteorConfig.MineTick
 end
 
 local function getRootAndHumanoid(player: Player): (BasePart?, Humanoid?)
@@ -91,7 +99,7 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 	task.spawn(function()
 		while sessions[player] == meteor do
 			local hrp, humanoid = getRootAndHumanoid(player)
-			if not hrp or not humanoid or not isAlive(meteor) or RockCarry.IsCarrying(player) then
+			if not hrp or not humanoid or not isAlive(meteor) or RockCarry.IsCarrying(player) or getStrength(player) <= 0 then
 				break
 			end
 			if MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.StopMineRange then
@@ -106,9 +114,13 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 			local destroyed = MeteorSpawner.Damage(meteor, getDamage(player))
 			hitRemote:FireAllClients(meteor, player)
 			if destroyed then
-				local zone, id, size = meteor:GetAttribute("Zone"), meteor:GetAttribute("MeteorId"), meteor:GetAttribute("SizeMultiplier")
+				local zone = meteor:GetAttribute("Zone")
+				local id = meteor:GetAttribute("MeteorId")
+				local size = meteor:GetAttribute("SizeMultiplier")
+				local rawSizeLevel = meteor:GetAttribute("SizeLevel")
+				local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 				if type(zone) == "number" and type(id) == "number" and type(size) == "number" then
-					RockCarry.Give(player, zone, id, size)
+					RockCarry.Give(player, zone, id, size, sizeLevel)
 				end
 				break
 			end
@@ -123,6 +135,7 @@ end
 function Mining.Init()
 	local hitRemote = Remotes.Get("MeteorHit")
 	local noticeRemote = Remotes.Get("Notice")
+	local miningBlockedRemote = Remotes.Get("MiningBlocked")
 	miningStateRemote = Remotes.Get("MiningState")
 
 	local function hookPlayer(player: Player)
@@ -156,6 +169,10 @@ function Mining.Init()
 				lastNotice[player] = now
 				noticeRemote:FireClient(player, MeteorConfig.HandsFullMessage)
 			end
+			return
+		end
+		if getStrength(player) <= 0 then
+			miningBlockedRemote:FireClient(player, "NoStrength")
 			return
 		end
 		if sessions[player] == meteor then

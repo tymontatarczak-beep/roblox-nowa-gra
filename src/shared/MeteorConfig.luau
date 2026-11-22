@@ -333,11 +333,50 @@ local Zones: { Zone } = {
 	},
 }
 
+export type SizeTier = {
+	min: number,
+	max: number,
+	weight: number,
+}
+
+-- 1..1000 meteor SizeLevel roll tiers (weights sum to 100.00; easy to tweak)
+local SIZE_TIERS: { SizeTier } = {
+	{ min = 1, max = 100, weight = 72.00 },
+	{ min = 101, max = 250, weight = 20.00 },
+	{ min = 251, max = 500, weight = 6.50 },
+	{ min = 501, max = 750, weight = 1.25 },
+	{ min = 751, max = 900, weight = 0.20 },
+	{ min = 901, max = 980, weight = 0.04 },
+	{ min = 981, max = 1000, weight = 0.01 },
+}
+
+-- Balanced HP scaling constants (easy to tweak)
+local BASE_HP = 150
+local ZONE_HP_MULT: { [number]: number } = {
+	[1] = 1,
+	[2] = 6,
+	[3] = 35,
+	[4] = 200,
+	[5] = 1200,
+}
+local RARITY_HP_MULT: { [Rarity]: number } = {
+	Common = 1,
+	Uncommon = 3,
+	Rare = 8,
+	Epic = 22,
+	Legendary = 65,
+}
+
 local MeteorConfig = {
 	DAY_DURATION = DAY_DURATION,
 	SHOWER_DURATION = SHOWER_DURATION,
 	Zones = Zones,
 	RarityColors = RARITY_COLORS,
+
+	SIZE_TIERS = SIZE_TIERS,
+	BASE_HP = BASE_HP,
+	ZONE_HP_MULT = ZONE_HP_MULT,
+	RARITY_HP_MULT = RARITY_HP_MULT,
 
 	Tag = "Meteor",
 	MeteorsPerZoneMin = 9,
@@ -370,6 +409,51 @@ function MeteorConfig.GetRarityColor(rarity: Rarity?): Color3
 		return RARITY_COLORS[rarity]
 	end
 	return RARITY_COLORS.Common
+end
+
+-- Rolls an integer SizeLevel in 1..1000 using SIZE_TIERS weights.
+-- Within the 1..100 tier, slightly favors smaller sizes (u ^ 1.4) for a smooth distribution.
+function MeteorConfig.RollSizeLevel(rng: Random?): number
+	local totalWeight = 0
+	for _, tier in SIZE_TIERS do
+		totalWeight += tier.weight
+	end
+
+	local roll = (if rng then rng:NextNumber() else math.random()) * totalWeight
+	local chosen: SizeTier = SIZE_TIERS[#SIZE_TIERS]
+	for _, tier in SIZE_TIERS do
+		roll -= tier.weight
+		if roll <= 0 then
+			chosen = tier
+			break
+		end
+	end
+
+	if chosen.min == 1 then
+		local u = if rng then rng:NextNumber() else math.random()
+		local span = chosen.max - chosen.min + 1
+		return math.clamp(chosen.min + math.floor((u ^ 1.4) * span), chosen.min, chosen.max)
+	end
+
+	if rng then
+		return rng:NextInteger(chosen.min, chosen.max)
+	end
+	return math.random(chosen.min, chosen.max)
+end
+
+-- Maps SizeLevel (1..1000) to an aesthetic 3D scale on the map (~0.55x to 2.25x).
+function MeteorConfig.GetVisualScale(sizeLevel: number): number
+	local clamped = math.clamp(sizeLevel, 1, 1000)
+	return 0.55 + 1.70 * (((clamped - 1) / 999) ^ 0.72)
+end
+
+-- Calculates balanced meteor MaxHP from zone, rarity, and SizeLevel (1..1000).
+function MeteorConfig.CalculateHP(zoneIndex: number, rarity: Rarity, sizeLevel: number): number
+	local zoneMult = ZONE_HP_MULT[zoneIndex] or 1
+	local rarityMult = RARITY_HP_MULT[rarity] or 1
+	local clampedSize = math.clamp(sizeLevel, 1, 1000)
+	local sizeHpMult = 1 + ((clampedSize / 35) ^ 1.75)
+	return math.max(10, math.round(BASE_HP * zoneMult * rarityMult * sizeHpMult))
 end
 
 -- Picks a random meteor type of a biome using Weight.

@@ -877,6 +877,146 @@ local function updateAmbientEffects(now: number)
 end
 
 -- ============================================================================
+-- MINING BLOCKED ALERT ("NoStrength" candy banner, no background box)
+-- ============================================================================
+
+local NO_STRENGTH_TEXT = "💪 Need Strength! Train at your base first!"
+local NO_STRENGTH_COLOR = Color3.fromRGB(255, 82, 34)
+local NO_STRENGTH_DEBOUNCE = 1.2
+local NO_STRENGTH_HOLD_TIME = 2.1
+local NO_STRENGTH_FADE_TIME = 0.4
+
+local function setupNoStrengthAlert(): () -> ()
+	local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+	local alertGui = Instance.new("ScreenGui")
+	alertGui.Name = "MiningAlertGui"
+	alertGui.ResetOnSpawn = false
+	alertGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	alertGui.DisplayOrder = 15
+	alertGui.Parent = playerGui
+
+	local holder = Instance.new("Frame")
+	holder.Name = "NoStrengthAlert"
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.new(0.5, 0, 0.24, 0)
+	holder.Size = UDim2.new(0.9, 0, 0, 68)
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+	holder.Visible = false
+	holder.Parent = alertGui
+
+	local uiScale = Instance.new("UIScale")
+	uiScale.Scale = 1
+	uiScale.Parent = holder
+
+	local shadowLabel = Instance.new("TextLabel")
+	shadowLabel.Name = "Shadow"
+	shadowLabel.Position = UDim2.fromOffset(3, 5)
+	shadowLabel.Size = UDim2.fromScale(1, 1)
+	shadowLabel.BackgroundTransparency = 1
+	shadowLabel.BorderSizePixel = 0
+	shadowLabel.Font = Enum.Font.FredokaOne
+	shadowLabel.Text = NO_STRENGTH_TEXT
+	shadowLabel.TextSize = 38
+	shadowLabel.TextWrapped = true
+	shadowLabel.TextColor3 = Color3.fromRGB(12, 0, 0)
+	shadowLabel.TextTransparency = 0.15
+	shadowLabel.ZIndex = 1
+	shadowLabel.Parent = holder
+
+	local shadowStroke = Instance.new("UIStroke")
+	shadowStroke.Color = Color3.new(0, 0, 0)
+	shadowStroke.Thickness = 6
+	shadowStroke.LineJoinMode = Enum.LineJoinMode.Round
+	shadowStroke.Transparency = 0.15
+	shadowStroke.Parent = shadowLabel
+
+	local mainLabel = Instance.new("TextLabel")
+	mainLabel.Name = "Title"
+	mainLabel.Position = UDim2.fromOffset(0, 0)
+	mainLabel.Size = UDim2.fromScale(1, 1)
+	mainLabel.BackgroundTransparency = 1
+	mainLabel.BorderSizePixel = 0
+	mainLabel.Font = Enum.Font.FredokaOne
+	mainLabel.Text = NO_STRENGTH_TEXT
+	mainLabel.TextSize = 38
+	mainLabel.TextWrapped = true
+	mainLabel.TextColor3 = NO_STRENGTH_COLOR
+	mainLabel.TextTransparency = 0
+	mainLabel.ZIndex = 2
+	mainLabel.Parent = holder
+
+	local mainStroke = Instance.new("UIStroke")
+	mainStroke.Color = Color3.new(0, 0, 0)
+	mainStroke.Thickness = 6
+	mainStroke.LineJoinMode = Enum.LineJoinMode.Round
+	mainStroke.Transparency = 0
+	mainStroke.Parent = mainLabel
+
+	local alertToken = 0
+	local lastShownAt = 0
+	local activeTweens: { Tween } = {}
+
+	local function cancelActiveTweens()
+		for _, tween in activeTweens do
+			tween:Cancel()
+		end
+		table.clear(activeTweens)
+	end
+
+	return function()
+		local now = os.clock()
+		if now - lastShownAt < NO_STRENGTH_DEBOUNCE then
+			return
+		end
+		lastShownAt = now
+		alertToken += 1
+		local myToken = alertToken
+
+		cancelActiveTweens()
+
+		holder.Visible = true
+		uiScale.Scale = 0.65
+		mainLabel.TextTransparency = 0
+		mainStroke.Transparency = 0
+		shadowLabel.TextTransparency = 0.15
+		shadowStroke.Transparency = 0.15
+
+		local popTween = TweenService:Create(
+			uiScale,
+			TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1 }
+		)
+		table.insert(activeTweens, popTween)
+		popTween:Play()
+
+		task.delay(NO_STRENGTH_HOLD_TIME, function()
+			if alertToken ~= myToken then
+				return
+			end
+			local fadeInfo = TweenInfo.new(NO_STRENGTH_FADE_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			local t1 = TweenService:Create(mainLabel, fadeInfo, { TextTransparency = 1 })
+			local t2 = TweenService:Create(mainStroke, fadeInfo, { Transparency = 1 })
+			local t3 = TweenService:Create(shadowLabel, fadeInfo, { TextTransparency = 1 })
+			local t4 = TweenService:Create(shadowStroke, fadeInfo, { Transparency = 1 })
+			local t5 = TweenService:Create(uiScale, fadeInfo, { Scale = 0.92 })
+			activeTweens = { t1, t2, t3, t4, t5 }
+			t1:Play()
+			t2:Play()
+			t3:Play()
+			t4:Play()
+			t5:Play()
+			t1.Completed:Once(function()
+				if alertToken == myToken then
+					holder.Visible = false
+				end
+			end)
+		end)
+	end
+end
+
+-- ============================================================================
 -- INIT
 -- ============================================================================
 
@@ -917,7 +1057,16 @@ function Mining.Init()
 		updateAmbientEffects(os.clock())
 	end)
 
+	local showNoStrengthAlert = setupNoStrengthAlert()
+
 	local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
+
+	local miningBlockedRemote = remotesFolder:WaitForChild("MiningBlocked") :: RemoteEvent
+	miningBlockedRemote.OnClientEvent:Connect(function(reason: string?)
+		if reason == "NoStrength" then
+			showNoStrengthAlert()
+		end
+	end)
 
 	local miningStateRemote = remotesFolder:WaitForChild("MiningState") :: RemoteEvent
 	miningStateRemote.OnClientEvent:Connect(function(targetMeteor: Instance?)
