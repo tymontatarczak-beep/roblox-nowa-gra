@@ -1,4 +1,5 @@
--- Server entry point (Stage 1: stats + auto-training, Stage 2: biomes, day cycle, meteors, mining, carried rock)
+-- Server entry point (Stage 1: stats + auto-training, Stage 2: biomes, day cycle, meteors, mining, carried rock, Stage 3A: plots)
+require(script.PlotManager).Init()
 require(script.Stats).Init()
 require(script.PickaxeTool).Init()
 require(script.RockCarry).Init()

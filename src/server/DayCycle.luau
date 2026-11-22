@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
 local MeteorSpawner = require(script.Parent.MeteorSpawner)
 local Mining = require(script.Parent.Mining)
+local PlotManager = require(script.Parent.PlotManager)
 
 local DayCycle = {}
 
@@ -26,13 +27,16 @@ local function ensureInt(parent: Instance, name: string, value: number): IntValu
 	return int
 end
 
--- Safely moves every player to the SpawnLocation (carried rocks are welded and travel along).
+-- Safely moves every player to their assigned base entrance (falling back to SpawnLocation).
 local function teleportAll()
 	local spawn = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	if not spawn then
-		return
-	end
 	for _, player in Players:GetPlayers() do
+		if PlotManager.TeleportToBase(player) then
+			continue
+		end
+		if not spawn then
+			continue
+		end
 		local character = player.Character
 		local hrp = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")

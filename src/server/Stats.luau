@@ -1,13 +1,11 @@
 --!strict
--- Leaderstats, equipped pickaxe attribute and auto-training loop (any part tagged "TrainingPad", see MapLayout)
-local CollectionService = game:GetService("CollectionService")
+-- Leaderstats, equipped pickaxe attribute and owner-only auto-training loop (Workspace/TrainingStations)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PickaxeConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PickaxeConfig"))
 
 local TICK = 0.5
-local PAD_TAG = "TrainingPad"
 local MAX_HEIGHT_ABOVE = 8 -- max studs between pad top and HumanoidRootPart center
 
 local Stats = {}
@@ -67,13 +65,28 @@ local function isOnPad(player: Player, pad: BasePart): boolean
 		and rel.Y <= half.Y + MAX_HEIGHT_ABOVE
 end
 
-local function isOnAnyPad(player: Player): boolean
-	for _, inst in CollectionService:GetTagged(PAD_TAG) do
-		if inst:IsA("BasePart") and inst:IsDescendantOf(workspace) and isOnPad(player, inst) then
-			return true
+local function getOwnedStation(player: Player, stationsFolder: Instance): Model?
+	local plotIndex = player:GetAttribute("AssignedPlotIndex")
+	if type(plotIndex) == "number" then
+		local station = stationsFolder:FindFirstChild("Training_" .. plotIndex)
+		if station and station:IsA("Model") and station:GetAttribute("OwnerUserId") == player.UserId then
+			return station
 		end
 	end
-	return false
+	for _, child in stationsFolder:GetChildren() do
+		if child:IsA("Model") and child:GetAttribute("OwnerUserId") == player.UserId then
+			return child
+		end
+	end
+	return nil
+end
+
+local function setStationSparks(station: Model, enabled: boolean)
+	local boulder = station:FindFirstChild("Boulder")
+	local sparks = boulder and boulder:FindFirstChild("TrainingSparks")
+	if sparks and sparks:IsA("ParticleEmitter") and sparks.Enabled ~= enabled then
+		sparks.Enabled = enabled
+	end
 end
 
 function Stats.Init()
@@ -87,7 +100,25 @@ function Stats.Init()
 	task.spawn(function()
 		while true do
 			task.wait(TICK)
+			local stationsFolder = workspace:FindFirstChild("TrainingStations")
+			if not stationsFolder then
+				continue
+			end
+
+			local activeStations: { [Model]: boolean } = {}
+
 			for _, player in Players:GetPlayers() do
+				local station = getOwnedStation(player, stationsFolder)
+				if not station then
+					continue
+				end
+				local pad = station:FindFirstChild("TrainingPad")
+				if not pad or not pad:IsA("BasePart") or not isOnPad(player, pad) then
+					continue
+				end
+
+				activeStations[station] = true
+
 				local leaderstats = player:FindFirstChild("leaderstats")
 				local strength = leaderstats and leaderstats:FindFirstChild("Strength")
 				if not strength or not strength:IsA("NumberValue") then
@@ -95,10 +126,21 @@ function Stats.Init()
 				end
 				local name = player:GetAttribute("EquippedPickaxe")
 				local config = if type(name) == "string" then PickaxeConfig.ByName[name] else nil
-				if config and isOnAnyPad(player) then
+				if config then
 					strength.Value += config.StrengthGain
 					remote:FireClient(player, config.StrengthGain)
 				end
+			end
+
+			for _, child in stationsFolder:GetChildren() do
+				if not child:IsA("Model") then
+					continue
+				end
+				local nowInUse = activeStations[child] == true
+				if child:GetAttribute("IsInUse") ~= nowInUse then
+					child:SetAttribute("IsInUse", nowInUse)
+				end
+				setStationSparks(child, nowInUse)
 			end
 		end
 	end)

@@ -1,11 +1,8 @@
 --!strict
--- English HUD: Strength/Cash panel, floating gains, training indicator, pad billboards
-local CollectionService = game:GetService("CollectionService")
+-- English HUD: Strength/Cash panel, floating gains, training indicator
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-
-local PAD_TAG = "TrainingPad"
 
 local Hud = {}
 
@@ -35,38 +32,6 @@ local function makeLabel(parent: Instance, y: number, color: Color3): TextLabel
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.Parent = parent
 	return label
-end
-
-local function attachPadBillboard(pad: Instance)
-	if not pad:IsA("BasePart") or pad:FindFirstChild("TrainingZoneLabel") then
-		return
-	end
-	local board = Instance.new("BillboardGui")
-	board.Name = "TrainingZoneLabel"
-	board.Adornee = pad
-	board.Size = UDim2.fromOffset(220, 44)
-	board.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
-	board.AlwaysOnTop = true
-	board.MaxDistance = 120
-
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.GothamBlack
-	text.Text = "TRAINING ZONE"
-	text.TextScaled = true
-	text.TextColor3 = Color3.fromRGB(255, 255, 255)
-	text.TextStrokeTransparency = 0
-	text.Parent = board
-	board.Parent = pad
-end
-
--- Every part tagged "TrainingPad" (one per base) gets a label; no WaitForChild, so no Infinite Yield.
-local function setupPadBillboards()
-	CollectionService:GetInstanceAddedSignal(PAD_TAG):Connect(attachPadBillboard)
-	for _, pad in CollectionService:GetTagged(PAD_TAG) do
-		attachPadBillboard(pad)
-	end
 end
 
 function Hud.Init()
@@ -153,8 +118,6 @@ function Hud.Init()
 			end
 		end
 	end)
-
-	setupPadBillboards()
 end
 
 return Hud

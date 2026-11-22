@@ -23,8 +23,8 @@ end
 -- Layout ---------------------------------------------------------------------
 local WALL_H = 32
 local CAP_H = 3
-local COURT_HALF_X = 105 -- courtyard 210 (X) x 150 (Z)
-local COURT_HALF_Z = 75
+local COURT_HALF_X = 115 -- courtyard 230 (X) x 180 (Z)
+local COURT_HALF_Z = 90
 local COURT_WALL_T = 10
 local OPENING = 116 -- passage on the -Z side == ravine width
 local OPEN_HALF = OPENING / 2
@@ -34,9 +34,11 @@ local ZONE_W = OPENING
 local ZONE_L = 72
 local ZONE_START_Z = -COURT_HALF_Z
 
-local PLOT_SIZE = 38
+local SPAWN_Z = 10
+local PLOT_SIZE = 42
 local PLOT_FLOOR_TOP = 0.3
-local PAD_SIZE = Vector3.new(10, 0.3, 10) -- sits on plot floor (0.3 -> 0.6)
+local PAD_SIZE = Vector3.new(8, 0.1, 8) -- sits on pad frame (0.5 -> 0.6)
+local PAD_FRAME_SIZE = Vector3.new(9.2, 0.5, 9.2) -- sits on courtyard ground (0.0 -> 0.5)
 local PAD_TAG = "TrainingPad"
 
 local BLOCK = Enum.PartType.Block
@@ -488,14 +490,17 @@ local function buildSpawnZone()
 			makePart(ground, "Tile", Vector3.new(tile, 1, tile), CFrame.new(-COURT_HALF_X + tile / 2 + ix * tile, -0.5, -COURT_HALF_Z + tile / 2 + iz * tile), c, M.Grass)
 		end
 	end
-	-- stone path from SpawnLocation (+4) to SafeLine (-70.2), top Y = 0.08 (no overlap with either)
-	local path = makePart(ground, "Path", Vector3.new(14, 0.08, 74), CFrame.new(0, 0.04, -33.1), rgb(200, 182, 140), M.Pavement)
+	-- stone path from SpawnLocation front edge to SafeLine, top Y = 0.08 (no overlap with either)
+	local pathFrontZ = ZONE_START_Z + 5.0
+	local pathBackZ = SPAWN_Z - 6.0
+	local pathLen = pathBackZ - pathFrontZ
+	local path = makePart(ground, "Path", Vector3.new(14, 0.08, pathLen), CFrame.new(0, 0.04, (pathFrontZ + pathBackZ) / 2), rgb(200, 182, 140), M.Pavement)
 	path.CanCollide = false
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "SpawnLocation"
 	spawn.Size = Vector3.new(12, 0.4, 12)
-	spawn.CFrame = CFrame.new(0, 0.2, 10) -- LookVector = -Z (toward the ravine), top Y = 0.4
+	spawn.CFrame = CFrame.new(0, 0.2, SPAWN_Z) -- LookVector = -Z (toward the ravine), top Y = 0.4
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Duration = 0
@@ -537,83 +542,73 @@ local function buildSpawnZone()
 
 	-- symmetrical line along the -Z wall on both sides of the gate, facing +Z (courtyard centre)
 	-- left of gate: Pickaxe Shop + Crafting Machine; right of gate: Speed Shop + Sell Machine
-	buildStall(folder, "PickaxeShop", Vector3.new(-69, 0, -70), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(220, 50, 50), rgb(250, 250, 250), rgb(255, 90, 90), rgb(255, 220, 60), false)
-	buildMachine(folder, "CraftingMachine", Vector3.new(-89, 0, -70), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 160, 40), "gear")
-	buildStall(folder, "SpeedShop", Vector3.new(69, 0, -70), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(250, 210, 40), rgb(250, 250, 250), rgb(255, 235, 80), rgb(120, 200, 255), true)
-	buildMachine(folder, "SellMachine", Vector3.new(89, 0, -70), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(90, 235, 120), "coin")
+	local shopZ = -COURT_HALF_Z + 5
+	buildStall(folder, "PickaxeShop", Vector3.new(-72, 0, shopZ), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(220, 50, 50), rgb(250, 250, 250), rgb(255, 90, 90), rgb(255, 220, 60), false)
+	buildMachine(folder, "CraftingMachine", Vector3.new(-94, 0, shopZ), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 160, 40), "gear")
+	buildStall(folder, "SpeedShop", Vector3.new(72, 0, shopZ), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(250, 210, 40), rgb(250, 250, 250), rgb(255, 235, 80), rgb(120, 200, 255), true)
+	buildMachine(folder, "SellMachine", Vector3.new(94, 0, shopZ), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(90, 235, 120), "coin")
 end
 
--- PlotSpawns ----------------------------------------------------------------------
--- Horseshoe along the back and side cliffs with 14-15 stud gaps between all adjacent plots
--- and 7-stud clearance from the cliffs. facing = direction from the base toward the courtyard.
+-- PlotSpawns & TrainingStations ---------------------------------------------------
+-- Horseshoe along the back and side cliffs with generous gaps between all adjacent plots,
+-- 7-stud clearance from the cliffs, and wide separation from the shop line.
+-- facing = direction from the base toward the courtyard; stationSide = local X side (-1 or +1) for the Practice Boulder.
 local PLOTS = {
-	{ pos = Vector3.new(-79, 0, -27), facing = Vector3.new(1, 0, 0) },
-	{ pos = Vector3.new(-79, 0, 25), facing = Vector3.new(1, 0, 0) },
-	{ pos = Vector3.new(-26, 0, 49), facing = Vector3.new(0, 0, -1) },
-	{ pos = Vector3.new(26, 0, 49), facing = Vector3.new(0, 0, -1) },
-	{ pos = Vector3.new(79, 0, 25), facing = Vector3.new(-1, 0, 0) },
-	{ pos = Vector3.new(79, 0, -27), facing = Vector3.new(-1, 0, 0) },
-}
-local PLOT_COLORS = {
-	rgb(235, 80, 80),
-	rgb(255, 160, 50),
-	rgb(250, 215, 60),
-	rgb(90, 200, 90),
-	rgb(70, 160, 255),
-	rgb(180, 100, 240),
+	{ pos = Vector3.new(-87, 0, -26), facing = Vector3.new(1, 0, 0), stationSide = -1 },
+	{ pos = Vector3.new(-87, 0, 30), facing = Vector3.new(1, 0, 0), stationSide = -1 },
+	{ pos = Vector3.new(-29, 0, 62), facing = Vector3.new(0, 0, -1), stationSide = -1 },
+	{ pos = Vector3.new(29, 0, 62), facing = Vector3.new(0, 0, -1), stationSide = 1 },
+	{ pos = Vector3.new(87, 0, 30), facing = Vector3.new(-1, 0, 0), stationSide = 1 },
+	{ pos = Vector3.new(87, 0, -26), facing = Vector3.new(-1, 0, 0), stationSide = 1 },
 }
 
+-- Uniform starter look across all 6 bases (ready for future one-button base upgrades)
+local STARTER_FLOOR_COLOR = rgb(124, 184, 96)
+local STARTER_RAIL_COLOR = rgb(224, 206, 174)
+local STARTER_POST_COLOR = rgb(148, 118, 86)
+
 -- Fence run between two local (x, z) points of the plot, along X or Z only.
-local function fenceRun(model: Model, o: CFrame, ax: number, az: number, bx: number, bz: number, color: Color3)
+local function fenceRun(model: Model, o: CFrame, ax: number, az: number, bx: number, bz: number)
 	local len = math.abs(bx - ax) + math.abs(bz - az)
 	local mx, mz = (ax + bx) / 2, (az + bz) / 2
 	local rot = if math.abs(bx - ax) > 0.01 then 0 else math.pi / 2
 	local base = o * CFrame.new(mx, PLOT_FLOOR_TOP, mz) * CFrame.Angles(0, rot, 0)
-	makePart(model, "RailLow", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 1.1, 0), color, M.SmoothPlastic)
-	makePart(model, "RailHigh", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 2.3, 0), color, M.SmoothPlastic)
+	makePart(model, "RailLow", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 1.1, 0), STARTER_RAIL_COLOR, M.WoodPlanks)
+	makePart(model, "RailHigh", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 2.3, 0), STARTER_RAIL_COLOR, M.WoodPlanks)
 	local posts = math.max(1, math.floor(len / 4))
 	for i = 0, posts do
 		local x = -len / 2 + len * i / posts
-		makePart(model, "FencePost", Vector3.new(0.8, 3.4, 0.8), base * CFrame.new(x, 1.7, 0), rgb(112, 76, 44), M.Wood)
+		makePart(model, "FencePost", Vector3.new(0.8, 3.4, 0.8), base * CFrame.new(x, 1.7, 0), STARTER_POST_COLOR, M.Wood)
 	end
 end
 
 local function buildPlots()
 	local folder = newFolder("PlotSpawns", workspace)
 	local half = PLOT_SIZE / 2
-	local wood = rgb(112, 76, 44)
 
 	for i, def in PLOTS do
-		local color = PLOT_COLORS[i]
 		local o = CFrame.lookAt(def.pos, def.pos + def.facing) -- front (-Z local) = courtyard side
 
 		local model = Instance.new("Model")
 		model.Name = "Plot_" .. i
 
 		-- plot floor: bottom Y = 0.0, top Y = 0.3
-		local base = makePart(model, "Base", Vector3.new(PLOT_SIZE, PLOT_FLOOR_TOP, PLOT_SIZE), o * CFrame.new(0, PLOT_FLOOR_TOP / 2, 0), rgb(124, 184, 96), M.Grass)
+		local base = makePart(model, "Base", Vector3.new(PLOT_SIZE, PLOT_FLOOR_TOP, PLOT_SIZE), o * CFrame.new(0, PLOT_FLOOR_TOP / 2, 0), STARTER_FLOOR_COLOR, M.Grass)
 		model.PrimaryPart = base
 
-		-- low coloured fence, wide entrance (16 studs) on the courtyard side
-		fenceRun(model, o, -half, half, half, half, color) -- back
-		fenceRun(model, o, -half, -half, -half, half, color) -- left
-		fenceRun(model, o, half, -half, half, half, color) -- right
-		fenceRun(model, o, -half, -half, -8, -half, color) -- front left
-		fenceRun(model, o, 8, -half, half, -half, color) -- front right
+		-- uniform starter fence, wide entrance (16 studs) on the courtyard side
+		fenceRun(model, o, -half, half, half, half) -- back
+		fenceRun(model, o, -half, -half, -half, half) -- left
+		fenceRun(model, o, half, -half, half, half) -- right
+		fenceRun(model, o, -half, -half, -8, -half) -- front left
+		fenceRun(model, o, 8, -half, half, -half) -- front right
 
-		-- entrance arch + sign (rests on plot floor Y = 0.3)
-		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, PLOT_FLOOR_TOP + 4.5, -half), wood, M.Wood)
-		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, PLOT_FLOOR_TOP + 4.5, -half), wood, M.Wood)
-		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, PLOT_FLOOR_TOP + 9.5, -half), color, M.SmoothPlastic)
-		local board = makePart(model, "PostSign", Vector3.new(12, 3.4, 0.6), o * CFrame.new(0, PLOT_FLOOR_TOP + 11.7, -half), rgb(25, 25, 30), M.SmoothPlastic)
-		addSignText(board, Enum.NormalId.Front, "BASE " .. i, rgb(255, 255, 255))
-
-		-- TrainingPad inside the base: frame top Y = 0.5, pad top Y = 0.6
-		local padCf = o * CFrame.new(-11.5, PLOT_FLOOR_TOP + PAD_SIZE.Y / 2, -11)
-		makePart(model, "TrainingPadFrame", Vector3.new(11.4, 0.2, 11.4), o * CFrame.new(-11.5, PLOT_FLOOR_TOP + 0.1, -11), rgb(30, 32, 40), M.SmoothPlastic)
-		local pad = makePart(model, "TrainingPad", PAD_SIZE, padCf, rgb(0, 200, 255), M.Neon)
-		pad.CanCollide = true
-		CollectionService:AddTag(pad, PAD_TAG)
+		-- entrance arch + OwnerSign (rests on plot floor Y = 0.3)
+		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, PLOT_FLOOR_TOP + 4.5, -half), STARTER_POST_COLOR, M.Wood)
+		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, PLOT_FLOOR_TOP + 4.5, -half), STARTER_POST_COLOR, M.Wood)
+		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, PLOT_FLOOR_TOP + 9.5, -half), STARTER_RAIL_COLOR, M.WoodPlanks)
+		local board = makePart(model, "OwnerSign", Vector3.new(14, 3.4, 0.6), o * CFrame.new(0, PLOT_FLOOR_TOP + 11.7, -half), rgb(25, 25, 30), M.SmoothPlastic)
+		addSignText(board, Enum.NormalId.Front, "EMPTY BASE", rgb(255, 255, 255))
 
 		-- small blocky trees in the back corners
 		for _, sx in { -1, 1 } do
@@ -624,6 +619,113 @@ local function buildPlots()
 		end
 
 		model:SetAttribute("PlotIndex", i)
+		model:SetAttribute("OwnerUserId", 0)
+		model.Parent = folder
+	end
+end
+
+local function addTrainingBillboard(adornee: Part)
+	local board = Instance.new("BillboardGui")
+	board.Name = "TrainingLabel"
+	board.Adornee = adornee
+	board.Size = UDim2.fromOffset(170, 38)
+	board.StudsOffsetWorldSpace = Vector3.new(0, 4.6, 0)
+	board.AlwaysOnTop = true
+	board.MaxDistance = 120
+
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.GothamBlack
+	text.Text = "TRAINING"
+	text.TextScaled = true
+	text.TextColor3 = rgb(255, 255, 255)
+	text.TextStrokeTransparency = 0
+	text.Parent = board
+
+	board.Parent = adornee
+end
+
+local function addTrainingSparks(boulder: Part)
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "TrainingSparks"
+	sparks.Enabled = false
+	sparks.Rate = 24
+	sparks.Lifetime = NumberRange.new(0.35, 0.7)
+	sparks.Speed = NumberRange.new(6, 14)
+	sparks.SpreadAngle = Vector2.new(70, 70)
+	sparks.Acceleration = Vector3.new(0, -18, 0)
+	sparks.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(255, 245, 140)),
+		ColorSequenceKeypoint.new(0.5, rgb(80, 225, 255)),
+		ColorSequenceKeypoint.new(1, rgb(255, 255, 255)),
+	})
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparks.LightEmission = 0.8
+	sparks.Parent = boulder
+end
+
+local function buildTrainingStations()
+	local folder = newFolder("TrainingStations", workspace)
+	local half = PLOT_SIZE / 2
+	local stoneDark = rgb(84, 88, 96)
+	local stoneLight = rgb(124, 128, 136)
+	local wood = rgb(132, 94, 58)
+	local rockMain = rgb(94, 98, 108)
+	local rockAlt = rgb(74, 78, 88)
+	local crackGlow = rgb(80, 225, 255)
+
+	for i, def in PLOTS do
+		local plotCf = CFrame.lookAt(def.pos, def.pos + def.facing)
+		-- Positioned outside the plot, beside the entrance arch, facing the courtyard (-Z local)
+		local so = plotCf * CFrame.new(def.stationSide * 14.5, 0, -half - 8.5)
+
+		local model = Instance.new("Model")
+		model.Name = "Training_" .. i
+
+		-- Standing pad on courtyard ground: frame top Y = 0.50, pad top Y = 0.60
+		local padOrigin = so * CFrame.new(0, 0, -3.6)
+		makePart(model, "TrainingPadFrame", PAD_FRAME_SIZE, padOrigin * CFrame.new(0, PAD_FRAME_SIZE.Y / 2, 0), rgb(34, 38, 48), M.Slate)
+		local pad = makePart(model, "TrainingPad", PAD_SIZE, padOrigin * CFrame.new(0, PAD_FRAME_SIZE.Y + PAD_SIZE.Y / 2, 0), rgb(0, 200, 255), M.Neon)
+		pad.CanCollide = true
+		CollectionService:AddTag(pad, PAD_TAG)
+		model.PrimaryPart = pad
+
+		-- Wooden-stone pedestal right in front of the pad (aesthetic gap from plot fence)
+		local ped = so * CFrame.new(0, 0, 4.0)
+		makePart(model, "PedestalBase", Vector3.new(5.4, 0.8, 5.4), ped * CFrame.new(0, 0.4, 0), stoneDark, M.Cobblestone)
+		makePart(model, "PedestalTimber", Vector3.new(4.4, 1.2, 4.4), ped * CFrame.new(0, 1.4, 0), wood, M.Wood)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				makePart(model, "PedestalPost", Vector3.new(0.7, 1.3, 0.7), ped * CFrame.new(sx * 2.1, 1.4, sz * 2.1), stoneLight, M.Slate)
+			end
+		end
+		makePart(model, "PedestalTop", Vector3.new(5.0, 0.4, 5.0), ped * CFrame.new(0, 2.2, 0), stoneLight, M.Slate)
+
+		-- Cracked, angular Practice Boulder with subtle glowing cracks + disabled sparks
+		local boulderCf = ped * CFrame.new(0, 4.0, 0) * CFrame.Angles(0.08, 0.35, -0.06)
+		local boulder = makePart(model, "Boulder", Vector3.new(3.6, 3.4, 3.5), boulderCf, rockMain, M.Slate)
+		makePart(model, "BoulderChunkA", Vector3.new(2.2, 2.0, 2.2), boulderCf * CFrame.new(-1.3, -0.5, 0.7) * CFrame.Angles(0.25, 0.4, 0.2), rockAlt, M.Slate)
+		makePart(model, "BoulderChunkB", Vector3.new(2.0, 2.2, 1.9), boulderCf * CFrame.new(1.3, -0.3, -0.6) * CFrame.Angles(-0.2, -0.3, -0.25), rockAlt, M.Slate)
+		makePart(model, "BoulderChunkC", Vector3.new(2.1, 1.5, 2.0), boulderCf * CFrame.new(0.1, 1.5, 0.1) * CFrame.Angles(0.15, 0.6, -0.1), rockMain, M.Slate)
+
+		-- Glowing cracks across the front and sides of the boulder
+		local crackA = makePart(model, "BoulderCrackA", Vector3.new(0.22, 2.2, 0.22), boulderCf * CFrame.new(-0.35, 0.1, -1.72) * CFrame.Angles(0, 0, 0.32), crackGlow, M.Neon)
+		local crackB = makePart(model, "BoulderCrackB", Vector3.new(0.2, 1.5, 0.2), boulderCf * CFrame.new(0.6, -0.2, -1.7) * CFrame.Angles(0, 0, -0.45), crackGlow, M.Neon)
+		local crackC = makePart(model, "BoulderCrackC", Vector3.new(0.2, 1.6, 0.2), boulderCf * CFrame.new(1.74, 0.2, 0.1) * CFrame.Angles(0.35, 0, 0), crackGlow, M.Neon)
+		crackA.CanCollide = false
+		crackB.CanCollide = false
+		crackC.CanCollide = false
+
+		addTrainingSparks(boulder)
+		addTrainingBillboard(boulder)
+
+		model:SetAttribute("PlotIndex", i)
+		model:SetAttribute("OwnerUserId", 0)
+		model:SetAttribute("IsInUse", false)
 		model.Parent = folder
 	end
 end
@@ -726,5 +828,6 @@ end
 
 buildSpawnZone()
 buildPlots()
+buildTrainingStations()
 buildZones()
 workspace:SetAttribute("MapReady", true)

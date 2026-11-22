@@ -1,10 +1,7 @@
 # Mapa w Roblox Studio (kompaktowy styl otoczony ścianami)
 
 ## Workspace
-- `Workspace/SpawnZone` — kompaktowy dziedziniec (Safe Zone) otoczony wysokimi, blokowymi ścianami (klify z trawiastą górą). Zawiera:
-  - `SpawnLocation`
-  - wyraźną granicę `SAFE ZONE` przy wejściu do wąwozu z biomami
-  - stoiska ze świecącymi okręgami: `PickaxeShop` (kilofy), `SpeedShop` (prędkość)
-  - maszyny: `SellMachine` (sprzedaż), `CraftingMachine` (crafting)
-- `Workspace/PlotSpawns` — 6 ogrodzonych, kompaktowych baz (`Plot_1`..`Plot_6`) ułożonych ciasno obok siebie wzdłuż boków i tyłu dziedzińca, zwróconych wejściem do środka. Każda baza ma własny `TrainingPad` w środku.
-- `Workspace/MeteorZones` — wąwóz 5 kompaktowych, udekorowanych biomów (`Zone_1`..`Zone_5`: Meadow, Desert, Frost, Volcano, Void) otoczonych po bokach i na końcu wysokimi, tematycznymi ścianami klifów + blokowymi dekoracjami w każdym biomie.
+- `Workspace/SpawnZone` — przestronny dziedziniec (Safe Zone) otoczony wysokimi ścianami klifów z trawiastą górą. Zawiera `SpawnLocation`, linię `SAFE ZONE`, sklepy (`PickaxeShop`, `SpeedShop`) oraz maszyny (`CraftingMachine`, `SellMachine`) po lewej i prawej od bramy.
+- `Workspace/PlotSpawns` — 6 ogrodzonych baz (`Plot_1`..`Plot_6`) o **jednolitym, bazowym kolorze/stylu** (gotowe pod przyszłe ulepszanie za kasę), z wygodnym odstępem od sklepów i między sobą.
+- `Workspace/TrainingStations` — 6 stanowisk treningowych (`Training_1`..`Training_6`, styl: **Practice Boulder** — pęknięta skała treningowa na postumencie + pad do stania), ustawionych **poza bazą** (tuż przed/obok każdej z 6 baz).
+- `Workspace/MeteorZones` — wąwóz 5 udekorowanych biomów (`Zone_1`..`Zone_5`: Meadow, Desert, Frost, Volcano, Void).
