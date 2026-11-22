@@ -1,0 +1,691 @@
+--!strict
+-- Server-authoritative system for Goobers living & walking inside each player's base (Plot_1..Plot_6/ActiveGoobers):
+-- 1) Placing a held Goober into the player's own base (PlaceGoober RemoteEvent) & picking it back up (ProximityPrompt E).
+-- 2) Safe interior bounds AI (Idle -> Walk -> Idle) strictly inside the fences, plus Celebrate state on egg hatch.
+-- 3) Player CashPerSec attribute & exact 1.0s passive Cash payout loop.
+-- 4) Full cleanup on PlayerRemoving or plot release.
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local CoreInventory = require(script.Parent.CoreInventory)
+local HeldItem = require(script.Parent.HeldItem)
+local Remotes = require(script.Parent.Remotes)
+
+local MAX_BASE_GOOBERS = 10
+
+local GOOBER_BASE_SCALE = 1.32
+local PLOT_SAFE_MARGIN = 3.5
+local PLAYER_PLOT_GRACE = 2.0
+local IDLE_TIME_MIN = 1.5
+local IDLE_TIME_MAX = 3.8
+local WALK_DIST_MIN = 5.0
+local WALK_DIST_MAX = 16.0
+local WALK_SPEED_MIN = 5.5
+local WALK_SPEED_MAX = 7.5
+local CELEBRATE_DURATION = 2.8
+local AI_TICK_INTERVAL = 0.1
+local INCOME_INTERVAL = 1.0
+local MAX_PICKUP_DIST = 16
+
+type PlotBounds = {
+	Plot: Model,
+	Base: BasePart,
+	FloorTopY: number,
+	FullMinX: number,
+	FullMaxX: number,
+	FullMinZ: number,
+	FullMaxZ: number,
+	SafeMinX: number,
+	SafeMaxX: number,
+	SafeMinZ: number,
+	SafeMaxZ: number,
+}
+
+type ActiveGooberEntry = {
+	Model: Model,
+	OwnerUserId: number,
+	Plot: Model,
+	Bounds: PlotBounds,
+	Item: CoreInventory.CoreItem,
+	StandY: number,
+	State: "Idle" | "Walk" | "Celebrate",
+	AnchorPos: Vector3,
+	TargetPos: Vector3,
+	Yaw: number,
+	WalkSpeed: number,
+	IdleUntil: number,
+	CelebrateUntil: number,
+	CelebrateTargetPos: Vector3?,
+}
+
+local BaseGoobers = {}
+
+local rng = Random.new()
+local plotBoundsByModel: { [Model]: PlotBounds } = {}
+local activeEntries: { [Model]: ActiveGooberEntry } = {}
+local lastNoticeByPlayer: { [Player]: number } = {}
+local nextCelebrateId = 0
+local initialized = false
+
+local noticeRemote: RemoteEvent? = nil
+
+local function sendNoticeThrottled(player: Player, message: string)
+	if not noticeRemote or not player.Parent then
+		return
+	end
+	local now = os.clock()
+	if now - (lastNoticeByPlayer[player] or 0) < 1.2 then
+		return
+	end
+	lastNoticeByPlayer[player] = now
+	noticeRemote:FireClient(player, message)
+end
+
+local function computePlotBounds(plot: Model): PlotBounds?
+	local cached = plotBoundsByModel[plot]
+	if cached and cached.Base.Parent then
+		return cached
+	end
+
+	local base = plot.PrimaryPart or plot:FindFirstChild("Base")
+	if not (base and base:IsA("BasePart")) then
+		return nil
+	end
+
+	-- Plots are axis-aligned squares (42x42), so Base.Position +/- Base.Size * 0.5 gives exact world bounds.
+	local halfX = base.Size.X * 0.5
+	local halfZ = base.Size.Z * 0.5
+	local cx = base.Position.X
+	local cz = base.Position.Z
+	local floorTopY = base.Position.Y + base.Size.Y * 0.5
+
+	local bounds: PlotBounds = {
+		Plot = plot,
+		Base = base,
+		FloorTopY = floorTopY,
+		FullMinX = cx - halfX,
+		FullMaxX = cx + halfX,
+		FullMinZ = cz - halfZ,
+		FullMaxZ = cz + halfZ,
+		SafeMinX = cx - halfX + PLOT_SAFE_MARGIN,
+		SafeMaxX = cx + halfX - PLOT_SAFE_MARGIN,
+		SafeMinZ = cz - halfZ + PLOT_SAFE_MARGIN,
+		SafeMaxZ = cz + halfZ - PLOT_SAFE_MARGIN,
+	}
+
+	plotBoundsByModel[plot] = bounds
+	return bounds
+end
+
+local function getOrCreateActiveFolder(plot: Model): Folder
+	local existing = plot:FindFirstChild("ActiveGoobers")
+	if existing and existing:IsA("Folder") then
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "ActiveGoobers"
+	folder.Parent = plot
+	return folder
+end
+
+local function getPlayerPlot(player: Player): Model?
+	local plotsFolder = workspace:FindFirstChild("PlotSpawns")
+	if not plotsFolder then
+		return nil
+	end
+
+	local plotIndex = player:GetAttribute("AssignedPlotIndex")
+	if type(plotIndex) == "number" then
+		local plot = plotsFolder:FindFirstChild("Plot_" .. tostring(plotIndex))
+		if plot and plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == player.UserId then
+			return plot
+		end
+	end
+
+	for _, child in plotsFolder:GetChildren() do
+		if child:IsA("Model") and child:GetAttribute("OwnerUserId") == player.UserId then
+			return child
+		end
+	end
+
+	return nil
+end
+
+local function isPositionInsidePlot(pos: Vector3, bounds: PlotBounds, grace: number): boolean
+	return pos.X >= (bounds.FullMinX - grace)
+		and pos.X <= (bounds.FullMaxX + grace)
+		and pos.Z >= (bounds.FullMinZ - grace)
+		and pos.Z <= (bounds.FullMaxZ + grace)
+end
+
+local function clampToSafeInterior(x: number, z: number, standY: number, bounds: PlotBounds): Vector3
+	local cx = math.clamp(x, bounds.SafeMinX, bounds.SafeMaxX)
+	local cz = math.clamp(z, bounds.SafeMinZ, bounds.SafeMaxZ)
+	return Vector3.new(cx, standY, cz)
+end
+
+-- Computes Y rotation angle so the Goober's -Z front face looks toward (dx, dz).
+local function yawToward(dx: number, dz: number, fallback: number): number
+	if dx * dx + dz * dz < 1e-6 then
+		return fallback
+	end
+	return math.atan2(-dx, -dz)
+end
+
+local function lerpAngle(a: number, b: number, alpha: number): number
+	local diff = ((b - a + math.pi) % (math.pi * 2)) - math.pi
+	return a + diff * alpha
+end
+
+local function pickNextWalkTarget(currentPos: Vector3, standY: number, bounds: PlotBounds): Vector3
+	for _ = 1, 12 do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local dist = rng:NextNumber(WALK_DIST_MIN, WALK_DIST_MAX)
+		local tx = currentPos.X + math.cos(angle) * dist
+		local tz = currentPos.Z + math.sin(angle) * dist
+		if tx >= bounds.SafeMinX and tx <= bounds.SafeMaxX and tz >= bounds.SafeMinZ and tz <= bounds.SafeMaxZ then
+			return Vector3.new(tx, standY, tz)
+		end
+	end
+
+	-- Fallback: random point anywhere inside safe interior
+	local rx = rng:NextNumber(bounds.SafeMinX, bounds.SafeMaxX)
+	local rz = rng:NextNumber(bounds.SafeMinZ, bounds.SafeMaxZ)
+	return Vector3.new(rx, standY, rz)
+end
+
+local function recalculatePlayerCashPerSec(player: Player)
+	if not player.Parent then
+		return
+	end
+	local plot = getPlayerPlot(player)
+	if not plot then
+		player:SetAttribute("CashPerSec", 0)
+		return
+	end
+
+	local folder = plot:FindFirstChild("ActiveGoobers")
+	if not folder then
+		player:SetAttribute("CashPerSec", 0)
+		return
+	end
+
+	local total = 0
+	for _, child in folder:GetChildren() do
+		if child:IsA("Model") then
+			local cps = child:GetAttribute("CashPerSec")
+			if type(cps) == "number" and cps > 0 then
+				total += cps
+			end
+		end
+	end
+
+	player:SetAttribute("CashPerSec", total)
+end
+
+local function clearPlotGoobers(plot: Model)
+	local folder = plot:FindFirstChild("ActiveGoobers")
+	if not folder then
+		return
+	end
+	for _, child in folder:GetChildren() do
+		if child:IsA("Model") then
+			activeEntries[child] = nil
+			child:Destroy()
+		end
+	end
+end
+
+local function addInfoBillboard(primary: BasePart, displayName: string, rarity: MeteorConfig.Rarity, cashPerSec: number, topOffset: number)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "GooberInfoBillboard"
+	bb.Adornee = primary
+	bb.Size = UDim2.fromOffset(175, 44)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, topOffset + 0.8, 0)
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 24
+	bb.ResetOnSpawn = false
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Name = "NameLabel"
+	nameLabel.Position = UDim2.fromScale(0, 0)
+	nameLabel.Size = UDim2.fromScale(1, 0.54)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.BorderSizePixel = 0
+	nameLabel.Font = Enum.Font.FredokaOne
+	nameLabel.Text = displayName
+	nameLabel.TextScaled = true
+	nameLabel.TextColor3 = MeteorConfig.GetRarityColor(rarity):Lerp(Color3.new(1, 1, 1), 0.14)
+	nameLabel.ZIndex = 2
+	nameLabel.Parent = bb
+
+	local nameStroke = Instance.new("UIStroke")
+	nameStroke.Color = Color3.fromRGB(10, 12, 18)
+	nameStroke.Thickness = 2.8
+	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
+	nameStroke.Parent = nameLabel
+
+	local cashLabel = Instance.new("TextLabel")
+	cashLabel.Name = "CashLabel"
+	cashLabel.Position = UDim2.fromScale(0, 0.5)
+	cashLabel.Size = UDim2.fromScale(1, 0.5)
+	cashLabel.BackgroundTransparency = 1
+	cashLabel.BorderSizePixel = 0
+	cashLabel.Font = Enum.Font.FredokaOne
+	cashLabel.Text = GooberConfig.FormatCashPerSec(cashPerSec)
+	cashLabel.TextScaled = true
+	cashLabel.TextColor3 = Color3.fromRGB(92, 255, 112)
+	cashLabel.ZIndex = 2
+	cashLabel.Parent = bb
+
+	local cashStroke = Instance.new("UIStroke")
+	cashStroke.Color = Color3.fromRGB(10, 12, 18)
+	cashStroke.Thickness = 2.8
+	cashStroke.LineJoinMode = Enum.LineJoinMode.Round
+	cashStroke.Parent = cashLabel
+
+	bb.Parent = primary
+end
+
+local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos: any)
+	if type(gooberId) ~= "string" or gooberId == "" then
+		return
+	end
+
+	-- Block during Carry Mode or Training
+	if player:GetAttribute("CarriedRockZone") ~= nil or player:GetAttribute("IsTraining") == true then
+		return
+	end
+
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (hrp and hrp:IsA("BasePart") and humanoid and humanoid.Health > 0) then
+		return
+	end
+
+	-- Validate player owns this Goober
+	local existingItem = CoreInventory.GetById(player, gooberId)
+	if not existingItem or existingItem.ItemKind ~= "Goober" then
+		return
+	end
+
+	local plot = getPlayerPlot(player)
+	local bounds = plot and computePlotBounds(plot)
+	if not (plot and bounds) then
+		sendNoticeThrottled(player, '🏠 Go to your <font color="#52FF7A">Base</font> to place Goobers! 🐾')
+		return
+	end
+
+	-- Player must be standing in their own base (or clicking inside their own base while near it)
+	local playerInBase = isPositionInsidePlot(hrp.Position, bounds, PLAYER_PLOT_GRACE)
+	local clickedInBase = typeof(desiredWorldPos) == "Vector3"
+		and isPositionInsidePlot(desiredWorldPos :: Vector3, bounds, 0.5)
+		and ((desiredWorldPos :: Vector3) - hrp.Position).Magnitude <= 32
+
+	if not playerInBase and not clickedInBase then
+		sendNoticeThrottled(player, '🏠 Go to your <font color="#52FF7A">Base</font> to place Goobers! 🐾')
+		return
+	end
+
+	local activeFolder = getOrCreateActiveFolder(plot)
+	local currentCount = 0
+	for _, child in activeFolder:GetChildren() do
+		if child:IsA("Model") then
+			currentCount += 1
+		end
+	end
+
+	if currentCount >= MAX_BASE_GOOBERS then
+		sendNoticeThrottled(
+			player,
+			string.format('🐾 Base Full! (<font color="#FFD43B">%d/%d</font>) Pick up a Goober first! ✨', currentCount, MAX_BASE_GOOBERS)
+		)
+		return
+	end
+
+	-- Atomically remove from inventory & hand
+	local removed = CoreInventory.RemoveGooberById(player, gooberId)
+	if not removed then
+		return
+	end
+	HeldItem.ClearIfHolding(player, gooberId)
+
+	-- Build 3D Goober model
+	local model = GooberConfig.BuildGoober(removed.ZoneIndex, removed.MeteorId, GOOBER_BASE_SCALE, true, removed.MeteorType)
+	local primary = model.PrimaryPart
+	if not primary then
+		-- Safety fallback: restore Goober if model failed
+		CoreInventory.RestoreGoober(player, removed)
+		model:Destroy()
+		return
+	end
+
+	for _, desc in model:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.CanTouch = false
+			desc.CanQuery = (desc == primary)
+		end
+	end
+
+	-- Compute exact standing height so feet rest flush on the plot floor (zero sinking or floating)
+	local pivot = model:GetPivot()
+	local bbCFrame, bbSize = model:GetBoundingBox()
+	local minY = bbCFrame.Position.Y - bbSize.Y * 0.5
+	local maxY = bbCFrame.Position.Y + bbSize.Y * 0.5
+	local pivotToBottom = pivot.Position.Y - minY
+	local pivotToTop = maxY - pivot.Position.Y
+	local standY = bounds.FloorTopY + pivotToBottom
+
+	-- Determine initial spawn position clamped inside safe interior
+	local spawnX: number
+	local spawnZ: number
+	if typeof(desiredWorldPos) == "Vector3" and isPositionInsidePlot(desiredWorldPos :: Vector3, bounds, 1.0) then
+		spawnX = (desiredWorldPos :: Vector3).X
+		spawnZ = (desiredWorldPos :: Vector3).Z
+	else
+		local ahead = hrp.Position + hrp.CFrame.LookVector * 3.5
+		spawnX = ahead.X
+		spawnZ = ahead.Z
+	end
+
+	local spawnPos = clampToSafeInterior(spawnX, spawnZ, standY, bounds)
+	local initialYaw = yawToward(hrp.Position.X - spawnPos.X, hrp.Position.Z - spawnPos.Z, rng:NextNumber(-math.pi, math.pi))
+
+	local displayName = removed.Name or GooberConfig.GetDisplayName(removed.ZoneIndex, removed.MeteorId, removed.MeteorType)
+	local cashPerSec = removed.CashPerSec or GooberConfig.CalculateCashPerSec(removed.ZoneIndex, removed.Rarity, removed.SizeLevel)
+
+	model.Name = "Goober_" .. removed.Id
+	model:PivotTo(CFrame.new(spawnPos) * CFrame.Angles(0, initialYaw, 0))
+
+	model:SetAttribute("GooberId", removed.Id)
+	model:SetAttribute("GooberName", displayName)
+	model:SetAttribute("MeteorType", removed.MeteorType)
+	model:SetAttribute("Rarity", removed.Rarity)
+	model:SetAttribute("ZoneIndex", removed.ZoneIndex)
+	model:SetAttribute("CashPerSec", cashPerSec)
+	model:SetAttribute("OwnerUserId", player.UserId)
+	model:SetAttribute("PlotName", plot.Name)
+	model:SetAttribute("State", "Idle")
+	model:SetAttribute("AnchorPos", spawnPos)
+	model:SetAttribute("TargetPos", spawnPos)
+	model:SetAttribute("Yaw", initialYaw)
+	model:SetAttribute("WalkSpeed", WALK_SPEED_MIN)
+	model:SetAttribute("TopOffset", pivotToTop)
+
+	addInfoBillboard(primary, displayName, removed.Rarity, cashPerSec, pivotToTop)
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PickUpGooberPrompt"
+	prompt.ActionText = "Pick Up"
+	prompt.ObjectText = displayName
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = true
+	prompt.Parent = primary
+
+	model.Parent = activeFolder
+
+	local entry: ActiveGooberEntry = {
+		Model = model,
+		OwnerUserId = player.UserId,
+		Plot = plot,
+		Bounds = bounds,
+		Item = removed,
+		StandY = standY,
+		State = "Idle",
+		AnchorPos = spawnPos,
+		TargetPos = spawnPos,
+		Yaw = initialYaw,
+		WalkSpeed = rng:NextNumber(WALK_SPEED_MIN, WALK_SPEED_MAX),
+		IdleUntil = os.clock() + rng:NextNumber(0.9, 2.0),
+		CelebrateUntil = 0,
+		CelebrateTargetPos = nil,
+	}
+	activeEntries[model] = entry
+
+	recalculatePlayerCashPerSec(player)
+end
+
+local function handlePickUpPrompt(prompt: ProximityPrompt, player: Player)
+	local primary = prompt.Parent
+	local model = primary and primary.Parent
+	local folder = model and model.Parent
+	local plot = folder and folder.Parent
+	if not (primary and primary:IsA("BasePart") and model and model:IsA("Model") and folder and folder.Name == "ActiveGoobers" and plot and plot:IsA("Model")) then
+		return
+	end
+
+	-- Owner-only validation
+	if model:GetAttribute("OwnerUserId") ~= player.UserId or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+		return
+	end
+
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (hrp and hrp:IsA("BasePart") and humanoid and humanoid.Health > 0) then
+		return
+	end
+
+	local entry = activeEntries[model]
+	local refPos = if entry then entry.AnchorPos else primary.Position
+	if (hrp.Position - refPos).Magnitude > MAX_PICKUP_DIST then
+		return
+	end
+
+	if not entry then
+		return
+	end
+
+	local restored, err = CoreInventory.RestoreGoober(player, entry.Item)
+	if not restored then
+		if err == "InventoryFull" then
+			sendNoticeThrottled(player, '🎒 Bag Full! <font color="#FF6B6B">Make room in your bag</font> first! ✨')
+		end
+		return
+	end
+
+	activeEntries[model] = nil
+	model:Destroy()
+	recalculatePlayerCashPerSec(player)
+end
+
+-- Switches all Goobers currently standing in the given plot into "Celebrate" state for 2.8 seconds.
+function BaseGoobers.CelebratePlot(plot: Model?, padPos: Vector3)
+	if not plot then
+		return
+	end
+
+	nextCelebrateId += 1
+	local now = os.clock()
+	local celebrateUntil = now + CELEBRATE_DURATION
+
+	for model, entry in activeEntries do
+		if entry.Plot == plot and model.Parent then
+			entry.State = "Celebrate"
+			entry.CelebrateUntil = celebrateUntil
+			entry.CelebrateTargetPos = padPos
+			entry.TargetPos = entry.AnchorPos
+			entry.Yaw = yawToward(padPos.X - entry.AnchorPos.X, padPos.Z - entry.AnchorPos.Z, entry.Yaw)
+
+			model:SetAttribute("CelebrateTargetPos", padPos)
+			model:SetAttribute("CelebrateId", nextCelebrateId)
+			model:SetAttribute("TargetPos", entry.AnchorPos)
+			model:SetAttribute("Yaw", entry.Yaw)
+			model:SetAttribute("State", "Celebrate")
+			model:PivotTo(CFrame.new(entry.AnchorPos) * CFrame.Angles(0, entry.Yaw, 0))
+		end
+	end
+end
+
+local function stepAI(dt: number, now: number)
+	for model, entry in activeEntries do
+		if not model.Parent then
+			activeEntries[model] = nil
+			continue
+		end
+
+		if entry.State == "Celebrate" then
+			if now >= entry.CelebrateUntil then
+				entry.State = "Idle"
+				entry.CelebrateTargetPos = nil
+				entry.IdleUntil = now + rng:NextNumber(0.8, 2.0)
+				model:SetAttribute("State", "Idle")
+			end
+			continue
+		end
+
+		if entry.State == "Idle" then
+			if now >= entry.IdleUntil then
+				local target = pickNextWalkTarget(entry.AnchorPos, entry.StandY, entry.Bounds)
+				entry.TargetPos = target
+				entry.WalkSpeed = rng:NextNumber(WALK_SPEED_MIN, WALK_SPEED_MAX)
+				entry.State = "Walk"
+
+				model:SetAttribute("TargetPos", target)
+				model:SetAttribute("WalkSpeed", entry.WalkSpeed)
+				model:SetAttribute("State", "Walk")
+			end
+			continue
+		end
+
+		-- State == "Walk"
+		local delta = Vector3.new(entry.TargetPos.X - entry.AnchorPos.X, 0, entry.TargetPos.Z - entry.AnchorPos.Z)
+		local dist = delta.Magnitude
+		local stepDist = entry.WalkSpeed * dt
+
+		if dist <= stepDist or dist < 0.15 then
+			entry.AnchorPos = Vector3.new(entry.TargetPos.X, entry.StandY, entry.TargetPos.Z)
+			entry.State = "Idle"
+			entry.IdleUntil = now + rng:NextNumber(IDLE_TIME_MIN, IDLE_TIME_MAX)
+
+			model:SetAttribute("AnchorPos", entry.AnchorPos)
+			model:SetAttribute("Yaw", entry.Yaw)
+			model:SetAttribute("State", "Idle")
+			model:PivotTo(CFrame.new(entry.AnchorPos) * CFrame.Angles(0, entry.Yaw, 0))
+		else
+			local dir = delta / dist
+			local nextPos = clampToSafeInterior(
+				entry.AnchorPos.X + dir.X * stepDist,
+				entry.AnchorPos.Z + dir.Z * stepDist,
+				entry.StandY,
+				entry.Bounds
+			)
+			local desiredYaw = yawToward(dir.X, dir.Z, entry.Yaw)
+			entry.Yaw = lerpAngle(entry.Yaw, desiredYaw, math.min(1, dt * 8))
+			entry.AnchorPos = nextPos
+
+			model:SetAttribute("AnchorPos", nextPos)
+			model:SetAttribute("Yaw", entry.Yaw)
+			model:PivotTo(CFrame.new(nextPos) * CFrame.Angles(0, entry.Yaw, 0))
+		end
+	end
+end
+
+function BaseGoobers.Init()
+	if initialized then
+		return
+	end
+	initialized = true
+
+	noticeRemote = Remotes.Get("Notice")
+	local placeGooberRemote = Remotes.Get("PlaceGoober")
+
+	placeGooberRemote.OnServerEvent:Connect(handlePlaceGoober)
+
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
+		if prompt.Name == "PickUpGooberPrompt" then
+			handlePickUpPrompt(prompt, player)
+		end
+	end)
+
+	Players.PlayerAdded:Connect(function(player: Player)
+		player:SetAttribute("CashPerSec", 0)
+	end)
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("CashPerSec") == nil then
+			player:SetAttribute("CashPerSec", 0)
+		end
+	end
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastNoticeByPlayer[player] = nil
+		player:SetAttribute("CashPerSec", 0)
+
+		local plotsFolder = workspace:FindFirstChild("PlotSpawns")
+		if plotsFolder then
+			for _, plot in plotsFolder:GetChildren() do
+				if plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == player.UserId then
+					clearPlotGoobers(plot)
+				end
+			end
+		end
+	end)
+
+	-- Prepare ActiveGoobers folder on all plots and watch OwnerUserId changes for cleanup
+	task.spawn(function()
+		while workspace:GetAttribute("MapReady") ~= true do
+			task.wait(0.1)
+		end
+
+		local plotsFolder = workspace:WaitForChild("PlotSpawns")
+		local function watchPlot(plot: Instance)
+			if not plot:IsA("Model") then
+				return
+			end
+			getOrCreateActiveFolder(plot)
+			computePlotBounds(plot)
+			plot:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
+				local ownerId = plot:GetAttribute("OwnerUserId")
+				if type(ownerId) ~= "number" or ownerId == 0 then
+					clearPlotGoobers(plot)
+				end
+			end)
+		end
+
+		plotsFolder.ChildAdded:Connect(watchPlot)
+		for _, plot in plotsFolder:GetChildren() do
+			watchPlot(plot)
+		end
+	end)
+
+	-- Lightweight 10 Hz server AI loop
+	task.spawn(function()
+		local lastTick = os.clock()
+		while true do
+			task.wait(AI_TICK_INTERVAL)
+			local now = os.clock()
+			local dt = math.min(now - lastTick, 0.25)
+			lastTick = now
+			stepAI(dt, now)
+		end
+	end)
+
+	-- Exact 1.0s passive Cash income loop
+	task.spawn(function()
+		while true do
+			task.wait(INCOME_INTERVAL)
+			for _, player in Players:GetPlayers() do
+				local cps = player:GetAttribute("CashPerSec")
+				if type(cps) == "number" and cps > 0 then
+					local leaderstats = player:FindFirstChild("leaderstats")
+					local cash = leaderstats and leaderstats:FindFirstChild("Cash")
+					if cash and cash:IsA("NumberValue") then
+						cash.Value += cps
+					end
+				end
+			end
+		end
+	end)
+end
+
+return BaseGoobers

@@ -271,7 +271,6 @@ function HeldItem.Init()
 
 	local equipRemote = Remotes.Get("EquipHotbarItem")
 	equipRemote.OnServerEvent:Connect(function(player: Player, itemId: any)
-		print("[HotbarEquip][Server] Received:", player.Name, itemId)
 		if type(itemId) == "string" and itemId ~= "" then
 			HeldItem.Equip(player, itemId)
 		else

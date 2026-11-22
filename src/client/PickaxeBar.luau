@@ -72,9 +72,24 @@ local pendingRevealIds: { [string]: boolean } = {}
 local alreadyRevealedIds: { [string]: boolean } = {}
 local pendingPopInIds: { [string]: boolean } = {}
 local rebuildVisibleSlotsFn: (() -> ())? = nil
+local getSelectedItemFn: (() -> InventoryItem?)? = nil
+local setTooltipLiftFn: ((number) -> ())? = nil
 
 function PickaxeBar.GetSelectedCoreId(): string?
 	return selectedItemId
+end
+
+function PickaxeBar.GetSelectedItem(): InventoryItem?
+	if getSelectedItemFn then
+		return getSelectedItemFn()
+	end
+	return nil
+end
+
+function PickaxeBar.SetTooltipLift(offsetPx: number)
+	if setTooltipLiftFn then
+		setTooltipLiftFn(offsetPx)
+	end
 end
 
 local function playPopInOnHandle(handle: ItemSlotHandle)
@@ -503,14 +518,13 @@ function PickaxeBar.Init()
 		refreshTooltip()
 	end
 
-	local function setSelectedItem(itemId: string?, notifyServer: boolean, itemKind: string?)
+	local function setSelectedItem(itemId: string?, notifyServer: boolean, _itemKind: string?)
 		local serverHeld = player:GetAttribute("HeldHotbarItemId")
 		if selectedItemId == itemId and (not notifyServer or serverHeld == itemId) then
 			return
 		end
 		selectedItemId = itemId
 		if notifyServer then
-			print("[HotbarEquip][Client] Sent:", itemId, itemKind)
 			equipHotbarItemRemote:FireServer(itemId)
 		end
 		refreshItemSlotStyles()
@@ -621,7 +635,6 @@ function PickaxeBar.Init()
 			end
 			if not stillExists then
 				selectedItemId = nil
-				print("[HotbarEquip][Client] Sent:", nil, nil)
 				equipHotbarItemRemote:FireServer(nil)
 			end
 		end
@@ -738,6 +751,20 @@ function PickaxeBar.Init()
 	end
 
 	rebuildVisibleSlotsFn = rebuildVisibleSlots
+	getSelectedItemFn = function(): InventoryItem?
+		if not selectedItemId then
+			return nil
+		end
+		for _, item in currentItems do
+			if item.Id == selectedItemId then
+				return item
+			end
+		end
+		return nil
+	end
+	setTooltipLiftFn = function(offsetPx: number)
+		tooltipLabel.Position = UDim2.new(0.5, 0, 1, -100 - offsetPx)
+	end
 
 	slotClickOverlay.Activated:Connect(togglePickaxe)
 

@@ -181,7 +181,8 @@ function Hud.Init()
 	container.Name = "BottomLeftStats"
 	container.AnchorPoint = Vector2.new(0, 1)
 	container.Position = UDim2.new(0, 22, 1, -22)
-	container.Size = UDim2.fromOffset(420, 134)
+	container.AutomaticSize = Enum.AutomaticSize.Y
+	container.Size = UDim2.fromOffset(420, 0)
 	container.BackgroundTransparency = 1
 	container.BorderSizePixel = 0
 	container.Parent = gui
@@ -190,7 +191,7 @@ function Hud.Init()
 	list.FillDirection = Enum.FillDirection.Vertical
 	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, 8)
+	list.Padding = UDim.new(0, 6)
 	list.Parent = container
 
 	local setStrengthText = makeStatRow(
@@ -210,6 +211,62 @@ function Hud.Init()
 		Color3.fromRGB(65, 255, 70)
 	)
 
+	-- Discreet bright-green passive earnings indicator right below $Cash (visible only when CashPerSec > 0)
+	local cpsRow = Instance.new("Frame")
+	cpsRow.Name = "CashPerSecRow"
+	cpsRow.LayoutOrder = 3
+	cpsRow.Size = UDim2.fromOffset(420, 26)
+	cpsRow.BackgroundTransparency = 1
+	cpsRow.BorderSizePixel = 0
+	cpsRow.Visible = false
+	cpsRow.Parent = container
+
+	local cpsShadow = Instance.new("TextLabel")
+	cpsShadow.Name = "CpsShadow"
+	cpsShadow.Position = UDim2.fromOffset(72, -2)
+	cpsShadow.Size = UDim2.new(1, -72, 1, 0)
+	cpsShadow.BackgroundTransparency = 1
+	cpsShadow.BorderSizePixel = 0
+	cpsShadow.Font = Enum.Font.FredokaOne
+	cpsShadow.TextSize = 24
+	cpsShadow.TextColor3 = Color3.new(0, 0, 0)
+	cpsShadow.TextTransparency = 0.2
+	cpsShadow.TextXAlignment = Enum.TextXAlignment.Left
+	cpsShadow.TextYAlignment = Enum.TextYAlignment.Center
+	cpsShadow.Text = ""
+	cpsShadow.ZIndex = 1
+	cpsShadow.Parent = cpsRow
+	addStroke(cpsShadow, 3.6, Color3.new(0, 0, 0), 0.2)
+
+	local cpsLabel = Instance.new("TextLabel")
+	cpsLabel.Name = "CpsValue"
+	cpsLabel.Position = UDim2.fromOffset(70, -4)
+	cpsLabel.Size = UDim2.new(1, -70, 1, 0)
+	cpsLabel.BackgroundTransparency = 1
+	cpsLabel.BorderSizePixel = 0
+	cpsLabel.Font = Enum.Font.FredokaOne
+	cpsLabel.TextSize = 24
+	cpsLabel.TextColor3 = Color3.fromRGB(115, 255, 130)
+	cpsLabel.TextXAlignment = Enum.TextXAlignment.Left
+	cpsLabel.TextYAlignment = Enum.TextYAlignment.Center
+	cpsLabel.Text = ""
+	cpsLabel.ZIndex = 2
+	cpsLabel.Parent = cpsRow
+	addStroke(cpsLabel, 3.6, Color3.new(0, 0, 0))
+
+	local function refreshCashPerSec()
+		local rawCps = player:GetAttribute("CashPerSec")
+		local cps = if type(rawCps) == "number" then rawCps else 0
+		if cps > 0 then
+			local text = "+$" .. abbreviateNumber(cps) .. "/s"
+			cpsShadow.Text = text
+			cpsLabel.Text = text
+			cpsRow.Visible = true
+		else
+			cpsRow.Visible = false
+		end
+	end
+
 	-- Carry Mode focus: hide Strength & Cash while carrying a meteor core
 	local function refreshCarryVisibility()
 		local carrying = player:GetAttribute("CarriedRockId") ~= nil or player:GetAttribute("CarriedRockZone") ~= nil
@@ -218,6 +275,9 @@ function Hud.Init()
 	refreshCarryVisibility()
 	player:GetAttributeChangedSignal("CarriedRockId"):Connect(refreshCarryVisibility)
 	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(refreshCarryVisibility)
+
+	refreshCashPerSec()
+	player:GetAttributeChangedSignal("CashPerSec"):Connect(refreshCashPerSec)
 
 	local leaderstats = player:WaitForChild("leaderstats")
 	local strength = leaderstats:WaitForChild("Strength") :: NumberValue

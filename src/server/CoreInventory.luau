@@ -211,6 +211,43 @@ function CoreInventory.RemoveCoreById(player: Player, coreId: string): CoreItem?
 	return nil
 end
 
+-- Removes only if the item exists AND is a Goober (for placing Goobers in base).
+function CoreInventory.RemoveGooberById(player: Player, gooberId: string): CoreItem?
+	local list = getOrCreateList(player)
+	for i, item in list do
+		if item.Id == gooberId and item.ItemKind == "Goober" then
+			table.remove(list, i)
+			CoreInventory.Sync(player)
+			return item
+		end
+	end
+	return nil
+end
+
+-- Restores a previously placed Goober back into inventory, preserving its exact Id and stats.
+function CoreInventory.RestoreGoober(player: Player, item: CoreItem): (CoreItem?, string?)
+	local list = getOrCreateList(player)
+	if #list >= MAX_ITEMS then
+		return nil, "InventoryFull"
+	end
+
+	local restored: CoreItem = {
+		Id = item.Id,
+		ItemKind = "Goober",
+		ZoneIndex = item.ZoneIndex,
+		MeteorId = item.MeteorId,
+		MeteorType = item.MeteorType,
+		Rarity = item.Rarity,
+		SizeLevel = item.SizeLevel,
+		Name = item.Name,
+		CashPerSec = item.CashPerSec,
+	}
+
+	table.insert(list, restored)
+	CoreInventory.Sync(player)
+	return restored, nil
+end
+
 -- Removes the first Core in inventory (skips Goobers).
 function CoreInventory.RemoveFirstCore(player: Player): CoreItem?
 	local list = getOrCreateList(player)

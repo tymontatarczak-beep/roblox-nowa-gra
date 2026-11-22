@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local HeldItem = require(script.Parent.HeldItem)
+local BaseGoobers = require(script.Parent.BaseGoobers)
 local Remotes = require(script.Parent.Remotes)
 
 local IDLE_RING_COLOR = Color3.fromRGB(215, 224, 238)
@@ -203,7 +204,7 @@ local function handleIncubateTriggered(prompt: ProximityPrompt, player: Player, 
 end
 
 local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, noticeRemote: RemoteEvent, hatchAnimRemote: RemoteEvent)
-	local deck, pad = validatePadOwnerAndDistance(prompt, player)
+	local deck, pad, plot = validatePadOwnerAndDistance(prompt, player)
 	if not (deck and pad) then
 		return
 	end
@@ -237,6 +238,8 @@ local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, not
 	local deckTopY = deck.Position.Y + deck.Size.X * 0.5
 
 	resetPad(pad)
+
+	BaseGoobers.CelebratePlot(plot, padPos)
 
 	hatchAnimRemote:FireAllClients(
 		player,
