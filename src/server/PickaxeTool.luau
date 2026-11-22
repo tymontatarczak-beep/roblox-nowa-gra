@@ -1,5 +1,5 @@
 --!strict
--- Testowy kilof (placeholder z 2 części) dawany do Backpack przy spawnie
+-- Placeholder pickaxe (2 parts) given to the Backpack on spawn
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,12 +10,12 @@ local PickaxeTool = {}
 local function createTool(name: string): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = name
-	tool.ToolTip = name .. " kilof"
+	tool.ToolTip = name
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
 	tool.Grip = CFrame.new(0, -1, 0) * CFrame.Angles(math.rad(90), 0, 0)
 
-	-- trzonek
+	-- shaft
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
 	handle.Size = Vector3.new(0.4, 3.5, 0.4)
@@ -25,7 +25,7 @@ local function createTool(name: string): Tool
 	handle.Massless = true
 	handle.Parent = tool
 
-	-- głowica
+	-- head
 	local head = Instance.new("Part")
 	head.Name = "Head"
 	head.Size = Vector3.new(2.4, 0.5, 0.5)
@@ -49,8 +49,8 @@ local function onCharacterAdded(player: Player, _character: Model)
 	if not backpack then
 		return
 	end
-	-- Backpack jest czyszczony przy respawnie, więc dajemy nowy kilof
-	local name = player:GetAttribute("Pickaxe")
+	-- Backpack is cleared on respawn, so give a fresh pickaxe
+	local name = player:GetAttribute("EquippedPickaxe")
 	if type(name) ~= "string" then
 		name = PickaxeConfig.Default
 	end

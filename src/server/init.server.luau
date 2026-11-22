@@ -1,2 +1,6 @@
--- Server entry point (Stage 1: stats + auto-training)
+-- Server entry point (Stage 1: stats + auto-training, Stage 2: meteors, pickaxe, mining, carried rock)
 require(script.Stats).Init()
+require(script.PickaxeTool).Init()
+require(script.RockCarry).Init()
+require(script.Mining).Init()
+require(script.MeteorSpawner).Init()
