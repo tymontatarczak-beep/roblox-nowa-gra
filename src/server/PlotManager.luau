@@ -1,6 +1,6 @@
 --!strict
 -- Assigns each joining player a free base (Plot_1..Plot_6) and its Practice Boulder (Training_1..Training_6),
--- updates OwnerSign, releases on leave, and teleports players to their base entrance on spawn / day end.
+-- updates OwnerUserId / OwnerDisplayName attributes, releases on leave, and teleports players to their base entrance on spawn / day end.
 local Players = game:GetService("Players")
 
 local PLOT_COUNT = 6
@@ -21,15 +21,6 @@ local function getStation(index: number): Model?
 	local folder = workspace:FindFirstChild("TrainingStations")
 	local station = folder and folder:FindFirstChild("Training_" .. index)
 	return if station and station:IsA("Model") then station else nil
-end
-
-local function setOwnerSign(plot: Model, text: string)
-	local sign = plot:FindFirstChild("OwnerSign")
-	local gui = sign and sign:FindFirstChild("SignGui")
-	local label = gui and gui:FindFirstChildOfClass("TextLabel")
-	if label then
-		label.Text = text
-	end
 end
 
 local function disableStationSparks(station: Model)
@@ -102,8 +93,8 @@ local function assignPlayer(player: Player)
 
 	local plot = getPlot(freeIndex)
 	if plot then
+		plot:SetAttribute("OwnerDisplayName", player.DisplayName)
 		plot:SetAttribute("OwnerUserId", player.UserId)
-		setOwnerSign(plot, player.DisplayName .. "'s Base")
 	end
 
 	local station = getStation(freeIndex)
@@ -133,8 +124,8 @@ local function releasePlayer(player: Player)
 
 	local plot = getPlot(index)
 	if plot then
+		plot:SetAttribute("OwnerDisplayName", "")
 		plot:SetAttribute("OwnerUserId", 0)
-		setOwnerSign(plot, "EMPTY BASE")
 	end
 
 	local station = getStation(index)

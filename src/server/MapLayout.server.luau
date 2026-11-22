@@ -2,11 +2,10 @@
 -- Spacious, walled candy-style "simulator" map (SmoothPlastic visual overhaul).
 -- Strict Y-top hierarchy (prevents Z-fighting):
 --   Ground / biome floors: Y = 0.0  (non-overlapping checkerboard tiles)
---   Courtyard path:        Y = 0.08
 --   Boundary / zone lines: Y = 0.15 (SafeLine, SafeZoneStrip, EntranceStrip, EdgeGlow, Void rings, TrainingPads)
 --   Plot bases (1..6):     Y = 0.30
 --   SpawnLocation:         Y = 0.40
---   Shop glows:            Y = 0.60
+--   Shop glows:            Y = 0.45 (outer ring) / Y = 0.60 (inner glow)
 -- The whole map is rebuilt on every server start. Everything is Anchored.
 
 local CollectionService = game:GetService("CollectionService")
@@ -159,74 +158,81 @@ local function registerObstacle(obstaclesFolder: Folder, worldPos: Vector3, radi
 	marker.Parent = obstaclesFolder
 end
 
--- Flat glowing circle lying on the ground (top surface at Y = 0.6).
-local function glowCircle(parent: Instance, cf: CFrame, diameter: number, color: Color3)
-	local p = makePart(parent, "GlowCircle", Vector3.new(0.6, diameter, diameter), cf * CFrame.Angles(0, 0, math.pi / 2), color, M.Neon)
-	p.Shape = Enum.PartType.Cylinder
-	p.Transparency = 0.25
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
+-- Bright flat glowing circle lying on the ground (outer top Y = 0.45, inner top Y = 0.60, zero Z-fighting).
+local function glowCircle(parent: Instance, groundCf: CFrame, diameter: number, color: Color3)
+	local outerH = 0.45
+	local outer = makePart(
+		parent,
+		"GlowCircleOuter",
+		Vector3.new(outerH, diameter + 1.8, diameter + 1.8),
+		groundCf * CFrame.new(0, outerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color,
+		M.Neon
+	)
+	outer.Shape = Enum.PartType.Cylinder
+	outer.Transparency = 0.1
+	outer.CanCollide = false
+	outer.CanQuery = false
+	outer.CanTouch = false
+
+	local innerH = 0.6
+	local inner = makePart(
+		parent,
+		"GlowCircle",
+		Vector3.new(innerH, diameter - 1.2, diameter - 1.2),
+		groundCf * CFrame.new(0, innerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color:Lerp(Color3.new(1, 1, 1), 0.35),
+		M.Neon
+	)
+	inner.Shape = Enum.PartType.Cylinder
+	inner.Transparency = 0.22
+	inner.CanCollide = false
+	inner.CanQuery = false
+	inner.CanTouch = false
 end
 
--- Cliff walls (vibrant candy SmoothPlastic) -------------------------------------
-type Layer = { Color: Color3, Material: Enum.Material, Weight: number }
-type WallTheme = { Layers: { Layer }, CapColor: Color3, CapMaterial: Enum.Material }
-
-local function layer(color: Color3, material: Enum.Material, weight: number): Layer
-	return { Color = color, Material = material, Weight = weight }
-end
+-- Cliff walls (vibrant cartoon checkerboard SmoothPlastic) ----------------------
+type WallTheme = {
+	ColorA: Color3,
+	ColorB: Color3,
+	Material: Enum.Material,
+	CapColor: Color3,
+	CapMaterial: Enum.Material,
+}
 
 local WALL_THEMES: { [string]: WallTheme } = {
 	Meadow = {
-		Layers = {
-			layer(rgb(194, 138, 86), M.SmoothPlastic, 3),
-			layer(rgb(212, 156, 100), M.SmoothPlastic, 2),
-			layer(rgb(178, 124, 76), M.SmoothPlastic, 3),
-			layer(rgb(202, 146, 92), M.SmoothPlastic, 2),
-		},
+		ColorA = rgb(200, 140, 84),
+		ColorB = rgb(172, 114, 64),
+		Material = M.SmoothPlastic,
 		CapColor = rgb(108, 224, 70),
 		CapMaterial = M.SmoothPlastic,
 	},
 	Desert = {
-		Layers = {
-			layer(rgb(238, 134, 66), M.SmoothPlastic, 2),
-			layer(rgb(252, 158, 84), M.SmoothPlastic, 2),
-			layer(rgb(220, 114, 54), M.SmoothPlastic, 2),
-			layer(rgb(245, 146, 74), M.SmoothPlastic, 2),
-			layer(rgb(232, 128, 62), M.SmoothPlastic, 2),
-		},
+		ColorA = rgb(248, 150, 74),
+		ColorB = rgb(220, 120, 52),
+		Material = M.SmoothPlastic,
 		CapColor = rgb(255, 206, 98),
 		CapMaterial = M.SmoothPlastic,
 	},
 	Frost = {
-		Layers = {
-			layer(rgb(82, 206, 236), M.SmoothPlastic, 2),
-			layer(rgb(112, 224, 248), M.SmoothPlastic, 2),
-			layer(rgb(64, 188, 224), M.SmoothPlastic, 2),
-			layer(rgb(96, 216, 242), M.SmoothPlastic, 2),
-			layer(rgb(128, 232, 252), M.SmoothPlastic, 2),
-		},
+		ColorA = rgb(110, 224, 248),
+		ColorB = rgb(72, 194, 228),
+		Material = M.SmoothPlastic,
 		CapColor = rgb(248, 252, 255),
 		CapMaterial = M.SmoothPlastic,
 	},
 	Volcano = {
-		Layers = {
-			layer(rgb(54, 44, 66), M.SmoothPlastic, 3),
-			layer(rgb(68, 56, 82), M.SmoothPlastic, 2),
-			layer(rgb(44, 36, 54), M.SmoothPlastic, 3),
-			layer(rgb(60, 48, 72), M.SmoothPlastic, 2),
-		},
+		ColorA = rgb(70, 56, 84),
+		ColorB = rgb(46, 36, 58),
+		Material = M.SmoothPlastic,
 		CapColor = rgb(78, 62, 92),
 		CapMaterial = M.SmoothPlastic,
 	},
 	Void = {
-		Layers = {
-			layer(rgb(66, 32, 122), M.SmoothPlastic, 3),
-			layer(rgb(46, 22, 92), M.SmoothPlastic, 2),
-			layer(rgb(82, 40, 144), M.SmoothPlastic, 3),
-			layer(rgb(38, 18, 80), M.SmoothPlastic, 2),
-		},
+		ColorA = rgb(84, 42, 148),
+		ColorB = rgb(52, 24, 102),
+		Material = M.SmoothPlastic,
 		CapColor = rgb(126, 62, 204),
 		CapMaterial = M.SmoothPlastic,
 	},
@@ -240,23 +246,34 @@ local function inwardGrow(size: Vector3, center: Vector3, inward: Vector3?, amou
 	return size + axis * amount, center + inward * (amount / 2)
 end
 
--- Blocky cliff: stacked strata layers + thick cap. `size` Y is ignored; walls span Y = -1 .. WALL_H.
--- `inward` = unit axis vector toward the open space (alternate layers step out by 0.7 for a chunky look).
+-- Blocky checkerboard cliff: non-overlapping ~10-12 stud tiles + overhanging thematic cap.
+-- `size` Y is ignored; walls span Y = -1 .. WALL_H with zero Z-fighting.
 local function buildCliff(parent: Instance, name: string, center: Vector3, size: Vector3, theme: WallTheme, inward: Vector3?)
-	local bodyH = WALL_H - CAP_H + 1
-	local total = 0
-	for _, l in theme.Layers do
-		total += l.Weight
+	local bodyH = WALL_H - CAP_H + 1 -- 30 studs (Y = -1 .. 29)
+	local rows = 3 -- 10 studs per vertical row
+	local rowH = bodyH / rows
+	local alongX = size.X >= size.Z
+	local span = if alongX then size.X else size.Z
+	local cols = math.max(1, math.round(span / 11))
+	local tileSpan = span / cols
+
+	for iy = 0, rows - 1 do
+		local cy = -1 + (iy + 0.5) * rowH
+		for ix = 0, cols - 1 do
+			local color = if (ix + iy) % 2 == 0 then theme.ColorA else theme.ColorB
+			local offset = -span / 2 + (ix + 0.5) * tileSpan
+			local tileSize = if alongX
+				then Vector3.new(tileSpan, rowH, size.Z)
+				else Vector3.new(size.X, rowH, tileSpan)
+			local tileCenter = if alongX
+				then Vector3.new(center.X + offset, cy, center.Z)
+				else Vector3.new(center.X, cy, center.Z + offset)
+			makePart(parent, name, tileSize, CFrame.new(tileCenter), color, theme.Material)
+		end
 	end
-	local y = -1
-	for i, l in theme.Layers do
-		local h = bodyH * l.Weight / total
-		local inset = if inward and i % 2 == 0 then 0.7 else 0
-		local s, c = inwardGrow(Vector3.new(size.X, h, size.Z), Vector3.new(center.X, y + h / 2, center.Z), inward, inset)
-		makePart(parent, name, s, CFrame.new(c), l.Color, l.Material)
-		y += h
-	end
-	local s, c = inwardGrow(Vector3.new(size.X, CAP_H, size.Z), Vector3.new(center.X, y + CAP_H / 2, center.Z), inward, 1)
+
+	local capY = WALL_H - CAP_H / 2
+	local s, c = inwardGrow(Vector3.new(size.X, CAP_H, size.Z), Vector3.new(center.X, capY, center.Z), inward, 1)
 	makePart(parent, name .. "Cap", s, CFrame.new(c), theme.CapColor, theme.CapMaterial)
 end
 
@@ -286,11 +303,33 @@ local function addSmoke(part: Part)
 	e.Parent = part
 end
 
-local function buildMeadowTree(f: Folder, base: CFrame, k: number, solid: boolean)
+local function buildMeadowTree(f: Folder, base: CFrame, k: number, solid: boolean, heightMul: number?)
+	local hm = heightMul or 1
+	local trunkH = 5.2 * k * hm
 	local trunkFn = if solid then solidProp else function(p, _, s, cf, c, m) return blk(p, s, cf, c, m) end
-	trunkFn(f, "TreeTrunk", Vector3.new(1.5, 5.2, 1.5) * k, base * CFrame.new(0, 2.6 * k, 0), rgb(164, 104, 60), M.SmoothPlastic)
-	blk(f, Vector3.new(5.6, 3.2, 5.6) * k, base * CFrame.new(0, 6.6 * k, 0), rgb(64, 206, 78), M.SmoothPlastic)
-	blk(f, Vector3.new(3.6, 2.6, 3.6) * k, base * CFrame.new(0, 9.3 * k, 0), rgb(98, 232, 92), M.SmoothPlastic)
+	trunkFn(f, "TreeTrunk", Vector3.new(1.5 * k, trunkH, 1.5 * k), base * CFrame.new(0, trunkH / 2, 0), rgb(164, 104, 60), M.SmoothPlastic)
+	blk(f, Vector3.new(5.6, 3.2, 5.6) * k, base * CFrame.new(0, trunkH + 1.4 * k, 0), rgb(64, 206, 78), M.SmoothPlastic)
+	blk(f, Vector3.new(3.6, 2.6, 3.6) * k, base * CFrame.new(0, trunkH + 4.1 * k, 0), rgb(98, 232, 92), M.SmoothPlastic)
+end
+
+-- Small, non-colliding grass tuft sitting cleanly on `base` (Y = surface top, zero Z-fighting).
+local function buildGrassTuft(parent: Instance, base: CFrame, rng: Random, scale: number?)
+	local k = scale or 1
+	local blades = rng:NextInteger(3, 5)
+	for _ = 1, blades do
+		local ox = rng:NextNumber(-0.85, 0.85) * k
+		local oz = rng:NextNumber(-0.85, 0.85) * k
+		local h = rng:NextNumber(0.65, 1.25) * k
+		local w = rng:NextNumber(0.24, 0.34) * k
+		local col = if rng:NextInteger(1, 2) == 1 then rgb(76, 204, 62) else rgb(102, 224, 76)
+		blk(
+			parent,
+			Vector3.new(w, h, w),
+			base * CFrame.new(ox, h / 2, oz) * CFrame.Angles(rng:NextNumber(-0.18, 0.18), rng:NextNumber(0, math.pi), rng:NextNumber(-0.18, 0.18)),
+			col,
+			M.SmoothPlastic
+		)
+	end
 end
 
 local function buildMeadowFlowers(f: Folder, base: CFrame, rng: Random, k: number)
@@ -412,9 +451,9 @@ local decorStyles: { [string]: DecorFn } = {}
 decorStyles.Meadow = function(f, at, rng, zone, k)
 	local base = yaw(at, rng)
 	local pick = rng:NextInteger(1, 5)
-	if pick <= 2 then
-		buildMeadowTree(f, base, k, false)
-	elseif pick == 3 then -- candy bush
+	if pick <= 3 then
+		buildMeadowTree(f, base, k, false, rng:NextNumber(0.85, 1.3))
+	elseif pick == 4 then -- candy bush
 		blk(f, Vector3.new(3.2, 2.1, 3.2) * k, base * CFrame.new(0, 1.05 * k, 0), rgb(72, 212, 82), M.SmoothPlastic)
 		blk(f, Vector3.new(2.1, 1.6, 2.1) * k, base * CFrame.new(1.4 * k, 0.8 * k, 0.6 * k), rgb(104, 234, 96), M.SmoothPlastic)
 		blk(f, Vector3.new(0.75, 0.75, 0.75) * k, base * CFrame.new(-0.6 * k, 2.25 * k, 0.4 * k), FLOWER_COLORS[rng:NextInteger(1, #FLOWER_COLORS)], M.SmoothPlastic)
@@ -595,43 +634,46 @@ end
 
 -- SpawnZone ------------------------------------------------------------------------
 
+local SHOP_SCALE = 1.35
+
 local function buildStall(parent: Instance, name: string, pos: Vector3, faceDir: Vector3, signText: string, stripeA: Color3, stripeB: Color3, glow: Color3, signColor: Color3, speedy: boolean)
 	local model = Instance.new("Model")
 	model.Name = name
 	local o = CFrame.lookAt(pos, pos + faceDir) -- front (-Z local) faces the courtyard centre
+	local s = SHOP_SCALE
 	local wood = rgb(186, 126, 74)
 
-	local counter = makePart(model, "Counter", Vector3.new(10, 3.4, 3), o * CFrame.new(0, 1.7, 0), wood, M.SmoothPlastic)
-	makePart(model, "BackWall", Vector3.new(10, 8, 0.8), o * CFrame.new(0, 4, 2.2), wood, M.SmoothPlastic)
-	makePart(model, "PostLeft", Vector3.new(0.9, 9, 0.9), o * CFrame.new(-4.7, 4.5, -1.8), wood, M.SmoothPlastic)
-	makePart(model, "PostRight", Vector3.new(0.9, 9, 0.9), o * CFrame.new(4.7, 4.5, -1.8), wood, M.SmoothPlastic)
+	local counter = makePart(model, "Counter", Vector3.new(10, 3.4, 3) * s, o * CFrame.new(0, 1.7 * s, 0), wood, M.SmoothPlastic)
+	makePart(model, "BackWall", Vector3.new(10, 8, 0.8) * s, o * CFrame.new(0, 4 * s, 2.2 * s), wood, M.SmoothPlastic)
+	makePart(model, "PostLeft", Vector3.new(0.9, 9, 0.9) * s, o * CFrame.new(-4.7 * s, 4.5 * s, -1.8 * s), wood, M.SmoothPlastic)
+	makePart(model, "PostRight", Vector3.new(0.9, 9, 0.9) * s, o * CFrame.new(4.7 * s, 4.5 * s, -1.8 * s), wood, M.SmoothPlastic)
 
 	-- striped awning (tilted roof + hanging valance)
-	local stripeW = 12 / 8
+	local stripeW = (12 * s) / 8
 	for i = 0, 7 do
 		local color = if i % 2 == 0 then stripeA else stripeB
-		local x = -6 + stripeW / 2 + i * stripeW
-		makePart(model, "Awning", Vector3.new(stripeW, 0.5, 6.4), o * CFrame.new(x, 9.2, -0.7) * CFrame.Angles(-0.12, 0, 0), color, M.SmoothPlastic)
-		makePart(model, "Valance", Vector3.new(stripeW, 1.2, 0.3), o * CFrame.new(x, 8.3, -3.95), color, M.SmoothPlastic)
+		local x = -6 * s + stripeW / 2 + i * stripeW
+		makePart(model, "Awning", Vector3.new(stripeW, 0.5 * s, 6.4 * s), o * CFrame.new(x, 9.2 * s, -0.7 * s) * CFrame.Angles(-0.12, 0, 0), color, M.SmoothPlastic)
+		makePart(model, "Valance", Vector3.new(stripeW, 1.2 * s, 0.3 * s), o * CFrame.new(x, 8.3 * s, -3.95 * s), color, M.SmoothPlastic)
 	end
 
-	local sign = makePart(model, "Sign", Vector3.new(11, 3, 0.6), o * CFrame.new(0, 11.7, -0.7), rgb(34, 36, 48), M.SmoothPlastic)
+	local sign = makePart(model, "Sign", Vector3.new(11, 3, 0.6) * s, o * CFrame.new(0, 11.7 * s, -0.7 * s), rgb(34, 36, 48), M.SmoothPlastic)
 	addSignText(sign, Enum.NormalId.Front, signText, signColor)
-	makePart(model, "SignSupportLeft", Vector3.new(0.5, 1.6, 0.5), o * CFrame.new(-4.5, 10.3, -0.7), wood, M.SmoothPlastic)
-	makePart(model, "SignSupportRight", Vector3.new(0.5, 1.6, 0.5), o * CFrame.new(4.5, 10.3, -0.7), wood, M.SmoothPlastic)
+	makePart(model, "SignSupportLeft", Vector3.new(0.5, 1.6, 0.5) * s, o * CFrame.new(-4.5 * s, 10.3 * s, -0.7 * s), wood, M.SmoothPlastic)
+	makePart(model, "SignSupportRight", Vector3.new(0.5, 1.6, 0.5) * s, o * CFrame.new(4.5 * s, 10.3 * s, -0.7 * s), wood, M.SmoothPlastic)
 
 	if speedy then -- lightning bolt + boots on the counter
 		local bolt = rgb(255, 235, 60)
-		makePart(model, "BoltTop", Vector3.new(0.8, 3, 0.3), o * CFrame.new(-0.4, 5.6, 1.7) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
-		makePart(model, "BoltBottom", Vector3.new(0.8, 3, 0.3), o * CFrame.new(0.5, 4.0, 1.7) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
-		makePart(model, "BootLeft", Vector3.new(1.4, 1, 2.2), o * CFrame.new(-2.2, 3.9, -0.3), rgb(72, 162, 255), M.SmoothPlastic)
-		makePart(model, "BootRight", Vector3.new(1.4, 1, 2.2), o * CFrame.new(2.2, 3.9, -0.3), rgb(72, 162, 255), M.SmoothPlastic)
+		makePart(model, "BoltTop", Vector3.new(0.8, 3, 0.3) * s, o * CFrame.new(-0.4 * s, 5.6 * s, 1.7 * s) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
+		makePart(model, "BoltBottom", Vector3.new(0.8, 3, 0.3) * s, o * CFrame.new(0.5 * s, 4.0 * s, 1.7 * s) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
+		makePart(model, "BootLeft", Vector3.new(1.4, 1, 2.2) * s, o * CFrame.new(-2.2 * s, 3.9 * s, -0.3 * s), rgb(72, 162, 255), M.SmoothPlastic)
+		makePart(model, "BootRight", Vector3.new(1.4, 1, 2.2) * s, o * CFrame.new(2.2 * s, 3.9 * s, -0.3 * s), rgb(72, 162, 255), M.SmoothPlastic)
 	else -- display pickaxe
-		makePart(model, "PickHandle", Vector3.new(0.5, 0.5, 4), o * CFrame.new(0, 4.4, -0.3) * CFrame.Angles(0, 0.4, 0), rgb(174, 118, 66), M.SmoothPlastic)
-		makePart(model, "PickHead", Vector3.new(3.4, 0.7, 0.7), o * CFrame.new(0, 4.4, -2.1) * CFrame.Angles(0, 0.4, 0), rgb(195, 210, 228), M.SmoothPlastic)
+		makePart(model, "PickHandle", Vector3.new(0.5, 0.5, 4) * s, o * CFrame.new(0, 4.4 * s, -0.3 * s) * CFrame.Angles(0, 0.4, 0), rgb(174, 118, 66), M.SmoothPlastic)
+		makePart(model, "PickHead", Vector3.new(3.4, 0.7, 0.7) * s, o * CFrame.new(0, 4.4 * s, -2.1 * s) * CFrame.Angles(0, 0.4, 0), rgb(195, 210, 228), M.SmoothPlastic)
 	end
 
-	glowCircle(model, o * CFrame.new(0, 0.3, -8), 10, glow)
+	glowCircle(model, o * CFrame.new(0, 0, -10.5), 13.5, glow)
 	model.PrimaryPart = counter
 	model.Parent = parent
 end
@@ -640,54 +682,55 @@ local function buildMachine(parent: Instance, name: string, pos: Vector3, faceDi
 	local model = Instance.new("Model")
 	model.Name = name
 	local o = CFrame.lookAt(pos, pos + faceDir)
+	local s = SHOP_SCALE
 	local bodyColor = rgb(94, 104, 126)
 
-	local body = makePart(model, "Body", Vector3.new(8, 7, 6), o * CFrame.new(0, 3.5, 0), bodyColor, M.SmoothPlastic)
-	makePart(model, "Top", Vector3.new(9, 1, 7), o * CFrame.new(0, 7.5, 0), accent, M.SmoothPlastic)
-	makePart(model, "Panel", Vector3.new(6, 4.6, 0.4), o * CFrame.new(0, 3.9, -3.1), rgb(34, 38, 50), M.SmoothPlastic)
-	makePart(model, "FootLeft", Vector3.new(1.4, 0.6, 6.6), o * CFrame.new(-3.4, 0.3, 0), rgb(56, 62, 76), M.SmoothPlastic)
-	makePart(model, "FootRight", Vector3.new(1.4, 0.6, 6.6), o * CFrame.new(3.4, 0.3, 0), rgb(56, 62, 76), M.SmoothPlastic)
+	local body = makePart(model, "Body", Vector3.new(8, 7, 6) * s, o * CFrame.new(0, 3.5 * s, 0), bodyColor, M.SmoothPlastic)
+	makePart(model, "Top", Vector3.new(9, 1, 7) * s, o * CFrame.new(0, 7.5 * s, 0), accent, M.SmoothPlastic)
+	makePart(model, "Panel", Vector3.new(6, 4.6, 0.4) * s, o * CFrame.new(0, 3.9 * s, -3.1 * s), rgb(34, 38, 50), M.SmoothPlastic)
+	makePart(model, "FootLeft", Vector3.new(1.4, 0.6, 6.6) * s, o * CFrame.new(-3.4 * s, 0.3 * s, 0), rgb(56, 62, 76), M.SmoothPlastic)
+	makePart(model, "FootRight", Vector3.new(1.4, 0.6, 6.6) * s, o * CFrame.new(3.4 * s, 0.3 * s, 0), rgb(56, 62, 76), M.SmoothPlastic)
 
 	if icon == "gear" then
-		local center = o * CFrame.new(0, 3.9, -3.5)
-		local disc = makePart(model, "GearDisc", Vector3.new(0.5, 2.6, 2.6), center * CFrame.Angles(0, math.pi / 2, 0), accent, M.Neon)
+		local center = o * CFrame.new(0, 3.9 * s, -3.5 * s)
+		local disc = makePart(model, "GearDisc", Vector3.new(0.5, 2.6, 2.6) * s, center * CFrame.Angles(0, math.pi / 2, 0), accent, M.Neon)
 		disc.Shape = Enum.PartType.Cylinder
 		for i = 0, 7 do
 			local a = i * math.pi / 4
-			makePart(model, "GearTooth", Vector3.new(0.8, 0.8, 0.5), center * CFrame.new(math.cos(a) * 1.6, math.sin(a) * 1.6, 0) * CFrame.Angles(0, 0, a), accent, M.Neon)
+			makePart(model, "GearTooth", Vector3.new(0.8, 0.8, 0.5) * s, center * CFrame.new(math.cos(a) * 1.6 * s, math.sin(a) * 1.6 * s, 0) * CFrame.Angles(0, 0, a), accent, M.Neon)
 		end
-		local hole = makePart(model, "GearHole", Vector3.new(0.6, 1, 1), center * CFrame.new(0, 0, -0.05) * CFrame.Angles(0, math.pi / 2, 0), rgb(34, 38, 50), M.SmoothPlastic)
+		local hole = makePart(model, "GearHole", Vector3.new(0.6, 1, 1) * s, center * CFrame.new(0, 0, -0.05 * s) * CFrame.Angles(0, math.pi / 2, 0), rgb(34, 38, 50), M.SmoothPlastic)
 		hole.Shape = Enum.PartType.Cylinder
-		makePart(model, "Chimney", Vector3.new(1.4, 3, 1.4), o * CFrame.new(2.6, 9.5, 1.5), rgb(76, 84, 102), M.SmoothPlastic)
+		makePart(model, "Chimney", Vector3.new(1.4, 3, 1.4) * s, o * CFrame.new(2.6 * s, 9.5 * s, 1.5 * s), rgb(76, 84, 102), M.SmoothPlastic)
 	else -- coin
-		local coin = makePart(model, "Coin", Vector3.new(0.5, 3.2, 3.2), o * CFrame.new(0, 3.9, -3.45) * CFrame.Angles(0, math.pi / 2, 0), rgb(255, 212, 48), M.Neon)
+		local coin = makePart(model, "Coin", Vector3.new(0.5, 3.2, 3.2) * s, o * CFrame.new(0, 3.9 * s, -3.45 * s) * CFrame.Angles(0, math.pi / 2, 0), rgb(255, 212, 48), M.Neon)
 		coin.Shape = Enum.PartType.Cylinder
-		local plate = makePart(model, "CoinPlate", Vector3.new(2.2, 2.2, 0.2), o * CFrame.new(0, 3.9, -3.75), rgb(255, 224, 78), M.SmoothPlastic)
+		local plate = makePart(model, "CoinPlate", Vector3.new(2.2, 2.2, 0.2) * s, o * CFrame.new(0, 3.9 * s, -3.75 * s), rgb(255, 224, 78), M.SmoothPlastic)
 		addSignText(plate, Enum.NormalId.Front, "$", rgb(135, 86, 0))
-		makePart(model, "Hopper", Vector3.new(4.6, 1.2, 4.6), o * CFrame.new(0, 8.6, 0), rgb(76, 84, 102), M.SmoothPlastic)
-		makePart(model, "HopperRim", Vector3.new(5.4, 0.5, 5.4), o * CFrame.new(0, 9.4, 0), accent, M.Neon)
+		makePart(model, "Hopper", Vector3.new(4.6, 1.2, 4.6) * s, o * CFrame.new(0, 8.6 * s, 0), rgb(76, 84, 102), M.SmoothPlastic)
+		makePart(model, "HopperRim", Vector3.new(5.4, 0.5, 5.4) * s, o * CFrame.new(0, 9.4 * s, 0), accent, M.Neon)
 	end
 
-	local sign = makePart(model, "Sign", Vector3.new(11, 2.6, 0.5), o * CFrame.new(0, 11.3, 0), rgb(34, 36, 48), M.SmoothPlastic)
+	local sign = makePart(model, "Sign", Vector3.new(11, 2.6, 0.5) * s, o * CFrame.new(0, 11.3 * s, 0), rgb(34, 36, 48), M.SmoothPlastic)
 	addSignText(sign, Enum.NormalId.Front, signText, accent)
-	makePart(model, "SignSupportLeft", Vector3.new(0.5, 2.6, 0.5), o * CFrame.new(-4.5, 9.3, 0), bodyColor, M.SmoothPlastic)
-	makePart(model, "SignSupportRight", Vector3.new(0.5, 2.6, 0.5), o * CFrame.new(4.5, 9.3, 0), bodyColor, M.SmoothPlastic)
+	makePart(model, "SignSupportLeft", Vector3.new(0.5, 2.6, 0.5) * s, o * CFrame.new(-4.5 * s, 9.3 * s, 0), bodyColor, M.SmoothPlastic)
+	makePart(model, "SignSupportRight", Vector3.new(0.5, 2.6, 0.5) * s, o * CFrame.new(4.5 * s, 9.3 * s, 0), bodyColor, M.SmoothPlastic)
 
-	glowCircle(model, o * CFrame.new(0, 0.3, -8), 10, accent)
+	glowCircle(model, o * CFrame.new(0, 0, -10.5), 13.5, accent)
 	model.PrimaryPart = body
 	model.Parent = parent
 end
 
--- Flat red boundary line + flat "SAFE ZONE" strip on the floor (top Y = 0.15, no standing signs!)
+-- Bold red boundary line + large flat "SAFE ZONE" strip on the floor (top Y = 0.15, exact 1:1 PixelsPerStud)
 local function buildSafeBorder(parent: Instance)
-	-- Thin red boundary line across the passage (Z in [-89.9, -88.9], top Y = 0.15)
-	local line = makePart(parent, "SafeLine", Vector3.new(OPENING, 0.15, 1.0), CFrame.new(0, 0.075, ZONE_START_Z + 0.6), rgb(255, 62, 74), M.SmoothPlastic)
+	-- Bold, high-contrast red boundary line across the Zone 1 entrance (Z in [-89.9, -87.7], top Y = 0.15)
+	local line = makePart(parent, "SafeLine", Vector3.new(OPENING, 0.15, 2.2), CFrame.new(0, 0.075, ZONE_START_Z + 1.2), rgb(255, 42, 54), M.Neon)
 	line.CanCollide = false
 	line.CanQuery = false
 	line.CanTouch = false
 
-	-- Flat SAFE ZONE floor strip right in front of the red line (top Y = 0.15, exact 1:1 PixelsPerStud ratio)
-	local strip = makePart(parent, "SafeZoneStrip", Vector3.new(48, 0.15, 5.5), CFrame.new(0, 0.075, ZONE_START_Z + 5.0), rgb(58, 214, 118), M.SmoothPlastic)
+	-- Enlarged (~50%) flat SAFE ZONE floor strip right in front of the red line (top Y = 0.15, exact 1:1 ratio)
+	local strip = makePart(parent, "SafeZoneStrip", Vector3.new(72, 0.15, 8.25), CFrame.new(0, 0.075, ZONE_START_Z + 7.2), rgb(58, 214, 118), M.SmoothPlastic)
 	strip.CanCollide = false
 	strip.CanQuery = false
 	strip.CanTouch = false
@@ -707,12 +750,12 @@ local function buildSafeBorder(parent: Instance)
 	label.Text = "🛡️ SAFE ZONE 🛡️"
 	label.TextColor3 = rgb(255, 255, 255)
 	label.TextScaled = false
-	label.TextSize = 96
+	label.TextSize = 144
 	label.Parent = gui
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = rgb(16, 22, 32)
-	stroke.Thickness = 6
+	stroke.Thickness = 9
 	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Parent = label
 end
@@ -742,13 +785,6 @@ local function buildSpawnZone()
 		end
 	end
 
-	-- Warm cream path from SpawnLocation front edge to SafeZoneStrip, top Y = 0.08 (no overlap with either)
-	local pathFrontZ = ZONE_START_Z + 9.5
-	local pathBackZ = SPAWN_Z - 6.0
-	local pathLen = pathBackZ - pathFrontZ
-	local path = makePart(ground, "Path", Vector3.new(14, 0.08, pathLen), CFrame.new(0, 0.04, (pathFrontZ + pathBackZ) / 2), rgb(245, 226, 178), M.SmoothPlastic)
-	path.CanCollide = false
-
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "SpawnLocation"
 	spawn.Size = Vector3.new(12, 0.4, 12)
@@ -773,45 +809,84 @@ local function buildSpawnZone()
 		buildCliff(walls, "CliffFront", Vector3.new(side * (x0 + len / 2), 0, -COURT_HALF_Z - COURT_WALL_T / 2), Vector3.new(len, 0, COURT_WALL_T), theme, Vector3.new(0, 0, 1))
 	end
 
-	-- props on top of the cliffs (bigger, non-colliding)
+	-- Varied, organically grouped props/trees on top of the cliffs (non-colliding)
 	local zone1 = MeteorConfig.Zones[1]
 	local rng = Random.new(2025)
-	for x = -COURT_HALF_X, COURT_HALF_X, 14 do
-		decorStyles.Meadow(decor, Vector3.new(x + rng:NextNumber(-2, 2), WALL_H, COURT_HALF_Z + rng:NextNumber(3, 8)), rng, zone1, 1.5)
-	end
-	for z = -COURT_HALF_Z + 10, COURT_HALF_Z - 6, 14 do
-		for _, side in { -1, 1 } do
-			decorStyles.Meadow(decor, Vector3.new(side * (COURT_HALF_X + rng:NextNumber(3, 8)), WALL_H, z + rng:NextNumber(-2, 2)), rng, zone1, 1.5)
+
+	local function scatterCliffLine(startPos: Vector3, endPos: Vector3, depthAxis: Vector3)
+		local totalLen = (endPos - startPos).Magnitude
+		local dir = (endPos - startPos).Unit
+		local dist = rng:NextNumber(2, 6)
+		while dist < totalLen - 3 do
+			local basePos = startPos + dir * dist + depthAxis * rng:NextNumber(2.5, 8.5)
+			local scale = rng:NextNumber(1.15, 1.95)
+			decorStyles.Meadow(decor, Vector3.new(basePos.X, WALL_H, basePos.Z), rng, zone1, scale)
+			-- Occasional 2-tree/prop cluster for natural silhouette
+			if rng:NextNumber() < 0.35 and dist + 6 < totalLen - 2 then
+				local clusterPos = startPos + dir * (dist + rng:NextNumber(4.5, 7.0)) + depthAxis * rng:NextNumber(2.0, 8.5)
+				decorStyles.Meadow(decor, Vector3.new(clusterPos.X, WALL_H, clusterPos.Z), rng, zone1, rng:NextNumber(1.05, 1.6))
+			end
+			dist += rng:NextNumber(11, 22)
 		end
 	end
+
+	scatterCliffLine(Vector3.new(-COURT_HALF_X, 0, COURT_HALF_Z), Vector3.new(COURT_HALF_X, 0, COURT_HALF_Z), Vector3.new(0, 0, 1))
 	for _, side in { -1, 1 } do
-		for x = OPEN_HALF + RAVINE_WALL_T + 6, COURT_HALF_X + 2, 14 do
-			decorStyles.Meadow(decor, Vector3.new(side * (x + rng:NextNumber(-2, 2)), WALL_H, -COURT_HALF_Z - rng:NextNumber(3, 8)), rng, zone1, 1.5)
-		end
+		scatterCliffLine(
+			Vector3.new(side * COURT_HALF_X, 0, -COURT_HALF_Z + 8),
+			Vector3.new(side * COURT_HALF_X, 0, COURT_HALF_Z - 4),
+			Vector3.new(side, 0, 0)
+		)
+		scatterCliffLine(
+			Vector3.new(side * (OPEN_HALF + RAVINE_WALL_T + 4), 0, -COURT_HALF_Z),
+			Vector3.new(side * (COURT_HALF_X + 2), 0, -COURT_HALF_Z),
+			Vector3.new(0, 0, -1)
+		)
+	end
+
+	-- Small non-colliding grass tufts scattered across the courtyard floor (zero overlap with pads/spawn/plots)
+	local tuftSpots = {
+		Vector3.new(-22, 0, -56),
+		Vector3.new(25, 0, -52),
+		Vector3.new(-46, 0, -64),
+		Vector3.new(48, 0, -62),
+		Vector3.new(-28, 0, -16),
+		Vector3.new(26, 0, -14),
+		Vector3.new(-24, 0, 22),
+		Vector3.new(22, 0, 24),
+		Vector3.new(-106, 0, 2),
+		Vector3.new(106, 0, 2),
+		Vector3.new(-58, 0, 62),
+		Vector3.new(58, 0, 62),
+		Vector3.new(0, 0, -34),
+		Vector3.new(0, 0, 42),
+	}
+	for _, spot in tuftSpots do
+		buildGrassTuft(decor, CFrame.new(spot), rng, rng:NextNumber(0.9, 1.25))
 	end
 
 	buildSafeBorder(folder)
 
-	-- symmetrical line along the -Z wall on both sides of the passage, facing +Z (courtyard centre)
+	-- Larger (+35%) stalls & machines closer to the Zone 1 entrance, facing +Z (courtyard centre)
 	-- left of passage: Pickaxe Shop + Crafting Machine; right of passage: Speed Shop + Sell Machine
-	local shopZ = -COURT_HALF_Z + 5
-	buildStall(folder, "PickaxeShop", Vector3.new(-88, 0, shopZ), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(255, 72, 82), rgb(255, 255, 255), rgb(255, 96, 96), rgb(255, 226, 68), false)
-	buildMachine(folder, "CraftingMachine", Vector3.new(-104, 0, shopZ), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 168, 48), "gear")
-	buildStall(folder, "SpeedShop", Vector3.new(88, 0, shopZ), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(255, 218, 48), rgb(255, 255, 255), rgb(255, 238, 86), rgb(118, 212, 255), true)
-	buildMachine(folder, "SellMachine", Vector3.new(104, 0, shopZ), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(86, 240, 126), "coin")
+	local shopZ = -COURT_HALF_Z + 6.5
+	buildStall(folder, "PickaxeShop", Vector3.new(-81, 0, shopZ), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(255, 72, 82), rgb(255, 255, 255), rgb(255, 96, 96), rgb(255, 226, 68), false)
+	buildMachine(folder, "CraftingMachine", Vector3.new(-101, 0, shopZ), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 168, 48), "gear")
+	buildStall(folder, "SpeedShop", Vector3.new(81, 0, shopZ), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(255, 218, 48), rgb(255, 255, 255), rgb(255, 238, 86), rgb(118, 212, 255), true)
+	buildMachine(folder, "SellMachine", Vector3.new(101, 0, shopZ), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(86, 240, 126), "coin")
 end
 
 -- PlotSpawns & TrainingStations ---------------------------------------------------
--- Horseshoe along the back and side cliffs with generous gaps between all adjacent plots,
--- 7-stud clearance from the cliffs, and wide separation from the shop line.
+-- Compact horseshoe around the courtyard with comfortable gaps between fences
+-- and clean clearance for Training_1..Training_6 and the enlarged shop line.
 -- facing = direction from the base toward the courtyard; stationSide = local X side (-1 or +1) for the Practice Boulder.
 local PLOTS = {
-	{ pos = Vector3.new(-87, 0, -26), facing = Vector3.new(1, 0, 0), stationSide = -1 },
-	{ pos = Vector3.new(-87, 0, 30), facing = Vector3.new(1, 0, 0), stationSide = -1 },
-	{ pos = Vector3.new(-29, 0, 62), facing = Vector3.new(0, 0, -1), stationSide = -1 },
-	{ pos = Vector3.new(29, 0, 62), facing = Vector3.new(0, 0, -1), stationSide = 1 },
-	{ pos = Vector3.new(87, 0, 30), facing = Vector3.new(-1, 0, 0), stationSide = 1 },
-	{ pos = Vector3.new(87, 0, -26), facing = Vector3.new(-1, 0, 0), stationSide = 1 },
+	{ pos = Vector3.new(-76, 0, -24), facing = Vector3.new(1, 0, 0), stationSide = -1 },
+	{ pos = Vector3.new(-76, 0, 28), facing = Vector3.new(1, 0, 0), stationSide = -1 },
+	{ pos = Vector3.new(-27, 0, 60), facing = Vector3.new(0, 0, -1), stationSide = -1 },
+	{ pos = Vector3.new(27, 0, 60), facing = Vector3.new(0, 0, -1), stationSide = 1 },
+	{ pos = Vector3.new(76, 0, 28), facing = Vector3.new(-1, 0, 0), stationSide = 1 },
+	{ pos = Vector3.new(76, 0, -24), facing = Vector3.new(-1, 0, 0), stationSide = 1 },
 }
 
 -- Uniform starter look across all 6 bases (SmoothPlastic candy style)
@@ -840,6 +915,7 @@ local function buildPlots()
 
 	for i, def in PLOTS do
 		local o = CFrame.lookAt(def.pos, def.pos + def.facing) -- front (-Z local) = courtyard side
+		local rng = Random.new(4100 + i * 37)
 
 		local model = Instance.new("Model")
 		model.Name = "Plot_" .. i
@@ -855,15 +931,24 @@ local function buildPlots()
 		fenceRun(model, o, -half, -half, -8, -half) -- front left
 		fenceRun(model, o, 8, -half, half, -half) -- front right
 
-		-- entrance arch + OwnerSign (rests on plot floor Y = 0.3)
+		-- clean entrance arch (rests on plot floor Y = 0.3; occupied bases get a floating avatar billboard)
 		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, PLOT_FLOOR_TOP + 4.5, -half), STARTER_POST_COLOR, M.SmoothPlastic)
 		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, PLOT_FLOOR_TOP + 4.5, -half), STARTER_POST_COLOR, M.SmoothPlastic)
 		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, PLOT_FLOOR_TOP + 9.5, -half), STARTER_RAIL_COLOR, M.SmoothPlastic)
-		local board = makePart(model, "OwnerSign", Vector3.new(14, 3.4, 0.6), o * CFrame.new(0, PLOT_FLOOR_TOP + 11.7, -half), rgb(32, 34, 46), M.SmoothPlastic)
-		addSignText(board, Enum.NormalId.Front, "EMPTY BASE", rgb(255, 255, 255))
+
+		-- a couple of small non-colliding grass tufts inside the plot corners
+		local innerTufts = {
+			o * CFrame.new(-half + 4.2, PLOT_FLOOR_TOP, half - 4.5),
+			o * CFrame.new(half - 4.8, PLOT_FLOOR_TOP, half - 5.2),
+			o * CFrame.new(if i % 2 == 0 then -half + 5.0 else half - 5.0, PLOT_FLOOR_TOP, -half + 5.5),
+		}
+		for _, cf in innerTufts do
+			buildGrassTuft(model, cf, rng, rng:NextNumber(0.75, 1.05))
+		end
 
 		model:SetAttribute("PlotIndex", i)
 		model:SetAttribute("OwnerUserId", 0)
+		model:SetAttribute("OwnerDisplayName", "")
 		model.Parent = folder
 	end
 end
@@ -1018,11 +1103,22 @@ local function buildZoneDecor(model: Model, zone: MeteorConfig.Zone, zStart: num
 			local z = zStart - 5 - (k - 0.5) / ground * (ZONE_L - 10) + rng:NextNumber(-1, 1)
 			style(folder, Vector3.new(side * rng:NextNumber(OPEN_HALF - 3.4, OPEN_HALF - 1.6), 0, z), rng, zone, 1)
 		end
-		-- on top of the cliffs
-		local top = 10
-		for k = 1, top do
-			local z = zStart - (k - 0.5) / top * ZONE_L + rng:NextNumber(-1.5, 1.5)
-			style(folder, Vector3.new(side * rng:NextNumber(OPEN_HALF + 2, OPEN_HALF + RAVINE_WALL_T - 2), WALL_H, z), rng, zone, 1.6)
+		-- on top of the cliffs (varied height, spacing, and occasional clusters)
+		local zCursor = zStart - rng:NextNumber(4, 10)
+		local zEnd = zStart - ZONE_L + 4
+		while zCursor > zEnd do
+			local scale = rng:NextNumber(1.2, 2.0)
+			style(folder, Vector3.new(side * rng:NextNumber(OPEN_HALF + 2.2, OPEN_HALF + RAVINE_WALL_T - 2.2), WALL_H, zCursor), rng, zone, scale)
+			if rng:NextNumber() < 0.35 and zCursor - 6 > zEnd then
+				style(
+					folder,
+					Vector3.new(side * rng:NextNumber(OPEN_HALF + 2.2, OPEN_HALF + RAVINE_WALL_T - 2.2), WALL_H, zCursor - rng:NextNumber(4.5, 6.8)),
+					rng,
+					zone,
+					rng:NextNumber(1.05, 1.55)
+				)
+			end
+			zCursor -= rng:NextNumber(11, 20)
 		end
 		wallExtras(folder, zone, side, zStart, rng)
 	end

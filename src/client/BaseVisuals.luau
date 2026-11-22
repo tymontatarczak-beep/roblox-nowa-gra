@@ -1,7 +1,8 @@
 --!strict
--- Client-only visuals for Stage 3A:
+-- Client-only visuals for bases and training stations:
 -- 1) Dynamic visibility of Workspace/TrainingStations (own always visible, others visible only while IsInUse).
--- 2) Client-only "MY BASE" home marker above the LocalPlayer's assigned plot.
+-- 2) Floating circular avatar + bold nickname above every occupied base (no signs on free bases).
+-- 3) Client-only "MY BASE" home marker above the LocalPlayer's assigned plot (positioned above the avatar).
 local Players = game:GetService("Players")
 
 local BaseVisuals = {}
@@ -82,12 +83,118 @@ local function watchStation(station: Instance, localUserId: number)
 	refresh()
 end
 
+local function getPlotAdornee(plot: Model): BasePart?
+	local beam = plot:FindFirstChild("ArchBeam")
+	if beam and beam:IsA("BasePart") then
+		return beam
+	end
+	if plot.PrimaryPart then
+		return plot.PrimaryPart
+	end
+	local base = plot:FindFirstChild("Base")
+	return if base and base:IsA("BasePart") then base else nil
+end
+
+local function resolveOwnerName(plot: Model, ownerUserId: number): string
+	local attrName = plot:GetAttribute("OwnerDisplayName")
+	if type(attrName) == "string" and attrName ~= "" then
+		return attrName
+	end
+	local ownerPlayer = Players:GetPlayerByUserId(ownerUserId)
+	if ownerPlayer then
+		return ownerPlayer.DisplayName
+	end
+	return "Player"
+end
+
+local function createOwnerAvatarMarker(plot: Model, adornee: BasePart, ownerUserId: number, displayName: string): BillboardGui
+	local board = Instance.new("BillboardGui")
+	board.Name = "OwnerAvatarMarker"
+	board.Adornee = adornee
+	board.Size = UDim2.fromOffset(170, 122)
+	board.StudsOffsetWorldSpace = if adornee.Name == "ArchBeam" then Vector3.new(0, 5.2, 0) else Vector3.new(0, 14.5, 0)
+	board.AlwaysOnTop = false
+	board.MaxDistance = 320
+	board:SetAttribute("OwnerUserId", ownerUserId)
+
+	-- Outer colorful ring with thick black outline (no dark rectangular background)
+	local ring = Instance.new("Frame")
+	ring.Name = "AvatarRing"
+	ring.AnchorPoint = Vector2.new(0.5, 0)
+	ring.Position = UDim2.new(0.5, 0, 0, 4)
+	ring.Size = UDim2.fromOffset(80, 80)
+	ring.BackgroundColor3 = Color3.fromRGB(255, 224, 84)
+	ring.BorderSizePixel = 0
+	ring.Parent = board
+
+	local ringCorner = Instance.new("UICorner")
+	ringCorner.CornerRadius = UDim.new(1, 0)
+	ringCorner.Parent = ring
+
+	local ringStroke = Instance.new("UIStroke")
+	ringStroke.Color = Color3.fromRGB(16, 20, 28)
+	ringStroke.Thickness = 4.5
+	ringStroke.Parent = ring
+
+	local avatar = Instance.new("ImageLabel")
+	avatar.Name = "AvatarImage"
+	avatar.AnchorPoint = Vector2.new(0.5, 0.5)
+	avatar.Position = UDim2.fromScale(0.5, 0.5)
+	avatar.Size = UDim2.new(1, -8, 1, -8)
+	avatar.BackgroundColor3 = Color3.fromRGB(224, 240, 255)
+	avatar.BorderSizePixel = 0
+	avatar.ScaleType = Enum.ScaleType.Crop
+	avatar.Image = ""
+	avatar.Parent = ring
+
+	local avatarCorner = Instance.new("UICorner")
+	avatarCorner.CornerRadius = UDim.new(1, 0)
+	avatarCorner.Parent = avatar
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Name = "OwnerName"
+	nameLabel.Size = UDim2.new(1, 0, 0, 32)
+	nameLabel.Position = UDim2.fromOffset(0, 88)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Font = Enum.Font.GothamBlack
+	nameLabel.Text = displayName
+	nameLabel.TextScaled = true
+	nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nameLabel.Parent = board
+
+	local nameStroke = Instance.new("UIStroke")
+	nameStroke.Color = Color3.fromRGB(15, 18, 26)
+	nameStroke.Thickness = 3.5
+	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
+	nameStroke.Parent = nameLabel
+
+	board.Parent = adornee
+
+	-- Safely load player headshot asynchronously (skip invalid/negative Studio test IDs cleanly)
+	if ownerUserId > 0 then
+		task.spawn(function()
+			local ok, content, isReady = pcall(
+				Players.GetUserThumbnailAsync,
+				Players,
+				ownerUserId,
+				Enum.ThumbnailType.HeadShot,
+				Enum.ThumbnailSize.Size150x150
+			)
+			if ok and isReady and type(content) == "string" and content ~= "" and avatar.Parent and plot:GetAttribute("OwnerUserId") == ownerUserId then
+				avatar.Image = content
+			end
+		end)
+	end
+
+	return board
+end
+
 local function createMyBaseMarker(adornee: BasePart): BillboardGui
 	local board = Instance.new("BillboardGui")
 	board.Name = "MyBaseMarker"
 	board.Adornee = adornee
 	board.Size = UDim2.fromOffset(156, 74)
-	board.StudsOffsetWorldSpace = if adornee.Name == "OwnerSign" then Vector3.new(0, 6.2, 0) else Vector3.new(0, 18, 0)
+	board.StudsOffsetWorldSpace = if adornee.Name == "ArchBeam" then Vector3.new(0, 12.8, 0) else Vector3.new(0, 22.0, 0)
 	board.AlwaysOnTop = true
 	board.MaxDistance = 2000
 
@@ -120,24 +227,41 @@ local function createMyBaseMarker(adornee: BasePart): BillboardGui
 	return board
 end
 
-local function updatePlotMarker(plot: Model, localUserId: number)
-	local isOwn = plot:GetAttribute("OwnerUserId") == localUserId
-	local existing = plot:FindFirstChild("MyBaseMarker", true)
+local function updatePlotMarkers(plot: Model, localUserId: number)
+	local rawOwner = plot:GetAttribute("OwnerUserId")
+	local ownerUserId = if type(rawOwner) == "number" then rawOwner else 0
+	local isOccupied = ownerUserId ~= 0
+	local isOwn = isOccupied and ownerUserId == localUserId
 
-	if isOwn then
-		if existing then
-			return
+	local target = getPlotAdornee(plot)
+
+	-- 1) Owner avatar + name billboard (visible to everyone on every occupied base; absent on free bases)
+	local existingAvatar = plot:FindFirstChild("OwnerAvatarMarker", true)
+	if isOccupied and target then
+		local displayName = resolveOwnerName(plot, ownerUserId)
+		if existingAvatar and existingAvatar:IsA("BillboardGui") and existingAvatar:GetAttribute("OwnerUserId") == ownerUserId then
+			local nameLabel = existingAvatar:FindFirstChild("OwnerName")
+			if nameLabel and nameLabel:IsA("TextLabel") then
+				nameLabel.Text = displayName
+			end
+		else
+			if existingAvatar then
+				existingAvatar:Destroy()
+			end
+			createOwnerAvatarMarker(plot, target, ownerUserId, displayName)
 		end
-		local sign = plot:FindFirstChild("OwnerSign")
-		local target: BasePart? = if sign and sign:IsA("BasePart")
-			then sign
-			elseif plot.PrimaryPart then plot.PrimaryPart
-			else nil
-		if target then
+	elseif existingAvatar then
+		existingAvatar:Destroy()
+	end
+
+	-- 2) Local-only "MY BASE" home marker positioned cleanly above the avatar
+	local existingMyBase = plot:FindFirstChild("MyBaseMarker", true)
+	if isOwn and target then
+		if not existingMyBase then
 			createMyBaseMarker(target)
 		end
-	elseif existing then
-		existing:Destroy()
+	elseif existingMyBase then
+		existingMyBase:Destroy()
 	end
 end
 
@@ -148,12 +272,13 @@ local function watchPlot(plot: Instance, localUserId: number)
 	watchedPlots[plot] = true
 
 	local function refresh()
-		updatePlotMarker(plot, localUserId)
+		updatePlotMarkers(plot, localUserId)
 	end
 
 	plot:GetAttributeChangedSignal("OwnerUserId"):Connect(refresh)
+	plot:GetAttributeChangedSignal("OwnerDisplayName"):Connect(refresh)
 	plot.ChildAdded:Connect(function(child)
-		if child.Name == "OwnerSign" or child.Name == "Base" then
+		if child.Name == "ArchBeam" or child.Name == "Base" then
 			refresh()
 		end
 	end)
