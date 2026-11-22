@@ -67,10 +67,33 @@ local KEY_CODES_2_TO_9: { Enum.KeyCode } = {
 local selectedItemId: string? = nil
 local hoveredGooberItem: InventoryItem? = nil
 local itemSlots: { ItemSlotHandle } = {}
-local pendingBounceId: string? = nil
+local latestRawItems: { InventoryItem } = {}
+local pendingRevealIds: { [string]: boolean } = {}
+local alreadyRevealedIds: { [string]: boolean } = {}
+local pendingPopInIds: { [string]: boolean } = {}
+local rebuildVisibleSlotsFn: (() -> ())? = nil
 
 function PickaxeBar.GetSelectedCoreId(): string?
 	return selectedItemId
+end
+
+local function playPopInOnHandle(handle: ItemSlotHandle)
+	handle.UiScale.Scale = 0.25
+	local popUp = TweenService:Create(
+		handle.UiScale,
+		TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Scale = 1.18 }
+	)
+	popUp.Completed:Once(function()
+		if handle.UiScale.Parent then
+			TweenService:Create(
+				handle.UiScale,
+				TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Scale = 1 }
+			):Play()
+		end
+	end)
+	popUp:Play()
 end
 
 local function playBounceOnHandle(handle: ItemSlotHandle)
@@ -92,18 +115,60 @@ local function playBounceOnHandle(handle: ItemSlotHandle)
 	popUp:Play()
 end
 
--- Called by HatchAnimation when a newly hatched Goober lands on the local player.
-function PickaxeBar.BounceSlot(itemId: string)
+local function markPendingReveal(itemId: string)
 	if type(itemId) ~= "string" or itemId == "" then
 		return
 	end
+	if alreadyRevealedIds[itemId] or pendingRevealIds[itemId] then
+		return
+	end
+	pendingRevealIds[itemId] = true
+
+	-- Safety fallback: if the hatch animation is interrupted, still reveal after 3.5s
+	task.delay(3.5, function()
+		if pendingRevealIds[itemId] then
+			PickaxeBar.RevealItem(itemId)
+		end
+	end)
+end
+
+function PickaxeBar.HidePendingItem(itemId: string)
+	if type(itemId) ~= "string" or itemId == "" then
+		return
+	end
+	local wasPending = pendingRevealIds[itemId] == true
+	markPendingReveal(itemId)
+	if not wasPending and pendingRevealIds[itemId] and rebuildVisibleSlotsFn then
+		rebuildVisibleSlotsFn()
+	end
+end
+
+-- Called by HatchAnimation when a newly hatched Goober lands on the local player.
+function PickaxeBar.RevealItem(itemId: string)
+	if type(itemId) ~= "string" or itemId == "" then
+		return
+	end
+	alreadyRevealedIds[itemId] = true
+	local wasHidden = pendingRevealIds[itemId] == true
+	pendingRevealIds[itemId] = nil
+
+	if wasHidden and rebuildVisibleSlotsFn then
+		pendingPopInIds[itemId] = true
+		rebuildVisibleSlotsFn()
+		return
+	end
+
 	for _, handle in itemSlots do
 		if handle.Item.Id == itemId then
 			playBounceOnHandle(handle)
 			return
 		end
 	end
-	pendingBounceId = itemId
+	pendingPopInIds[itemId] = true
+end
+
+function PickaxeBar.BounceSlot(itemId: string)
+	PickaxeBar.RevealItem(itemId)
 end
 
 local function disableDefaultBackpack()
@@ -168,6 +233,7 @@ local function addSlotKeyLabel(parent: Instance, text: string)
 	keyLabel.Position = UDim2.fromOffset(7, 4)
 	keyLabel.Size = UDim2.fromOffset(20, 18)
 	keyLabel.BackgroundTransparency = 1
+	keyLabel.Active = false
 	keyLabel.Font = Enum.Font.FredokaOne
 	keyLabel.Text = text
 	keyLabel.TextSize = 15
@@ -184,6 +250,21 @@ local function addSlotKeyLabel(parent: Instance, text: string)
 	keyStroke.Parent = keyLabel
 end
 
+local function addClickOverlay(parent: Instance): TextButton
+	local overlay = Instance.new("TextButton")
+	overlay.Name = "ClickOverlay"
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.Position = UDim2.fromScale(0, 0)
+	overlay.BackgroundTransparency = 1
+	overlay.BorderSizePixel = 0
+	overlay.AutoButtonColor = false
+	overlay.Text = ""
+	overlay.Active = true
+	overlay.ZIndex = 10
+	overlay.Parent = parent
+	return overlay
+end
+
 local function buildCoreViewport(parent: Instance, item: InventoryItem)
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = "CoreViewport"
@@ -191,6 +272,7 @@ local function buildCoreViewport(parent: Instance, item: InventoryItem)
 	viewport.Position = UDim2.fromScale(0.5, 0.46)
 	viewport.Size = UDim2.fromScale(0.84, 0.84)
 	viewport.BackgroundTransparency = 1
+	viewport.Active = false
 	viewport.Ambient = Color3.fromRGB(228, 232, 244)
 	viewport.LightColor = Color3.fromRGB(255, 252, 245)
 	viewport.LightDirection = Vector3.new(-1, -1.1, -0.7)
@@ -222,6 +304,7 @@ local function buildGooberViewport(parent: Instance, item: InventoryItem)
 	viewport.Position = UDim2.fromScale(0.5, 0.42)
 	viewport.Size = UDim2.fromScale(0.88, 0.84)
 	viewport.BackgroundTransparency = 1
+	viewport.Active = false
 	viewport.Ambient = Color3.fromRGB(234, 238, 248)
 	viewport.LightColor = Color3.fromRGB(255, 252, 245)
 	viewport.LightDirection = Vector3.new(-0.8, -1.0, 0.9)
@@ -253,7 +336,7 @@ function PickaxeBar.Init()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local inventoryUpdatedRemote = remotes:WaitForChild("InventoryUpdated") :: RemoteEvent
 	local requestInventoryRemote = remotes:WaitForChild("RequestInventory") :: RemoteEvent
-	local selectCoreRemote = remotes:WaitForChild("SelectCore") :: RemoteEvent
+	local equipHotbarItemRemote = remotes:WaitForChild("EquipHotbarItem") :: RemoteEvent
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "PickaxeBarGui"
@@ -318,11 +401,14 @@ function PickaxeBar.Init()
 	viewport.Position = UDim2.fromScale(0.5, 0.5)
 	viewport.Size = UDim2.fromScale(0.92, 0.92)
 	viewport.BackgroundTransparency = 1
+	viewport.Active = false
 	viewport.Ambient = Color3.fromRGB(220, 224, 238)
 	viewport.LightColor = Color3.fromRGB(255, 252, 245)
 	viewport.LightDirection = Vector3.new(-1, -1, -0.6)
 	viewport.ZIndex = 2
 	viewport.Parent = slot
+
+	local slotClickOverlay = addClickOverlay(slot)
 
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 38
@@ -417,13 +503,15 @@ function PickaxeBar.Init()
 		refreshTooltip()
 	end
 
-	local function setSelectedItem(itemId: string?, notifyServer: boolean)
-		if selectedItemId == itemId then
+	local function setSelectedItem(itemId: string?, notifyServer: boolean, itemKind: string?)
+		local serverHeld = player:GetAttribute("HeldHotbarItemId")
+		if selectedItemId == itemId and (not notifyServer or serverHeld == itemId) then
 			return
 		end
 		selectedItemId = itemId
 		if notifyServer then
-			selectCoreRemote:FireServer(itemId)
+			print("[HotbarEquip][Client] Sent:", itemId, itemKind)
+			equipHotbarItemRemote:FireServer(itemId)
 		end
 		refreshItemSlotStyles()
 	end
@@ -456,7 +544,7 @@ function PickaxeBar.Init()
 			return
 		end
 
-		setSelectedItem(nil, true)
+		setSelectedItem(nil, true, nil)
 
 		if isEquipped() then
 			humanoid:UnequipTools()
@@ -492,7 +580,7 @@ function PickaxeBar.Init()
 		end
 
 		if selectedItemId == item.Id then
-			setSelectedItem(nil, true)
+			setSelectedItem(nil, true, nil)
 			return
 		end
 
@@ -503,22 +591,29 @@ function PickaxeBar.Init()
 			humanoid:UnequipTools()
 		end
 
-		setSelectedItem(item.Id, true)
+		setSelectedItem(item.Id, true, item.ItemKind)
 	end
 
-	local function rebuildItemSlots(items: { InventoryItem })
+	local function rebuildVisibleSlots()
 		for _, handle in itemSlots do
 			handle.Button:Destroy()
 		end
 		table.clear(itemSlots)
 		hoveredGooberItem = nil
 
-		currentItems = items
+		local visibleItems: { InventoryItem } = {}
+		for _, it in latestRawItems do
+			if not pendingRevealIds[it.Id] then
+				table.insert(visibleItems, it)
+			end
+		end
+
+		currentItems = visibleItems
 
 		-- Clear selection if the previously selected item was removed
 		if selectedItemId then
 			local stillExists = false
-			for _, it in items do
+			for _, it in visibleItems do
 				if it.Id == selectedItemId then
 					stillExists = true
 					break
@@ -526,13 +621,14 @@ function PickaxeBar.Init()
 			end
 			if not stillExists then
 				selectedItemId = nil
-				selectCoreRemote:FireServer(nil)
+				print("[HotbarEquip][Client] Sent:", nil, nil)
+				equipHotbarItemRemote:FireServer(nil)
 			end
 		end
 
-		local visibleCount = math.min(#items, MAX_VISIBLE_ITEMS)
+		local visibleCount = math.min(#visibleItems, MAX_VISIBLE_ITEMS)
 		for i = 1, visibleCount do
-			local item = items[i]
+			local item = visibleItems[i]
 			local itemKind = item.ItemKind or "Core"
 			item.ItemKind = itemKind
 			local slotNumber = i + 1 -- 2..9
@@ -551,6 +647,8 @@ function PickaxeBar.Init()
 			local itemStroke = styleCandySlot(itemBtn, rarityColor)
 			addSlotKeyLabel(itemBtn, tostring(slotNumber))
 
+			local clickOverlay = addClickOverlay(itemBtn)
+
 			if itemKind == "Goober" then
 				buildGooberViewport(itemBtn, item)
 
@@ -561,6 +659,7 @@ function PickaxeBar.Init()
 				cashLabel.Position = UDim2.new(0.5, 0, 1, -3)
 				cashLabel.Size = UDim2.new(1, -6, 0, 18)
 				cashLabel.BackgroundTransparency = 1
+				cashLabel.Active = false
 				cashLabel.Font = Enum.Font.FredokaOne
 				cashLabel.Text = GooberConfig.FormatCashPerSec(item.CashPerSec or 1)
 				cashLabel.TextScaled = true
@@ -577,11 +676,11 @@ function PickaxeBar.Init()
 				cashStroke.Parent = cashLabel
 
 				local capturedItem = item
-				itemBtn.MouseEnter:Connect(function()
+				clickOverlay.MouseEnter:Connect(function()
 					hoveredGooberItem = capturedItem
 					refreshTooltip()
 				end)
-				itemBtn.MouseLeave:Connect(function()
+				clickOverlay.MouseLeave:Connect(function()
 					if hoveredGooberItem == capturedItem then
 						hoveredGooberItem = nil
 						refreshTooltip()
@@ -597,6 +696,7 @@ function PickaxeBar.Init()
 				coreTag.Position = UDim2.new(0.5, 0, 1, -3)
 				coreTag.Size = UDim2.new(1, -8, 0, 14)
 				coreTag.BackgroundTransparency = 1
+				coreTag.Active = false
 				coreTag.Font = Enum.Font.FredokaOne
 				coreTag.Text = "CORE"
 				coreTag.TextSize = 11
@@ -615,7 +715,7 @@ function PickaxeBar.Init()
 			end
 
 			local idx = i
-			itemBtn.Activated:Connect(function()
+			clickOverlay.Activated:Connect(function()
 				toggleItemSlot(idx)
 			end)
 
@@ -628,16 +728,18 @@ function PickaxeBar.Init()
 			}
 			table.insert(itemSlots, handle)
 
-			if pendingBounceId and pendingBounceId == item.Id then
-				pendingBounceId = nil
-				playBounceOnHandle(handle)
+			if pendingPopInIds[item.Id] then
+				pendingPopInIds[item.Id] = nil
+				playPopInOnHandle(handle)
 			end
 		end
 
 		refreshItemSlotStyles()
 	end
 
-	slot.Activated:Connect(togglePickaxe)
+	rebuildVisibleSlotsFn = rebuildVisibleSlots
+
+	slotClickOverlay.Activated:Connect(togglePickaxe)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if gameProcessed or isCarrying() then
@@ -655,9 +757,22 @@ function PickaxeBar.Init()
 		end
 	end)
 
-	inventoryUpdatedRemote.OnClientEvent:Connect(function(items: any)
+	inventoryUpdatedRemote.OnClientEvent:Connect(function(items: any, pendingRevealId: any)
+		if type(pendingRevealId) == "string" and pendingRevealId ~= "" then
+			markPendingReveal(pendingRevealId)
+		end
 		if type(items) == "table" then
-			rebuildItemSlots(items :: { InventoryItem })
+			latestRawItems = items :: { InventoryItem }
+			rebuildVisibleSlots()
+		end
+	end)
+
+	-- Keep local selection synced if server clears the held hand item (e.g., training, mining, respawn)
+	player:GetAttributeChangedSignal("HeldHotbarItemId"):Connect(function()
+		local serverHeld = player:GetAttribute("HeldHotbarItemId")
+		if serverHeld == nil and selectedItemId ~= nil then
+			selectedItemId = nil
+			refreshItemSlotStyles()
 		end
 	end)
 

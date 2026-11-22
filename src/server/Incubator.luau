@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
+local HeldItem = require(script.Parent.HeldItem)
 local Remotes = require(script.Parent.Remotes)
 
 local IDLE_RING_COLOR = Color3.fromRGB(215, 224, 238)
@@ -148,26 +149,31 @@ local function handleIncubateTriggered(prompt: ProximityPrompt, player: Player, 
 		return
 	end
 
-	-- Only allow Core items to be placed on incubator pads (never Goobers)
+	-- Only allow Core items to be placed on incubator pads (never Goobers).
+	-- Prioritize the exact Orb currently held in the player's hand.
 	local chosenCore: CoreInventory.CoreItem? = nil
-	local selectedId = selectedItemByPlayer[player]
-	if type(selectedId) == "string" and selectedId ~= "" then
-		local selectedItem = CoreInventory.GetById(player, selectedId)
+	local preferredId = HeldItem.GetHeldItemId(player) or selectedItemByPlayer[player]
+	if type(preferredId) == "string" and preferredId ~= "" then
+		local selectedItem = CoreInventory.GetById(player, preferredId)
 		if selectedItem and selectedItem.ItemKind == "Goober" then
-			sendNoticeThrottled(noticeRemote, player, "Only cores can be incubated!")
+			sendNoticeThrottled(noticeRemote, player, '🐣 That\'s a Goober! Hold an <font color="#C77DFF">Orb</font> to hatch! 🔮')
 			return
 		end
-		chosenCore = CoreInventory.RemoveCoreById(player, selectedId)
+		chosenCore = CoreInventory.RemoveCoreById(player, preferredId)
 		if chosenCore then
 			selectedItemByPlayer[player] = nil
+			HeldItem.Clear(player)
 		end
 	end
 	if not chosenCore then
 		chosenCore = CoreInventory.RemoveFirstCore(player)
+		if chosenCore then
+			HeldItem.ClearIfHolding(player, chosenCore.Id)
+		end
 	end
 
 	if not chosenCore then
-		sendNoticeThrottled(noticeRemote, player, "No cores in inventory! Mine meteors first!")
+		sendNoticeThrottled(noticeRemote, player, '🔮 No Orbs yet! <font color="#52FF7A">Smash some meteors</font> first! ⛏️')
 		return
 	end
 
@@ -218,10 +224,10 @@ local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, not
 	local rarity: MeteorConfig.Rarity = if type(rawRarity) == "string" then (rawRarity :: any) else "Common"
 	local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 
-	local addedGoober, err = CoreInventory.AddGoober(player, zoneIndex, meteorId, sizeLevel, meteorType, rarity)
+	local addedGoober, err = CoreInventory.AddGoober(player, zoneIndex, meteorId, sizeLevel, meteorType, rarity, true)
 	if not addedGoober then
 		if err == "InventoryFull" then
-			sendNoticeThrottled(noticeRemote, player, "Inventory full! Free a slot to hatch!")
+			sendNoticeThrottled(noticeRemote, player, '🎒 Bag Full! <font color="#FF6B6B">Hatch an Orb</font> to make room! ✨')
 		end
 		return
 	end

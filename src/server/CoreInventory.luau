@@ -94,11 +94,11 @@ local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
 	return copy
 end
 
-function CoreInventory.Sync(player: Player)
+function CoreInventory.Sync(player: Player, pendingRevealId: string?)
 	if not player.Parent or not inventoryUpdatedRemote then
 		return
 	end
-	inventoryUpdatedRemote:FireClient(player, cloneListForClient(getOrCreateList(player)))
+	inventoryUpdatedRemote:FireClient(player, cloneListForClient(getOrCreateList(player)), pendingRevealId)
 end
 
 function CoreInventory.GetAll(player: Player): { CoreItem }
@@ -153,7 +153,8 @@ function CoreInventory.AddGoober(
 	meteorId: number,
 	sizeLevel: number,
 	meteorTypeOverride: string?,
-	rarityOverride: MeteorConfig.Rarity?
+	rarityOverride: MeteorConfig.Rarity?,
+	deferReveal: boolean?
 ): (CoreItem?, string?)
 	local list = getOrCreateList(player)
 	if #list >= MAX_ITEMS then
@@ -181,7 +182,7 @@ function CoreInventory.AddGoober(
 	}
 
 	table.insert(list, item)
-	CoreInventory.Sync(player)
+	CoreInventory.Sync(player, if deferReveal then item.Id else nil)
 	return item, nil
 end
 
@@ -260,7 +261,7 @@ local function secureCarriedCore(player: Player)
 		if now - (lastFullNotice[player] or 0) > 2.5 then
 			lastFullNotice[player] = now
 			if noticeRemote then
-				noticeRemote:FireClient(player, "Inventory full! (" .. tostring(MAX_ITEMS) .. "/" .. tostring(MAX_ITEMS) .. ")")
+				noticeRemote:FireClient(player, '🎒 Bag Full! <font color="#FF6B6B">Hatch an Orb</font> to make room! ✨')
 			end
 		end
 		return

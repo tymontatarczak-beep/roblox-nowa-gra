@@ -16,6 +16,7 @@ local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local PickaxeBar = require(script.Parent.PickaxeBar)
+local CandyNotify = require(script.Parent.CandyNotify)
 
 local HatchAnimation = {}
 
@@ -300,6 +301,34 @@ local function spawnArrivalBurst(targetPlayer: Player, fallbackPos: Vector3, rar
 	})
 	burst.Parent = attachHost
 	burst:Emit(26)
+
+	-- Brief celebratory rarity flash on the catching player's character
+	if char and char.Parent then
+		local existingFlash = char:FindFirstChild("GooberCatchFlash")
+		if existingFlash then
+			existingFlash:Destroy()
+		end
+		local hl = Instance.new("Highlight")
+		hl.Name = "GooberCatchFlash"
+		hl.FillColor = rarityColor:Lerp(Color3.new(1, 1, 1), 0.45)
+		hl.FillTransparency = 0.25
+		hl.OutlineColor = rarityColor
+		hl.OutlineTransparency = 0.1
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = char
+
+		local flashTween = TweenService:Create(
+			hl,
+			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ FillTransparency = 1, OutlineTransparency = 1 }
+		)
+		flashTween:Play()
+		flashTween.Completed:Once(function()
+			if hl.Parent then
+				hl:Destroy()
+			end
+		end)
+	end
 
 	task.delay(0.85, function()
 		if burst.Parent then
@@ -639,10 +668,20 @@ local function playHatchSequence(
 		end
 	end
 
-	-- Arrival celebration on player + hotbar slot bounce for owner
+	-- Arrival celebration on player + reveal newly hatched Goober in hotbar & candy notification
 	spawnArrivalBurst(targetPlayer, lastTargetPos, rarityColor)
 	if targetPlayer == Players.LocalPlayer then
-		PickaxeBar.BounceSlot(itemId)
+		PickaxeBar.RevealItem(itemId)
+		local rarityHex = "#" .. rarityColor:ToHex()
+		local cashText = GooberConfig.FormatNumber(cashPerSec)
+		CandyNotify.Show(
+			string.format(
+				'🎉 Hatched <font color="%s">%s</font>! <font color="#52FF7A">+$%s/s</font> 💵',
+				rarityHex,
+				gooberName,
+				cashText
+			)
+		)
 	end
 
 	if trail then
@@ -702,6 +741,10 @@ function HatchAnimation.Init()
 		local safeCash = if type(cashPerSec) == "number" then cashPerSec else 1
 		local safeSize = if type(sizeLevel) == "number" then sizeLevel else 1
 		local safeItemId = if type(itemId) == "string" then itemId else ""
+
+		if targetPlayer == Players.LocalPlayer and safeItemId ~= "" then
+			PickaxeBar.HidePendingItem(safeItemId)
+		end
 
 		task.spawn(function()
 			playHatchSequence(

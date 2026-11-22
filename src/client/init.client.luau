@@ -1,4 +1,5 @@
 -- Client entry point (Stage 1: HUD, Stage 2: day timer, mining feedback, DROP button, Stage 3A: base/training visuals, interactive training, zone banner, pickaxe hotbar & swing, Stage 3B: core hotbar & incubator visuals)
+require(script.CandyNotify).Init()
 require(script.Hud).Init()
 require(script.DayHud).Init()
 require(script.PickaxeBar).Init()

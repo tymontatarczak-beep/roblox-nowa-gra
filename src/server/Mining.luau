@@ -167,7 +167,7 @@ function Mining.Init()
 			local now = os.clock()
 			if now - (lastNotice[player] or 0) > 1.5 then
 				lastNotice[player] = now
-				noticeRemote:FireClient(player, MeteorConfig.HandsFullMessage)
+				noticeRemote:FireClient(player, '🙌 Hands full! <font color="#FFD43B">Take this Orb to base</font> first! 🏠')
 			end
 			return
 		end

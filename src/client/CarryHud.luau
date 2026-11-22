@@ -1,5 +1,6 @@
 --!strict
--- Carry Mode HUD: top "TAKE IT TO BASE!" pulsing prompt + wide 3D red "Drop" button with vector trash icon + short toast notices.
+-- Carry Mode HUD: top "TAKE IT TO BASE!" pulsing prompt + wide 3D red "Drop" button with vector trash icon + red edge vignette.
+-- Toast & secured notifications are handled by the unified CandyNotify module.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -105,8 +106,6 @@ function CarryHud.Init()
 	local playerGui = player:WaitForChild("PlayerGui")
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local dropRemote = remotes:WaitForChild("DropRock") :: RemoteEvent
-	local noticeRemote = remotes:WaitForChild("Notice") :: RemoteEvent
-	local coreSecuredRemote = remotes:WaitForChild("CoreSecured") :: RemoteEvent
 
 	-- Full-screen pulsing red edge vignette (IgnoreGuiInset = true, low DisplayOrder/ZIndex so it never blocks Drop)
 	local vignetteGui = Instance.new("ScreenGui")
@@ -346,118 +345,6 @@ function CarryHud.Init()
 	refresh()
 	player:GetAttributeChangedSignal("CarriedRockId"):Connect(refresh)
 	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(refresh)
-
-	-- Short toast notices ("Hands full!", "No cores in inventory!...") positioned cleanly below the top banner
-	local toast = Instance.new("TextLabel")
-	toast.AnchorPoint = Vector2.new(0.5, 0)
-	toast.Position = UDim2.new(0.5, 0, 0, 102)
-	toast.AutomaticSize = Enum.AutomaticSize.X
-	toast.Size = UDim2.fromOffset(0, 44)
-	toast.BackgroundColor3 = Color3.fromRGB(25, 28, 40)
-	toast.BackgroundTransparency = 1
-	toast.TextTransparency = 1
-	toast.Font = Enum.Font.GothamBold
-	toast.TextSize = 22
-	toast.TextColor3 = Color3.fromRGB(255, 200, 80)
-	toast.Parent = gui
-	corner(toast, 10)
-
-	local toastPadding = Instance.new("UIPadding")
-	toastPadding.PaddingLeft = UDim.new(0, 18)
-	toastPadding.PaddingRight = UDim.new(0, 18)
-	toastPadding.Parent = toast
-
-	local token = 0
-	noticeRemote.OnClientEvent:Connect(function(message: string)
-		token += 1
-		local mine = token
-		toast.Text = message
-		toast.BackgroundTransparency = 0.15
-		toast.TextTransparency = 0
-		task.delay(1.8, function()
-			if token == mine then
-				TweenService:Create(toast, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
-			end
-		end)
-	end)
-
-	-- Bright green candy banner when a carried core is auto-secured in Safe Zone (no dark box, thick black outline)
-	local securedHolder = Instance.new("Frame")
-	securedHolder.Name = "CoreSecuredBanner"
-	securedHolder.AnchorPoint = Vector2.new(0.5, 0)
-	securedHolder.Position = UDim2.new(0.5, 0, 0, 126)
-	securedHolder.Size = UDim2.fromOffset(680, 56)
-	securedHolder.BackgroundTransparency = 1
-	securedHolder.BorderSizePixel = 0
-	securedHolder.Visible = false
-	securedHolder.ZIndex = 6
-	securedHolder.Parent = gui
-
-	local securedScale = Instance.new("UIScale")
-	securedScale.Scale = 1
-	securedScale.Parent = securedHolder
-
-	local securedShadow = Instance.new("TextLabel")
-	securedShadow.Name = "Shadow"
-	securedShadow.Position = UDim2.fromOffset(2, 4)
-	securedShadow.Size = UDim2.fromScale(1, 1)
-	securedShadow.BackgroundTransparency = 1
-	securedShadow.Font = Enum.Font.FredokaOne
-	securedShadow.Text = "✅ Core Secured! Saved to Inventory"
-	securedShadow.TextSize = 36
-	securedShadow.TextColor3 = Color3.fromRGB(8, 16, 10)
-	securedShadow.TextTransparency = 1
-	securedShadow.ZIndex = 1
-	securedShadow.Parent = securedHolder
-	local securedShadowStroke = addStroke(securedShadow, 5.5, Color3.new(0, 0, 0), nil, 1)
-
-	local securedLabel = Instance.new("TextLabel")
-	securedLabel.Name = "Title"
-	securedLabel.Position = UDim2.fromOffset(0, 0)
-	securedLabel.Size = UDim2.fromScale(1, 1)
-	securedLabel.BackgroundTransparency = 1
-	securedLabel.Font = Enum.Font.FredokaOne
-	securedLabel.Text = "✅ Core Secured! Saved to Inventory"
-	securedLabel.TextSize = 36
-	securedLabel.TextColor3 = Color3.fromRGB(92, 255, 112)
-	securedLabel.TextTransparency = 1
-	securedLabel.ZIndex = 2
-	securedLabel.Parent = securedHolder
-	local securedStroke = addStroke(securedLabel, 5.5, Color3.fromRGB(10, 14, 18), nil, 1)
-
-	local securedToken = 0
-	coreSecuredRemote.OnClientEvent:Connect(function()
-		securedToken += 1
-		local mine = securedToken
-
-		securedHolder.Visible = true
-		securedScale.Scale = 0.72
-		securedLabel.TextTransparency = 0
-		securedStroke.Transparency = 0
-		securedShadow.TextTransparency = 0.45
-		securedShadowStroke.Transparency = 0.5
-
-		TweenService:Create(securedScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Scale = 1,
-		}):Play()
-
-		task.delay(2.0, function()
-			if securedToken ~= mine then
-				return
-			end
-			local fadeInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			TweenService:Create(securedLabel, fadeInfo, { TextTransparency = 1 }):Play()
-			TweenService:Create(securedStroke, fadeInfo, { Transparency = 1 }):Play()
-			TweenService:Create(securedShadow, fadeInfo, { TextTransparency = 1 }):Play()
-			TweenService:Create(securedShadowStroke, fadeInfo, { Transparency = 1 }):Play()
-			TweenService:Create(securedScale, fadeInfo, { Scale = 0.92 }):Play()
-			task.delay(0.34, function()
-				if securedToken == mine then
-					securedHolder.Visible = false
-				end
-			end)
-		end)
-	end)
 end
 
 return CarryHud
