@@ -1,6 +1,7 @@
--- Client entry point (Stage 1: HUD, Stage 2: day timer, mining feedback, DROP button, Stage 3A: base/training visuals)
+-- Client entry point (Stage 1: HUD, Stage 2: day timer, mining feedback, DROP button, Stage 3A: base/training visuals, zone banner)
 require(script.Hud).Init()
 require(script.DayHud).Init()
 require(script.Mining).Init()
 require(script.CarryHud).Init()
 require(script.BaseVisuals).Init()
+require(script.ZoneBanner).Init()

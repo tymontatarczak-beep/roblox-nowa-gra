@@ -8,6 +8,9 @@ local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChi
 local MeteorVisuals = require(script.Parent.MeteorVisuals)
 
 local EDGE_MARGIN = 7 -- studs kept free from the edge of the spawn area
+local OBSTACLE_PADDING = 7 -- extra clearance around field decorations
+
+type Obstacle = { pos: Vector3, radius: number }
 
 local MeteorSpawner = {}
 
@@ -78,18 +81,53 @@ local function addPrompt(body: BasePart)
 	prompt.Parent = body
 end
 
-local function pickPosition(area: BasePart, taken: { Vector3 }): Vector3
+local function getObstacles(zoneModel: Instance): { Obstacle }
+	local list: { Obstacle } = {}
+	local folder = zoneModel:FindFirstChild("Obstacles")
+	if not folder then
+		return list
+	end
+	for _, child in folder:GetChildren() do
+		if child:IsA("Vector3Value") then
+			local v = child.Value
+			table.insert(list, {
+				pos = Vector3.new(v.X, 0, v.Z),
+				radius = v.Y,
+			})
+		end
+	end
+	return list
+end
+
+local function isClearOfObstacles(pos: Vector3, obstacles: { Obstacle }): boolean
+	local flat = Vector3.new(pos.X, 0, pos.Z)
+	for _, obs in obstacles do
+		if (flat - obs.pos).Magnitude < obs.radius + OBSTACLE_PADDING then
+			return false
+		end
+	end
+	return true
+end
+
+local function pickPosition(area: BasePart, taken: { Vector3 }, obstacles: { Obstacle }): Vector3
 	local half = area.Size / 2
 	local spacing = MeteorConfig.MinSpacing
 	local best = area.Position
-	for attempt = 1, 60 do
+	local hasBest = false
+	for attempt = 1, 80 do
 		if attempt % 20 == 0 then
-			spacing *= 0.8 -- area crowded: relax a little instead of failing
+			spacing *= 0.8 -- area crowded: relax meteor-to-meteor spacing, never obstacle clearance
 		end
 		local x = rng:NextNumber(-half.X + EDGE_MARGIN, half.X - EDGE_MARGIN)
 		local z = rng:NextNumber(-half.Z + EDGE_MARGIN, half.Z - EDGE_MARGIN)
 		local pos = area.CFrame:PointToWorldSpace(Vector3.new(x, 0, z))
-		best = pos
+		if not isClearOfObstacles(pos, obstacles) then
+			continue
+		end
+		if not hasBest then
+			best = pos
+			hasBest = true
+		end
 		local ok = true
 		for _, other in taken do
 			if (Vector3.new(pos.X, 0, pos.Z) - Vector3.new(other.X, 0, other.Z)).Magnitude < spacing then
@@ -100,11 +138,12 @@ local function pickPosition(area: BasePart, taken: { Vector3 }): Vector3
 		if ok then
 			return pos
 		end
+		best = pos
 	end
 	return best
 end
 
-local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, taken: { Vector3 })
+local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, taken: { Vector3 }, obstacles: { Obstacle })
 	local cfg = MeteorConfig.RandomType(zoneIdx, rng)
 	local size = MeteorConfig.RandomSize(rng)
 	local model = MeteorVisuals.Build(zoneIdx, cfg.Id, size, true)
@@ -113,7 +152,7 @@ local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, tak
 	end
 	local body = model.PrimaryPart
 
-	local pos = pickPosition(area, taken)
+	local pos = pickPosition(area, taken, obstacles)
 	table.insert(taken, pos)
 	model:PivotTo(CFrame.new(pos.X, groundY + 10, pos.Z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	local bbCf, bbSize = model:GetBoundingBox()
@@ -140,11 +179,12 @@ function MeteorSpawner.SpawnWave()
 		local zoneModel = zones:FindFirstChild("Zone_" .. zoneCfg.Index)
 		local area = zoneModel and zoneModel:FindFirstChild("SpawnArea")
 		local floor = zoneModel and zoneModel:FindFirstChild("Floor")
-		if area and floor and area:IsA("BasePart") and floor:IsA("BasePart") then
+		if zoneModel and area and floor and area:IsA("BasePart") and floor:IsA("BasePart") then
 			local groundY = floor.Position.Y + floor.Size.Y / 2
+			local obstacles = getObstacles(zoneModel)
 			local taken: { Vector3 } = {}
 			for _ = 1, rng:NextInteger(MeteorConfig.MeteorsPerZoneMin, MeteorConfig.MeteorsPerZoneMax) do
-				spawnMeteor(zoneCfg.Index, area, groundY, taken)
+				spawnMeteor(zoneCfg.Index, area, groundY, taken, obstacles)
 			end
 		end
 	end
