@@ -1,5 +1,5 @@
 --!strict
--- Server-side auto-mining: pressing "Mine" starts a 0.5s tick loop that damages the meteor.
+-- Server-side auto-mining: pressing "Mine" equips pickaxe, faces meteor, and runs a 0.5s tick loop.
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
+local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
 local MeteorSpawner = require(script.Parent.MeteorSpawner)
 local RockCarry = require(script.Parent.RockCarry)
@@ -19,9 +20,17 @@ local lastNotice: { [Player]: number } = {}
 
 function Mining.Stop(player: Player)
 	sessions[player] = nil
+	if player.Parent then
+		player:SetAttribute("IsMining", false)
+	end
 end
 
 function Mining.StopAll()
+	for player in sessions do
+		if player.Parent then
+			player:SetAttribute("IsMining", false)
+		end
+	end
 	table.clear(sessions)
 end
 
@@ -35,14 +44,22 @@ local function getDamage(player: Player): number
 	return (1 + strength) * mult
 end
 
-local function getRoot(player: Player): BasePart?
+local function getRootAndHumanoid(player: Player): (BasePart?, Humanoid?)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	if humanoid and humanoid.Health > 0 and hrp and hrp:IsA("BasePart") then
-		return hrp
+		return hrp, humanoid
 	end
-	return nil
+	return nil, nil
+end
+
+local function faceMeteor(hrp: BasePart, meteor: Model)
+	local targetPos = meteor:GetPivot().Position
+	local flatTarget = Vector3.new(targetPos.X, hrp.Position.Y, targetPos.Z)
+	if (flatTarget - hrp.Position).Magnitude > 0.1 then
+		hrp.CFrame = CFrame.lookAt(hrp.Position, flatTarget)
+	end
 end
 
 local function isAlive(meteor: Model): boolean
@@ -52,18 +69,32 @@ end
 
 local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent)
 	sessions[player] = meteor
+	player:SetAttribute("IsMining", true)
+
+	-- Auto-equip pickaxe and turn toward the meteor on start
+	PickaxeTool.EnsureEquipped(player)
+	local startHrp = getRootAndHumanoid(player)
+	if startHrp then
+		faceMeteor(startHrp, meteor)
+	end
+
 	task.spawn(function()
 		while sessions[player] == meteor do
-			local hrp = getRoot(player)
-			if not hrp or not isAlive(meteor) or RockCarry.IsCarrying(player) then
+			local hrp, humanoid = getRootAndHumanoid(player)
+			if not hrp or not humanoid or not isAlive(meteor) or RockCarry.IsCarrying(player) then
 				break
 			end
 			if MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.StopMineRange then
 				break
 			end
 
+			PickaxeTool.EnsureEquipped(player)
+			if humanoid.MoveDirection.Magnitude < 0.05 then
+				faceMeteor(hrp, meteor)
+			end
+
 			local destroyed = MeteorSpawner.Damage(meteor, getDamage(player))
-			hitRemote:FireAllClients(meteor)
+			hitRemote:FireAllClients(meteor, player)
 			if destroyed then
 				local zone, id, size = meteor:GetAttribute("Zone"), meteor:GetAttribute("MeteorId"), meteor:GetAttribute("SizeMultiplier")
 				if type(zone) == "number" and type(id) == "number" and type(size) == "number" then
@@ -75,6 +106,9 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 		end
 		if sessions[player] == meteor then
 			sessions[player] = nil
+			if player.Parent then
+				player:SetAttribute("IsMining", false)
+			end
 		end
 	end)
 end
@@ -82,6 +116,17 @@ end
 function Mining.Init()
 	local hitRemote = Remotes.Get("MeteorHit")
 	local noticeRemote = Remotes.Get("Notice")
+
+	local function hookPlayer(player: Player)
+		player.CharacterRemoving:Connect(function()
+			Mining.Stop(player)
+		end)
+	end
+
+	Players.PlayerAdded:Connect(hookPlayer)
+	for _, player in Players:GetPlayers() do
+		hookPlayer(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
@@ -93,7 +138,7 @@ function Mining.Init()
 		if not (meteor and meteor:IsA("Model") and prompt.Name == "MinePrompt" and isAlive(meteor)) then
 			return
 		end
-		local hrp = getRoot(player)
+		local hrp = getRootAndHumanoid(player)
 		if not hrp or MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.StopMineRange then
 			return
 		end

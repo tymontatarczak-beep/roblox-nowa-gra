@@ -3,11 +3,10 @@
 -- Strict Y-top hierarchy (prevents Z-fighting):
 --   Ground / biome floors: Y = 0.0  (non-overlapping checkerboard tiles)
 --   Courtyard path:        Y = 0.08
---   Boundary / zone lines: Y = 0.15 (SafeLine, SafeZoneStrip, EntranceStrip, EdgeGlow, Void rings)
+--   Boundary / zone lines: Y = 0.15 (SafeLine, SafeZoneStrip, EntranceStrip, EdgeGlow, Void rings, TrainingPads)
 --   Plot bases (1..6):     Y = 0.30
 --   SpawnLocation:         Y = 0.40
---   TrainingPad frames:    Y = 0.50
---   TrainingPads & glows:  Y = 0.60
+--   Shop glows:            Y = 0.60
 -- The whole map is rebuilt on every server start. Everything is Anchored.
 
 local CollectionService = game:GetService("CollectionService")
@@ -40,8 +39,10 @@ local ZONE_START_Z = -COURT_HALF_Z
 local SPAWN_Z = 10
 local PLOT_SIZE = 42
 local PLOT_FLOOR_TOP = 0.3
-local PAD_SIZE = Vector3.new(8, 0.1, 8) -- sits on pad frame (0.5 -> 0.6)
-local PAD_FRAME_SIZE = Vector3.new(9.2, 0.5, 9.2) -- sits on courtyard ground (0.0 -> 0.5)
+local PAD_DIAMETER = 6.2 -- minimalist circular stone pad (top Y = 0.15)
+local PAD_HEIGHT = 0.15
+local PAD_RIM_DIAMETER = 6.7 -- subtle outer stone rim (top Y = 0.10, zero Z-fighting)
+local PAD_RIM_HEIGHT = 0.10
 local PAD_TAG = "TrainingPad"
 
 local M = Enum.Material
@@ -929,10 +930,30 @@ local function buildTrainingStations()
 		local model = Instance.new("Model")
 		model.Name = "Training_" .. i
 
-		-- Standing pad on the base side (+Z local) so the player stands with their back to their base facing the courtyard
-		local padOrigin = so * CFrame.new(0, 0, 2.5)
-		makePart(model, "TrainingPadFrame", PAD_FRAME_SIZE, padOrigin * CFrame.new(0, PAD_FRAME_SIZE.Y / 2, 0), rgb(44, 50, 66), M.SmoothPlastic)
-		local pad = makePart(model, "TrainingPad", PAD_SIZE, padOrigin * CFrame.new(0, PAD_FRAME_SIZE.Y + PAD_SIZE.Y / 2, 0), rgb(0, 212, 255), M.Neon)
+		-- Minimalist circular stone standing pad right in front of the Practice Boulder (top Y = 0.15, zero Z-fighting)
+		local padOrigin = so * CFrame.new(0, 0, 1.3)
+		local rim = makePart(
+			model,
+			"TrainingPadRim",
+			Vector3.new(PAD_RIM_HEIGHT, PAD_RIM_DIAMETER, PAD_RIM_DIAMETER),
+			padOrigin * CFrame.new(0, PAD_RIM_HEIGHT / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			rgb(196, 198, 206),
+			M.SmoothPlastic
+		)
+		rim.Shape = Enum.PartType.Cylinder
+		rim.CanCollide = false
+		rim.CanQuery = false
+		rim.CanTouch = false
+
+		local pad = makePart(
+			model,
+			"TrainingPad",
+			Vector3.new(PAD_HEIGHT, PAD_DIAMETER, PAD_DIAMETER),
+			padOrigin * CFrame.new(0, PAD_HEIGHT / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			rgb(232, 228, 218),
+			M.SmoothPlastic
+		)
+		pad.Shape = Enum.PartType.Cylinder
 		pad.CanCollide = true
 		CollectionService:AddTag(pad, PAD_TAG)
 		model.PrimaryPart = pad

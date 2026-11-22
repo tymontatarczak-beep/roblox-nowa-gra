@@ -3,9 +3,10 @@
 -- 3D floating "💪 +X" popups, Space/JumpRequest exit with subtle hint, and random "👆" boost button.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+
+local PickaxeSwing = require(script.Parent.PickaxeSwing)
 
 local Training = {}
 
@@ -38,50 +39,6 @@ local function abbreviateNumber(n: number): string
 	local scaled = n / (10 ^ (tier * 3))
 	local text = string.format("%.1f", scaled):gsub("%.0$", "")
 	return text .. SUFFIXES[tier + 1]
-end
-
-local function computeSwingAngles(phase: number): (number, number)
-	if phase < 0.55 then
-		-- Smooth wind-up raising the pickaxe overhead
-		local u = phase / 0.55
-		local eased = 1 - (1 - u) * (1 - u)
-		return 45 + (155 - 45) * eased, 12 + (28 - 12) * eased
-	elseif phase < 0.80 then
-		-- Fast, weighty chop downward into the boulder
-		local u = (phase - 0.55) / 0.25
-		local eased = u * u * math.sqrt(u)
-		return 155 + (35 - 155) * eased, 28 + (10 - 28) * eased
-	else
-		-- Crisp impact follow-through
-		local u = (phase - 0.80) / 0.20
-		return 35 + (45 - 35) * u, 10 + (12 - 10) * u
-	end
-end
-
-local function applyProceduralSwing(character: Model, shoulderDeg: number, elbowDeg: number)
-	-- R15 rig
-	local rightUpperArm = character:FindFirstChild("RightUpperArm")
-	if rightUpperArm then
-		local shoulder = rightUpperArm:FindFirstChild("RightShoulder")
-		if shoulder and shoulder:IsA("Motor6D") then
-			shoulder.Transform = CFrame.Angles(math.rad(shoulderDeg), 0, math.rad(-10))
-		end
-		local rightLowerArm = character:FindFirstChild("RightLowerArm")
-		local elbow = rightLowerArm and rightLowerArm:FindFirstChild("RightElbow")
-		if elbow and elbow:IsA("Motor6D") then
-			elbow.Transform = CFrame.Angles(math.rad(elbowDeg), 0, 0)
-		end
-		return
-	end
-
-	-- R6 rig
-	local torso = character:FindFirstChild("Torso")
-	if torso then
-		local shoulder = torso:FindFirstChild("Right Shoulder")
-		if shoulder and shoulder:IsA("Motor6D") then
-			shoulder.Transform = CFrame.Angles(0, 0, math.rad(shoulderDeg))
-		end
-	end
 end
 
 local function flashBoulder(station: Model, isBoosted: boolean)
@@ -185,11 +142,11 @@ function Training.Init()
 	gui.ResetOnSpawn = false
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 
-	-- Subtle bottom hint shown ONLY while training
+	-- Subtle bottom hint shown ONLY while training (positioned well above the pickaxe bar & DROP button)
 	local hintLabel = Instance.new("TextLabel")
 	hintLabel.Name = "StopHint"
 	hintLabel.AnchorPoint = Vector2.new(0.5, 1)
-	hintLabel.Position = UDim2.new(0.5, 0, 1, -24)
+	hintLabel.Position = UDim2.new(0.5, 0, 1, -115)
 	hintLabel.Size = UDim2.fromOffset(320, 32)
 	hintLabel.BackgroundTransparency = 1
 	hintLabel.Font = Enum.Font.FredokaOne
@@ -352,7 +309,9 @@ function Training.Init()
 		requestStop()
 	end)
 
-	-- Hit visual effects (rock flash + sparks + 3D floating "💪 +X" above character)
+	PickaxeSwing.Init()
+
+	-- Hit visual effects (synchronized swing impact + rock flash + sparks + 3D floating "💪 +X")
 	hitRemote.OnClientEvent:Connect(function(trainingPlayer: Player, gain: number, isBoosted: boolean, station: Instance?)
 		if typeof(trainingPlayer) ~= "Instance" or not trainingPlayer:IsA("Player") then
 			return
@@ -360,34 +319,11 @@ function Training.Init()
 		if type(gain) ~= "number" then
 			return
 		end
+		PickaxeSwing.NotifyHit(trainingPlayer)
 		if station and station:IsA("Model") then
 			flashBoulder(station, isBoosted == true)
 		end
 		spawnFloatingGain3D(trainingPlayer, gain, isBoosted == true)
-	end)
-
-	-- Procedural pickaxe swing animation on Stepped (runs after Animator, works for R15 & R6)
-	local swingPhases: { [Player]: number } = {}
-
-	Players.PlayerRemoving:Connect(function(p: Player)
-		swingPhases[p] = nil
-	end)
-
-	RunService.Stepped:Connect(function(_time: number, dt: number)
-		for _, p in Players:GetPlayers() do
-			if p:GetAttribute("IsTraining") == true then
-				local character = p.Character
-				if character then
-					local speed = if p:GetAttribute("TrainingBoosted") == true then 2.0 else 1.0
-					local phase = ((swingPhases[p] or 0) + dt * speed) % 1
-					swingPhases[p] = phase
-					local shoulderDeg, elbowDeg = computeSwingAngles(phase)
-					applyProceduralSwing(character, shoulderDeg, elbowDeg)
-				end
-			elseif swingPhases[p] ~= nil then
-				swingPhases[p] = nil
-			end
-		end
 	end)
 end
 

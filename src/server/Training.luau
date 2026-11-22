@@ -7,12 +7,14 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PickaxeConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PickaxeConfig"))
+local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
 
 local BASE_INTERVAL = 1.0
 local BOOST_INTERVAL = 0.5
 local BOOST_DURATION = 1.0
 local BOOST_COOLDOWN = 5.0
+local STAND_DIST_FROM_BOULDER = 4.1 -- close enough for the pickaxe blade to visibly strike the rock face
 
 local DEFAULT_WALK_SPEED = 16
 local DEFAULT_JUMP_POWER = 50
@@ -50,30 +52,11 @@ local function findStationFromPrompt(prompt: ProximityPrompt): Model?
 	return nil
 end
 
-local function ensurePickaxeEquipped(player: Player, character: Model, humanoid: Humanoid)
-	local equippedName = player:GetAttribute("EquippedPickaxe")
-	local targetName = if type(equippedName) == "string" then equippedName else PickaxeConfig.Default
-
-	-- Already holding the pickaxe
-	local existing = character:FindFirstChild(targetName)
-	if existing and existing:IsA("Tool") then
-		return
+local function getPadTopY(pad: BasePart): number
+	if pad:IsA("Part") and pad.Shape == Enum.PartType.Cylinder then
+		return pad.Position.Y + pad.Size.X / 2
 	end
-	if character:FindFirstChildOfClass("Tool") then
-		return
-	end
-
-	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not backpack then
-		return
-	end
-	local tool = backpack:FindFirstChild(targetName)
-	if not (tool and tool:IsA("Tool")) then
-		tool = backpack:FindFirstChildOfClass("Tool")
-	end
-	if tool and tool:IsA("Tool") then
-		humanoid:EquipTool(tool)
-	end
+	return pad.Position.Y + pad.Size.Y / 2
 end
 
 local function clearBoostHighlight(session: Session)
@@ -174,12 +157,17 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 		return
 	end
 
-	ensurePickaxeEquipped(player, character, humanoid)
+	PickaxeTool.EnsureEquipped(player)
 
 	local standOffset = if humanoid.RigType == Enum.HumanoidRigType.R15
 		then humanoid.HipHeight + hrp.Size.Y / 2
 		else 3.0
-	local standPos = Vector3.new(pad.Position.X, pad.Position.Y + pad.Size.Y / 2 + standOffset, pad.Position.Z)
+	local padTopY = getPadTopY(pad)
+	local toPad = Vector3.new(pad.Position.X - boulder.Position.X, 0, pad.Position.Z - boulder.Position.Z)
+	local standXZ = if toPad.Magnitude > 0.01
+		then Vector3.new(boulder.Position.X, 0, boulder.Position.Z) + toPad.Unit * STAND_DIST_FROM_BOULDER
+		else Vector3.new(pad.Position.X, 0, pad.Position.Z)
+	local standPos = Vector3.new(standXZ.X, padTopY + standOffset, standXZ.Z)
 	local lookTarget = Vector3.new(boulder.Position.X, standPos.Y, boulder.Position.Z)
 	character:PivotTo(CFrame.lookAt(standPos, lookTarget))
 	hrp.AssemblyLinearVelocity = Vector3.zero
@@ -234,7 +222,7 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 
 			if t >= session.NextHitAt then
 				local isBoosted = session.BoostEndsAt > t
-				ensurePickaxeEquipped(player, character, humanoid)
+				PickaxeTool.EnsureEquipped(player)
 
 				local leaderstats = player:FindFirstChild("leaderstats")
 				local strength = leaderstats and leaderstats:FindFirstChild("Strength")

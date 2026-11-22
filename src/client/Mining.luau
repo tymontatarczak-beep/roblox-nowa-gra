@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local PickaxeSwing = require(script.Parent.PickaxeSwing)
+
 local Mining = {}
 
 local shaking: { [Model]: boolean } = {}
@@ -43,8 +45,12 @@ local function flash(meteor: Model)
 end
 
 function Mining.Init()
+	PickaxeSwing.Init()
 	local hitRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("MeteorHit") :: RemoteEvent
-	hitRemote.OnClientEvent:Connect(function(meteor: Instance)
+	hitRemote.OnClientEvent:Connect(function(meteor: Instance, miningPlayer: Instance?)
+		if typeof(miningPlayer) == "Instance" and miningPlayer:IsA("Player") then
+			PickaxeSwing.NotifyHit(miningPlayer)
+		end
 		if not meteor:IsA("Model") or not meteor.Parent then
 			return
 		end

@@ -26,8 +26,8 @@ function CarryHud.Init()
 	local button = Instance.new("TextButton")
 	button.Name = "DropButton"
 	button.AnchorPoint = Vector2.new(0.5, 1)
-	button.Position = UDim2.new(0.5, 0, 1, -24)
-	button.Size = UDim2.fromOffset(72, 72)
+	button.Position = UDim2.new(0.5, 84, 1, -18)
+	button.Size = UDim2.fromOffset(68, 68)
 	button.BackgroundColor3 = Color3.fromRGB(215, 45, 45)
 	button.AutoButtonColor = true
 	button.Font = Enum.Font.GothamBlack
