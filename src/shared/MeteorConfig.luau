@@ -367,6 +367,22 @@ local RARITY_HP_MULT: { [Rarity]: number } = {
 	Legendary = 65,
 }
 
+-- Incubation duration config (seconds)
+local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
+	Common = 10,
+	Uncommon = 20,
+	Rare = 40,
+	Epic = 75,
+	Legendary = 120,
+}
+local INCUBATION_ZONE_MULT: { [number]: number } = {
+	[1] = 1,
+	[2] = 1.6,
+	[3] = 2.5,
+	[4] = 4,
+	[5] = 6,
+}
+
 local MeteorConfig = {
 	DAY_DURATION = DAY_DURATION,
 	SHOWER_DURATION = SHOWER_DURATION,
@@ -377,6 +393,8 @@ local MeteorConfig = {
 	BASE_HP = BASE_HP,
 	ZONE_HP_MULT = ZONE_HP_MULT,
 	RARITY_HP_MULT = RARITY_HP_MULT,
+	INCUBATION_BASE_SECONDS = INCUBATION_BASE_SECONDS,
+	INCUBATION_ZONE_MULT = INCUBATION_ZONE_MULT,
 
 	Tag = "Meteor",
 	MeteorsPerZoneMin = 9,
@@ -454,6 +472,14 @@ function MeteorConfig.CalculateHP(zoneIndex: number, rarity: Rarity, sizeLevel: 
 	local clampedSize = math.clamp(sizeLevel, 1, 1000)
 	local sizeHpMult = 1 + ((clampedSize / 35) ^ 1.75)
 	return math.max(10, math.round(BASE_HP * zoneMult * rarityMult * sizeHpMult))
+end
+
+-- Calculates incubation duration in seconds from zone, rarity, and SizeLevel (1..1000).
+function MeteorConfig.CalculateIncubationTime(zoneIndex: number, rarity: Rarity, sizeLevel: number): number
+	local base = INCUBATION_BASE_SECONDS[rarity] or INCUBATION_BASE_SECONDS.Common
+	local zoneMult = INCUBATION_ZONE_MULT[zoneIndex] or 1
+	local clampedSize = math.clamp(sizeLevel, 1, 1000)
+	return math.max(1, math.round(base * zoneMult * (1 + (clampedSize / 500) * 1.5)))
 end
 
 -- Picks a random meteor type of a biome using Weight.

@@ -7,7 +7,9 @@
 -- ZERO external rbxassetid:// assets — SmoothPlastic, Neon, PointLight, ParticleEmitter, Beam, and primitives only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 
 local MeteorVisuals = {}
 
@@ -995,49 +997,9 @@ end
 -- PUBLIC API
 -- ============================================================================
 
--- Builds ONLY the dedicated Core model (used inside Zone 1 meteors AND when carried overhead by players).
+-- Builds ONLY the dedicated Core model (delegates to shared CoreVisuals so server & client ViewportFrames match 1:1).
 function MeteorVisuals.BuildCore(zone: number, id: number, scale: number, withEffects: boolean): Model?
-	local cfg = MeteorConfig.Get(zone, id)
-	if not cfg then
-		return nil
-	end
-
-	local coreModel = Instance.new("Model")
-	coreModel.Name = "Core"
-	local r = BASE_RADIUS * scale
-
-	local visualKey = cfg.VisualKey
-	local builder = if visualKey then coreBuilders[visualKey] else nil
-	if builder then
-		local primary = builder(coreModel, r, withEffects)
-		coreModel.PrimaryPart = primary
-		return coreModel
-	end
-
-	-- Fallback compact core for Zones 2..5
-	local primary = makePart(
-		coreModel,
-		BALL,
-		Vector3.one * (1.2 * r),
-		CFrame.new(),
-		if cfg.HasParticles then cfg.AccentColor else cfg.Color,
-		if cfg.HasParticles then M.Neon else M.SmoothPlastic
-	)
-	if withEffects and cfg.HasParticles then
-		addLight(primary, cfg.AccentColor, 9 * r, 1.2)
-		local emitter = Instance.new("ParticleEmitter")
-		emitter.Name = "CoreSparkle"
-		emitter.Color = ColorSequence.new(cfg.AccentColor)
-		emitter.LightEmission = 1
-		emitter.Rate = 10
-		emitter.Lifetime = NumberRange.new(0.6, 1.2)
-		emitter.Speed = NumberRange.new(1, 2.5)
-		emitter.SpreadAngle = Vector2.new(180, 180)
-		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35 * r), NumberSequenceKeypoint.new(1, 0) })
-		emitter.Parent = primary
-	end
-	coreModel.PrimaryPart = primary
-	return coreModel
+	return CoreVisuals.BuildCore(zone, id, scale, withEffects)
 end
 
 -- Builds a full meteor model (for Zone 1: Core + 6 breaking ShellChunks; for Zones 2..5: ShapeStyle builder).

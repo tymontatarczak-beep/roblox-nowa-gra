@@ -1406,6 +1406,95 @@ local function fenceRun(model: Model, o: CFrame, ax: number, az: number, bx: num
 	end
 end
 
+local INCUBATOR_PAD_COLS = { -11.5, 0, 11.5 }
+local INCUBATOR_PAD_ROWS = { -5.5, 7.5 }
+local INCUBATOR_RING_IDLE_COLOR = rgb(215, 224, 238)
+
+-- Builds 6 neat candy-style circular incubator pads (2 rows x 3 cols) inside a player plot.
+-- Strict Y-top hierarchy above PLOT_FLOOR_TOP (0.30) for zero Z-fighting:
+--   PadRim:     0.30 .. 0.54 (diam 7.0)
+--   GlowRing:   0.54 .. 0.62 (diam 6.82, subtle Neon perimeter ring)
+--   PadDeck:    0.30 .. 0.66 (diam 6.4, PrimaryPart)
+--   CenterDisc: 0.66 .. 0.70 (diam 4.6, non-colliding inset accent)
+local function buildIncubatorPads(plotModel: Model, plotCf: CFrame, plotIndex: number)
+	local padsFolder = subFolder("IncubatorPads", plotModel)
+	local padIdx = 0
+
+	for _, localZ in INCUBATOR_PAD_ROWS do
+		for _, localX in INCUBATOR_PAD_COLS do
+			padIdx += 1
+			local padModel = Instance.new("Model")
+			padModel.Name = "Pad_" .. tostring(padIdx)
+
+			local padOrigin = plotCf * CFrame.new(localX, PLOT_FLOOR_TOP, localZ)
+			local cylRot = CFrame.Angles(0, 0, math.pi / 2)
+
+			local rim = makePart(
+				padModel,
+				"PadRim",
+				Vector3.new(0.24, 7.0, 7.0),
+				padOrigin * CFrame.new(0, 0.12, 0) * cylRot,
+				rgb(212, 218, 230),
+				M.SmoothPlastic
+			)
+			rim.Shape = Enum.PartType.Cylinder
+
+			local glowRing = makePart(
+				padModel,
+				"GlowRing",
+				Vector3.new(0.08, 6.82, 6.82),
+				padOrigin * CFrame.new(0, 0.54 - PLOT_FLOOR_TOP + 0.04, 0) * cylRot,
+				INCUBATOR_RING_IDLE_COLOR,
+				M.Neon
+			)
+			glowRing.Shape = Enum.PartType.Cylinder
+			glowRing.Transparency = 0.15
+			glowRing.CanCollide = false
+			glowRing.CanQuery = false
+			glowRing.CanTouch = false
+
+			local deck = makePart(
+				padModel,
+				"PadDeck",
+				Vector3.new(0.36, 6.4, 6.4),
+				padOrigin * CFrame.new(0, 0.18, 0) * cylRot,
+				rgb(242, 246, 252),
+				M.SmoothPlastic
+			)
+			deck.Shape = Enum.PartType.Cylinder
+			padModel.PrimaryPart = deck
+
+			local centerDisc = makePart(
+				padModel,
+				"CenterDisc",
+				Vector3.new(0.04, 4.6, 4.6),
+				padOrigin * CFrame.new(0, 0.36 + 0.02, 0) * cylRot,
+				rgb(230, 236, 246),
+				M.SmoothPlastic
+			)
+			centerDisc.Shape = Enum.PartType.Cylinder
+			centerDisc.CanCollide = false
+			centerDisc.CanQuery = false
+			centerDisc.CanTouch = false
+
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "IncubatePrompt"
+			prompt.ActionText = "Incubate"
+			prompt.ObjectText = "Empty Pad"
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.HoldDuration = 0
+			prompt.MaxActivationDistance = 10
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = deck
+
+			padModel:SetAttribute("PlotIndex", plotIndex)
+			padModel:SetAttribute("PadIndex", padIdx)
+			padModel:SetAttribute("State", "Empty")
+			padModel.Parent = padsFolder
+		end
+	end
+end
+
 local function buildPlots()
 	local folder = newFolder("PlotSpawns", workspace)
 	local half = PLOT_SIZE / 2
@@ -1442,6 +1531,8 @@ local function buildPlots()
 		for _, cf in innerTufts do
 			buildGrassTuft(model, cf, rng, rng:NextNumber(0.75, 1.05))
 		end
+
+		buildIncubatorPads(model, o, i)
 
 		model:SetAttribute("PlotIndex", i)
 		model:SetAttribute("OwnerUserId", 0)
