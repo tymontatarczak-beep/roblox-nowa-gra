@@ -256,6 +256,15 @@ function PickaxeBar.Init()
 		refreshEquippedStyle()
 	end)
 
+	-- Carry Mode focus: hide pickaxe slot while carrying a meteor core
+	local function refreshCarryVisibility()
+		local carrying = player:GetAttribute("CarriedRockId") ~= nil or player:GetAttribute("CarriedRockZone") ~= nil
+		slot.Visible = not carrying
+	end
+	refreshCarryVisibility()
+	player:GetAttributeChangedSignal("CarriedRockId"):Connect(refreshCarryVisibility)
+	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(refreshCarryVisibility)
+
 	refreshViewportModel()
 	refreshEquippedStyle()
 end

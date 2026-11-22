@@ -1,15 +1,99 @@
 --!strict
--- Red square DROP button (visible only while carrying a rock) + short toast notices ("Hands full!")
+-- Carry Mode HUD: top "TAKE IT TO BASE!" pulsing prompt + wide 3D red "Drop" button with vector trash icon + short toast notices.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local CarryHud = {}
 
+local DROP_FILL_COLOR = Color3.fromRGB(255, 25, 25)
+local DROP_STROKE_COLOR = Color3.fromRGB(120, 0, 0)
+local DROP_SHADOW_FILL = Color3.fromRGB(130, 0, 0)
+local DROP_SHADOW_STROKE = Color3.fromRGB(90, 0, 0)
+local BANNER_TEXT_COLOR = Color3.fromRGB(255, 228, 60)
+
 local function corner(parent: Instance, radius: number)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius)
 	c.Parent = parent
+end
+
+local function addStroke(
+	parent: Instance,
+	thickness: number,
+	color: Color3,
+	applyMode: Enum.ApplyStrokeMode?,
+	transparency: number?
+): UIStroke
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = thickness
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	if applyMode then
+		stroke.ApplyStrokeMode = applyMode
+	end
+	if transparency then
+		stroke.Transparency = transparency
+	end
+	stroke.Parent = parent
+	return stroke
+end
+
+local function buildTrashIcon(parent: Instance): Frame
+	local icon = Instance.new("Frame")
+	icon.Name = "TrashIcon"
+	icon.LayoutOrder = 1
+	icon.Size = UDim2.fromOffset(31, 34)
+	icon.BackgroundTransparency = 1
+	icon.BorderSizePixel = 0
+	icon.Parent = parent
+
+	-- Lid handle
+	local handle = Instance.new("Frame")
+	handle.Name = "Handle"
+	handle.AnchorPoint = Vector2.new(0.5, 0)
+	handle.Position = UDim2.new(0.5, 0, 0, 0)
+	handle.Size = UDim2.fromOffset(11, 4)
+	handle.BackgroundColor3 = Color3.new(1, 1, 1)
+	handle.BorderSizePixel = 0
+	handle.Parent = icon
+	corner(handle, 2)
+
+	-- Lid bar
+	local lid = Instance.new("Frame")
+	lid.Name = "Lid"
+	lid.AnchorPoint = Vector2.new(0.5, 0)
+	lid.Position = UDim2.new(0.5, 0, 0, 3)
+	lid.Size = UDim2.fromOffset(31, 5)
+	lid.BackgroundColor3 = Color3.new(1, 1, 1)
+	lid.BorderSizePixel = 0
+	lid.Parent = icon
+	corner(lid, 2)
+
+	-- Can body (25px wide for symmetric 3-slit layout: 4 + 3 + 4 + 3 + 4 + 3 + 4 = 25)
+	local body = Instance.new("Frame")
+	body.Name = "Body"
+	body.AnchorPoint = Vector2.new(0.5, 0)
+	body.Position = UDim2.new(0.5, 0, 0, 10)
+	body.Size = UDim2.fromOffset(25, 24)
+	body.BackgroundColor3 = Color3.new(1, 1, 1)
+	body.BorderSizePixel = 0
+	body.Parent = icon
+	corner(body, 4)
+
+	-- 3 thin red vertical cutouts inside the white body
+	for i, xOffset in { 4, 11, 18 } do
+		local slit = Instance.new("Frame")
+		slit.Name = "Slit" .. tostring(i)
+		slit.Position = UDim2.fromOffset(xOffset, 4)
+		slit.Size = UDim2.fromOffset(3, 16)
+		slit.BackgroundColor3 = DROP_FILL_COLOR
+		slit.BorderSizePixel = 0
+		slit.Parent = body
+		corner(slit, 2)
+	end
+
+	return icon
 end
 
 function CarryHud.Init()
@@ -21,40 +105,181 @@ function CarryHud.Init()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CarryHud"
 	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 5
 	gui.Parent = player:WaitForChild("PlayerGui")
+
+	-- Top-center Carry Mode prompt ("TAKE IT TO BASE!")
+	local bannerHolder = Instance.new("Frame")
+	bannerHolder.Name = "TakeToBaseBanner"
+	bannerHolder.AnchorPoint = Vector2.new(0.5, 0)
+	bannerHolder.Position = UDim2.new(0.5, 0, 0, 26)
+	bannerHolder.Size = UDim2.fromOffset(560, 64)
+	bannerHolder.BackgroundTransparency = 1
+	bannerHolder.BorderSizePixel = 0
+	bannerHolder.Visible = false
+	bannerHolder.Parent = gui
+
+	local bannerScale = Instance.new("UIScale")
+	bannerScale.Scale = 1
+	bannerScale.Parent = bannerHolder
+
+	local bannerShadow = Instance.new("TextLabel")
+	bannerShadow.Name = "Shadow"
+	bannerShadow.Position = UDim2.fromOffset(3, 4)
+	bannerShadow.Size = UDim2.fromScale(1, 1)
+	bannerShadow.BackgroundTransparency = 1
+	bannerShadow.Font = Enum.Font.FredokaOne
+	bannerShadow.Text = "TAKE IT TO BASE!"
+	bannerShadow.TextSize = 52
+	bannerShadow.TextColor3 = Color3.new(0, 0, 0)
+	bannerShadow.TextTransparency = 0.15
+	bannerShadow.ZIndex = 1
+	bannerShadow.Parent = bannerHolder
+	addStroke(bannerShadow, 5.5, Color3.new(0, 0, 0), nil, 0.15)
+
+	local bannerLabel = Instance.new("TextLabel")
+	bannerLabel.Name = "Title"
+	bannerLabel.Position = UDim2.fromOffset(0, 0)
+	bannerLabel.Size = UDim2.fromScale(1, 1)
+	bannerLabel.BackgroundTransparency = 1
+	bannerLabel.Font = Enum.Font.FredokaOne
+	bannerLabel.Text = "TAKE IT TO BASE!"
+	bannerLabel.TextSize = 52
+	bannerLabel.TextColor3 = BANNER_TEXT_COLOR
+	bannerLabel.ZIndex = 2
+	bannerLabel.Parent = bannerHolder
+	addStroke(bannerLabel, 5.5, Color3.new(0, 0, 0))
+
+	-- Wide 3D candy red "Drop" button (bottom-center, raised above bottom edge)
+	local dropWrapper = Instance.new("Frame")
+	dropWrapper.Name = "DropButtonWrapper"
+	dropWrapper.AnchorPoint = Vector2.new(0.5, 1)
+	dropWrapper.Position = UDim2.new(0.5, 0, 1, -78)
+	dropWrapper.Size = UDim2.fromOffset(220, 66)
+	dropWrapper.BackgroundTransparency = 1
+	dropWrapper.BorderSizePixel = 0
+	dropWrapper.Visible = false
+	dropWrapper.Parent = gui
+
+	-- Raised 3D maroon base/shadow under the button
+	local shadowBase = Instance.new("Frame")
+	shadowBase.Name = "ShadowBase"
+	shadowBase.Position = UDim2.fromOffset(0, 8)
+	shadowBase.Size = UDim2.fromOffset(220, 58)
+	shadowBase.BackgroundColor3 = DROP_SHADOW_FILL
+	shadowBase.BorderSizePixel = 0
+	shadowBase.ZIndex = 1
+	shadowBase.Parent = dropWrapper
+	corner(shadowBase, 14)
+	addStroke(shadowBase, 4, DROP_SHADOW_STROKE, Enum.ApplyStrokeMode.Border)
 
 	local button = Instance.new("TextButton")
 	button.Name = "DropButton"
-	button.AnchorPoint = Vector2.new(0.5, 1)
-	button.Position = UDim2.new(0.5, 84, 1, -18)
-	button.Size = UDim2.fromOffset(68, 68)
-	button.BackgroundColor3 = Color3.fromRGB(215, 45, 45)
-	button.AutoButtonColor = true
-	button.Font = Enum.Font.GothamBlack
-	button.Text = "DROP"
-	button.TextSize = 22
-	button.TextColor3 = Color3.new(1, 1, 1)
-	button.Visible = false
-	button.Parent = gui
+	button.Position = UDim2.fromOffset(0, 0)
+	button.Size = UDim2.fromOffset(220, 58)
+	button.BackgroundColor3 = DROP_FILL_COLOR
+	button.BorderSizePixel = 0
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.ZIndex = 2
+	button.Parent = dropWrapper
 	corner(button, 14)
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 3
-	stroke.Color = Color3.fromRGB(120, 15, 15)
-	stroke.Parent = button
+	addStroke(button, 4, DROP_STROKE_COLOR, Enum.ApplyStrokeMode.Border)
+
+	-- Subtle top candy gloss highlight
+	local gloss = Instance.new("Frame")
+	gloss.Name = "TopGloss"
+	gloss.AnchorPoint = Vector2.new(0.5, 0)
+	gloss.Position = UDim2.new(0.5, 0, 0, 4)
+	gloss.Size = UDim2.new(1, -18, 0, 14)
+	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	gloss.BackgroundTransparency = 0.82
+	gloss.BorderSizePixel = 0
+	gloss.ZIndex = 3
+	gloss.Parent = button
+	corner(gloss, 8)
+
+	local contentRow = Instance.new("Frame")
+	contentRow.Name = "ContentRow"
+	contentRow.Size = UDim2.fromScale(1, 1)
+	contentRow.BackgroundTransparency = 1
+	contentRow.BorderSizePixel = 0
+	contentRow.ZIndex = 4
+	contentRow.Parent = button
+
+	local rowLayout = Instance.new("UIListLayout")
+	rowLayout.FillDirection = Enum.FillDirection.Horizontal
+	rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rowLayout.Padding = UDim.new(0, 12)
+	rowLayout.Parent = contentRow
+
+	buildTrashIcon(contentRow)
+
+	local dropLabel = Instance.new("TextLabel")
+	dropLabel.Name = "DropText"
+	dropLabel.LayoutOrder = 2
+	dropLabel.AutomaticSize = Enum.AutomaticSize.X
+	dropLabel.Size = UDim2.fromOffset(0, 44)
+	dropLabel.BackgroundTransparency = 1
+	dropLabel.Font = Enum.Font.FredokaOne
+	dropLabel.Text = "Drop"
+	dropLabel.TextSize = 36
+	dropLabel.TextColor3 = Color3.new(1, 1, 1)
+	dropLabel.TextYAlignment = Enum.TextYAlignment.Center
+	dropLabel.Parent = contentRow
+	addStroke(dropLabel, 3.5, Color3.new(0, 0, 0))
+
+	button.MouseButton1Down:Connect(function()
+		button.Position = UDim2.fromOffset(0, 4)
+	end)
+	button.MouseButton1Up:Connect(function()
+		button.Position = UDim2.fromOffset(0, 0)
+	end)
+	button.MouseLeave:Connect(function()
+		button.Position = UDim2.fromOffset(0, 0)
+	end)
 	button.Activated:Connect(function()
 		dropRemote:FireServer()
 	end)
 
+	local pulseTween: Tween? = nil
+	local function setPulseActive(active: boolean)
+		if pulseTween then
+			pulseTween:Cancel()
+			pulseTween = nil
+		end
+		bannerScale.Scale = 1
+		if active then
+			local tween = TweenService:Create(
+				bannerScale,
+				TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+				{ Scale = 1.07 }
+			)
+			pulseTween = tween
+			tween:Play()
+		end
+	end
+
 	local function refresh()
-		button.Visible = player:GetAttribute("CarriedRockZone") ~= nil
+		local carrying = player:GetAttribute("CarriedRockId") ~= nil or player:GetAttribute("CarriedRockZone") ~= nil
+		dropWrapper.Visible = carrying
+		bannerHolder.Visible = carrying
+		if not carrying then
+			button.Position = UDim2.fromOffset(0, 0)
+		end
+		setPulseActive(carrying)
 	end
 	refresh()
+	player:GetAttributeChangedSignal("CarriedRockId"):Connect(refresh)
 	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(refresh)
 
-	-- toast
+	-- Short toast notices ("Hands full!") positioned cleanly below the top banner
 	local toast = Instance.new("TextLabel")
 	toast.AnchorPoint = Vector2.new(0.5, 0)
-	toast.Position = UDim2.new(0.5, 0, 0, 90)
+	toast.Position = UDim2.new(0.5, 0, 0, 102)
 	toast.Size = UDim2.fromOffset(260, 44)
 	toast.BackgroundColor3 = Color3.fromRGB(25, 28, 40)
 	toast.BackgroundTransparency = 1
