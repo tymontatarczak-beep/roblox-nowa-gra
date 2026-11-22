@@ -51,16 +51,18 @@ local function getStrength(player: Player): number
 	return if strengthValue and strengthValue:IsA("NumberValue") then strengthValue.Value else 0
 end
 
--- Exact DPS = Strength * DamageMult per 1.0s; each tick applies DPS * MeteorConfig.MineTick.
+-- Exact DPS = math.floor(Strength * PickaxeStrengthMult + 0.5) per 1.0s; each tick applies DPS * MeteorConfig.MineTick.
 local function getDamage(player: Player): number
 	local strength = getStrength(player)
 	if strength <= 0 then
 		return 0
 	end
-	local pickaxeName = player:GetAttribute("EquippedPickaxe")
-	local pickaxe = if type(pickaxeName) == "string" then PickaxeConfig.ByName[pickaxeName] else nil
-	local mult = if pickaxe then pickaxe.DamageMult else 1
-	return (strength * mult) * MeteorConfig.MineTick
+	local rawMult = player:GetAttribute("PickaxeStrengthMult")
+	local mult = if type(rawMult) == "number" and rawMult > 0
+		then rawMult
+		else PickaxeConfig.GetOrDefault(player:GetAttribute("EquippedPickaxeId") :: any).StrengthMult
+	local dps = math.floor(strength * mult + 0.5)
+	return dps * MeteorConfig.MineTick
 end
 
 local function getRootAndHumanoid(player: Player): (BasePart?, Humanoid?)

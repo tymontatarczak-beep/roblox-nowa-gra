@@ -11,7 +11,9 @@
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 
 -- Remove default Baseplate so it can never Z-fight with the map floor
 local defaultBaseplate = workspace:FindFirstChild("Baseplate")
@@ -873,6 +875,200 @@ local function buildMarketStall(
 	model.Parent = parent
 end
 
+-- Candy 3D Pickaxe Shop stall: purple-white striped awning, blocky candy shopkeeper NPC,
+-- spinning golden 3D pickaxe above roof, outlined "⛏️ PICKAXE SHOP" sign, and glowing PickaxeShopPad.
+local function buildPickaxeShopStall(parent: Instance, pos: Vector3, faceDir: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "PickaxeShop"
+	local o = CFrame.lookAt(pos, pos + faceDir) -- local -Z = front toward courtyard
+
+	local pillarPurple = rgb(148, 56, 224)
+	local counterBody = rgb(98, 44, 158)
+	local counterTop = rgb(246, 236, 255)
+	local counterTrim = rgb(255, 198, 56)
+	local stripePurple = rgb(196, 48, 255)
+	local stripeWhite = rgb(255, 255, 255)
+	local neonPink = rgb(255, 76, 214)
+	local neonPurple = rgb(196, 56, 255)
+
+	-- 4 candy pillars (seated at Y = 0)
+	local postCoords = {
+		{ "PostFrontLeft", 5.4, -2.1 },
+		{ "PostFrontRight", -5.4, -2.1 },
+		{ "PostBackLeft", 5.4, 2.4 },
+		{ "PostBackRight", -5.4, 2.4 },
+	}
+	for _, pc in postCoords do
+		makePart(model, pc[1] :: string, Vector3.new(0.95, 9.0, 0.95), o * CFrame.new(pc[2] :: number, 4.5, pc[3] :: number), pillarPurple, M.SmoothPlastic)
+		makePart(model, (pc[1] :: string) .. "Base", Vector3.new(1.3, 0.55, 1.3), o * CFrame.new(pc[2] :: number, 0.275, pc[3] :: number), counterTrim, M.SmoothPlastic)
+	end
+
+	-- Candy counter + white-lavender top + golden trim + neon accent strip
+	local counter = makePart(model, "Counter", Vector3.new(11.2, 3.1, 2.9), o * CFrame.new(0, 1.55, -1.2), counterBody, M.SmoothPlastic)
+	makePart(model, "CounterTop", Vector3.new(12.2, 0.5, 3.6), o * CFrame.new(0, 3.35, -1.35), counterTop, M.SmoothPlastic)
+	makePart(model, "CounterTrim", Vector3.new(11.6, 0.36, 0.32), o * CFrame.new(0, 2.55, -2.72), counterTrim, M.SmoothPlastic)
+	local neonBar = makePart(model, "CounterNeon", Vector3.new(10.6, 0.22, 0.24), o * CFrame.new(0, 1.35, -2.70), neonPink, M.Neon)
+	neonBar.CanCollide = false
+	makePart(model, "BackRail", Vector3.new(10.8, 2.3, 0.48), o * CFrame.new(0, 1.15, 2.4), counterBody, M.SmoothPlastic)
+	makePart(model, "TopCrossFront", Vector3.new(11.6, 0.58, 0.58), o * CFrame.new(0, 8.75, -2.1), pillarPurple, M.SmoothPlastic)
+	makePart(model, "TopCrossBack", Vector3.new(11.6, 0.58, 0.58), o * CFrame.new(0, 9.45, 2.4), pillarPurple, M.SmoothPlastic)
+
+	-- Slanted purple-and-white striped awning (8 SmoothPlastic stripes) + hanging valance
+	local awningWidth = 13.8
+	local stripes = 8
+	local stripeW = awningWidth / stripes
+	for i = 0, stripes - 1 do
+		local color = if i % 2 == 0 then stripePurple else stripeWhite
+		local lx = -awningWidth / 2 + stripeW / 2 + i * stripeW
+		makePart(
+			model,
+			"AwningStripe_" .. (i + 1),
+			Vector3.new(stripeW, 0.58, 7.8),
+			o * CFrame.new(lx, 9.65, -0.3) * CFrame.Angles(math.rad(-11), 0, 0),
+			color,
+			M.SmoothPlastic
+		)
+		makePart(
+			model,
+			"AwningValance_" .. (i + 1),
+			Vector3.new(stripeW, 1.3, 0.34),
+			o * CFrame.new(lx, 8.35, -4.2),
+			color,
+			M.SmoothPlastic
+		)
+	end
+
+	-- Blocky candy shopkeeper NPC standing behind the counter (animated gently on client)
+	local npc = Instance.new("Model")
+	npc.Name = "ShopkeeperNPC"
+	local npcOrigin = o * CFrame.new(0, 0, 0.85) -- behind counter, facing -Z (courtyard)
+	local skinColor = rgb(255, 214, 174)
+	local shirtColor = rgb(196, 56, 255)
+	local apronColor = rgb(255, 246, 255)
+	local capColor = rgb(255, 198, 48)
+	local capBrimColor = rgb(232, 148, 22)
+	local eyeBlack = rgb(16, 16, 22)
+	local eyeWhite = rgb(255, 255, 255)
+
+	local torso = makePart(npc, "Torso", Vector3.new(2.1, 2.2, 1.2), npcOrigin * CFrame.new(0, 3.1, 0), shirtColor, M.SmoothPlastic)
+	makePart(npc, "Apron", Vector3.new(1.5, 1.85, 0.16), npcOrigin * CFrame.new(0, 2.95, -0.62), apronColor, M.SmoothPlastic)
+	makePart(npc, "LegLeft", Vector3.new(0.85, 2.0, 0.95), npcOrigin * CFrame.new(0.52, 1.0, 0), rgb(72, 48, 128), M.SmoothPlastic)
+	makePart(npc, "LegRight", Vector3.new(0.85, 2.0, 0.95), npcOrigin * CFrame.new(-0.52, 1.0, 0), rgb(72, 48, 128), M.SmoothPlastic)
+	makePart(npc, "ArmLeft", Vector3.new(0.78, 1.9, 0.82), npcOrigin * CFrame.new(1.48, 3.25, -0.18) * CFrame.Angles(math.rad(-22), 0, math.rad(8)), skinColor, M.SmoothPlastic)
+	makePart(npc, "ArmRight", Vector3.new(0.78, 1.9, 0.82), npcOrigin * CFrame.new(-1.48, 3.25, -0.18) * CFrame.Angles(math.rad(-22), 0, math.rad(-8)), skinColor, M.SmoothPlastic)
+
+	local head = makePart(npc, "Head", Vector3.new(1.85, 1.85, 1.85), npcOrigin * CFrame.new(0, 5.18, 0), skinColor, M.SmoothPlastic)
+	-- Cute black eyes with white sparkle highlights (on -Z face)
+	makePart(npc, "EyeLeft", Vector3.new(0.28, 0.34, 0.12), npcOrigin * CFrame.new(0.42, 5.26, -0.92), eyeBlack, M.SmoothPlastic)
+	makePart(npc, "EyeRight", Vector3.new(0.28, 0.34, 0.12), npcOrigin * CFrame.new(-0.42, 5.26, -0.92), eyeBlack, M.SmoothPlastic)
+	makePart(npc, "EyeGlintLeft", Vector3.new(0.11, 0.11, 0.08), npcOrigin * CFrame.new(0.47, 5.36, -0.97), eyeWhite, M.Neon)
+	makePart(npc, "EyeGlintRight", Vector3.new(0.11, 0.11, 0.08), npcOrigin * CFrame.new(-0.37, 5.36, -0.97), eyeWhite, M.Neon)
+	makePart(npc, "BlushLeft", Vector3.new(0.26, 0.14, 0.08), npcOrigin * CFrame.new(0.64, 4.98, -0.92), rgb(255, 134, 168), M.SmoothPlastic)
+	makePart(npc, "BlushRight", Vector3.new(0.26, 0.14, 0.08), npcOrigin * CFrame.new(-0.64, 4.98, -0.92), rgb(255, 134, 168), M.SmoothPlastic)
+	makePart(npc, "Smile", Vector3.new(0.48, 0.12, 0.08), npcOrigin * CFrame.new(0, 4.86, -0.92), eyeBlack, M.SmoothPlastic)
+
+	-- Shopkeeper cap
+	makePart(npc, "CapCrown", Vector3.new(2.02, 0.72, 2.02), npcOrigin * CFrame.new(0, 6.32, 0.04), capColor, M.SmoothPlastic)
+	makePart(npc, "CapBrim", Vector3.new(2.06, 0.24, 1.05), npcOrigin * CFrame.new(0, 6.02, -1.18), capBrimColor, M.SmoothPlastic)
+	makePart(npc, "CapGem", Vector3.new(0.36, 0.36, 0.16), npcOrigin * CFrame.new(0, 6.36, -0.98), neonPink, M.Neon)
+
+	for _, desc in npc:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
+	npc.PrimaryPart = torso
+	npc.Parent = model
+	-- Keep head reference accessible via attribute or name
+	head.Name = "Head"
+
+	-- Spinning 3D golden pickaxe mounted above the roof (animated on client)
+	local roofPickaxe = PickaxeModel.CreatePreviewModel("SolarPickaxe", 2.05, true)
+	roofPickaxe.Name = "RoofPickaxe"
+	roofPickaxe:PivotTo(o * CFrame.new(0, 14.0, -0.4) * CFrame.Angles(0, 0, math.rad(18)))
+	roofPickaxe.Parent = model
+
+	-- Clean outlined floating sign above the spinning pickaxe (NO dark box)
+	local signAnchor = makePart(model, "SignAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 17.8, -0.4), stripePurple, M.SmoothPlastic)
+	signAnchor.Transparency = 1
+	signAnchor.CanCollide = false
+	signAnchor.CanQuery = false
+	signAnchor.CanTouch = false
+
+	local bb = makeFloatingBillboard(signAnchor, "ShopBillboard", 0.6, UDim2.fromScale(17.5, 3.6), 210)
+	addOutlinedText(bb, "⛏️ PICKAXE SHOP", rgb(255, 228, 72), Enum.Font.FredokaOne, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 6)
+
+	-- Flat, low glowing neon trigger circle on the ground in front of the counter (zero Z-fighting)
+	local padCenterCf = o * CFrame.new(0, 0, -6.6)
+	local outerH = 0.14
+	local outerRing = makePart(
+		model,
+		"PickaxeShopPadOuter",
+		Vector3.new(outerH, 10.6, 10.6),
+		padCenterCf * CFrame.new(0, 0.04 + outerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		neonPurple,
+		M.Neon
+	)
+	outerRing.Shape = Enum.PartType.Cylinder
+	outerRing.Transparency = 0.12
+	outerRing.CanCollide = false
+	outerRing.CanQuery = false
+	outerRing.CanTouch = false
+
+	local innerH = 0.12
+	local pad = makePart(
+		model,
+		"PickaxeShopPad",
+		Vector3.new(innerH, 8.6, 8.6),
+		padCenterCf * CFrame.new(0, 0.10 + innerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		neonPink,
+		M.Neon
+	)
+	pad.Shape = Enum.PartType.Cylinder
+	pad.Transparency = 0.28
+	pad.CanCollide = false
+	pad.CanQuery = false
+	pad.CanTouch = false
+
+	local padLight = Instance.new("PointLight")
+	padLight.Color = neonPink
+	padLight.Brightness = 1.6
+	padLight.Range = 14
+	padLight.Parent = pad
+
+	-- Gentle upward neon sparkles around the glowing pad (default built-in texture, zero rbxassetid)
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Name = "PadSparkles"
+	sparkles.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, neonPurple),
+		ColorSequenceKeypoint.new(0.5, neonPink),
+		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+	})
+	sparkles.LightEmission = 1
+	sparkles.LightInfluence = 0
+	sparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0.6, 0.30),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparkles.Lifetime = NumberRange.new(0.9, 1.5)
+	sparkles.Rate = 12
+	sparkles.Speed = NumberRange.new(1.8, 3.2)
+	sparkles.EmissionDirection = Enum.NormalId.Right -- Cylinder local +X points world +Y after Z=90deg rotation
+	sparkles.SpreadAngle = Vector2.new(18, 18)
+	sparkles.Parent = pad
+
+	model.PrimaryPart = counter
+	model.Parent = parent
+end
+
 -- 4. GroupReward: green ground glow, candy red-and-gold treasure chest, BillboardGui, and tall green SurfaceGui board behind it
 local function buildGroupReward(parent: Instance, pos: Vector3, faceDir: Vector3)
 	local model = Instance.new("Model")
@@ -1357,18 +1553,8 @@ local function buildSpawnZone()
 		rgb(255, 255, 255),
 		rgb(42, 238, 224)
 	)
-	-- Right side of entrance (gate -> right cliff): UpgradeShop, GroupReward, MostMoneyLeaderboard
-	buildMarketStall(
-		folder,
-		"UpgradeShop",
-		Vector3.new(71, 0, -80),
-		faceCourtyard,
-		"PICKAXE & SPEED",
-		rgb(255, 228, 56),
-		rgb(255, 214, 42),
-		rgb(255, 255, 255),
-		rgb(255, 224, 52)
-	)
+	-- Right side of entrance (gate -> right cliff): PickaxeShop, GroupReward, MostMoneyLeaderboard
+	buildPickaxeShopStall(folder, Vector3.new(66, 0, -79), faceCourtyard)
 	buildGroupReward(folder, Vector3.new(89.5, 0, -79.5), faceCourtyard)
 	buildMostMoneyLeaderboard(folder, Vector3.new(105.5, 0, -86.0), faceCourtyard)
 end

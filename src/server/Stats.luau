@@ -1,5 +1,5 @@
 --!strict
--- Leaderstats (Strength, Cash) and EquippedPickaxe attribute initialization.
+-- Leaderstats (Strength, Cash) and EquippedPickaxeId / PickaxeStrengthMult attribute initialization.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -25,7 +25,11 @@ local function setupPlayer(player: Player)
 	cash.Parent = leaderstats
 
 	leaderstats.Parent = player
-	player:SetAttribute("EquippedPickaxe", PickaxeConfig.Default)
+
+	local defaultCfg = PickaxeConfig.GetOrDefault(PickaxeConfig.DefaultId)
+	player:SetAttribute("EquippedPickaxeId", defaultCfg.Id)
+	player:SetAttribute("EquippedPickaxe", defaultCfg.Id)
+	player:SetAttribute("PickaxeStrengthMult", defaultCfg.StrengthMult)
 end
 
 function Stats.Init()

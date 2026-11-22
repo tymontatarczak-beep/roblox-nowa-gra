@@ -201,15 +201,31 @@ local function disableDefaultBackpack()
 end
 
 local function isPickaxeTool(inst: Instance): boolean
-	return inst:IsA("Tool") and PickaxeConfig.ByName[inst.Name] ~= nil
+	if not inst:IsA("Tool") then
+		return false
+	end
+	if inst:GetAttribute("PickaxeId") ~= nil then
+		return true
+	end
+	return PickaxeConfig.Get(inst.Name) ~= nil
 end
 
-local function getCurrentPickaxeName(player: Player): string
-	local attr = player:GetAttribute("EquippedPickaxe")
-	if type(attr) == "string" and PickaxeConfig.ByName[attr] then
-		return attr
+local function getCurrentPickaxeConfig(player: Player): PickaxeConfig.Pickaxe
+	local idAttr = player:GetAttribute("EquippedPickaxeId")
+	if type(idAttr) == "string" then
+		local cfg = PickaxeConfig.Get(idAttr)
+		if cfg then
+			return cfg
+		end
 	end
-	return PickaxeConfig.Default
+	local legacyAttr = player:GetAttribute("EquippedPickaxe")
+	if type(legacyAttr) == "string" then
+		local cfg = PickaxeConfig.Get(legacyAttr)
+		if cfg then
+			return cfg
+		end
+	end
+	return PickaxeConfig.GetOrDefault(PickaxeConfig.DefaultId)
 end
 
 local function styleCandySlot(button: TextButton, strokeColor: Color3): UIStroke
@@ -471,8 +487,8 @@ function PickaxeBar.Init()
 			previewModel = nil
 		end
 
-		local pickaxeName = getCurrentPickaxeName(player)
-		local model = PickaxeModel.CreatePreviewModel(pickaxeName)
+		local cfg = getCurrentPickaxeConfig(player)
+		local model = PickaxeModel.CreatePreviewModel(cfg.Id)
 		model.Parent = viewport
 
 		local bbCFrame = model:GetBoundingBox()
@@ -532,19 +548,23 @@ function PickaxeBar.Init()
 
 	local function refreshEquippedStyle()
 		local equipped = isEquipped()
+		local cfg = getCurrentPickaxeConfig(player)
+		local rarityColor = PickaxeConfig.GetRarityColor(cfg.Rarity)
+		local strokeColor = if equipped then rarityColor:Lerp(Color3.new(1, 1, 1), 0.22) else rarityColor
+		local bgColor = if equipped then BG_IDLE_COLOR:Lerp(rarityColor, 0.24) else BG_IDLE_COLOR
 		local targetSize = if equipped then PICKAXE_SLOT_SIZE_EQUIPPED else PICKAXE_SLOT_SIZE
 		local tweenInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 		TweenService:Create(slot, tweenInfo, {
 			Size = UDim2.fromOffset(targetSize, targetSize),
-			BackgroundColor3 = if equipped then BG_EQUIPPED_COLOR else BG_IDLE_COLOR,
-			BackgroundTransparency = if equipped then 0.14 else 0.22,
+			BackgroundColor3 = bgColor,
+			BackgroundTransparency = if equipped then 0.12 else 0.22,
 		}):Play()
 
 		TweenService:Create(stroke, tweenInfo, {
-			Color = if equipped then STROKE_EQUIPPED_COLOR else STROKE_IDLE_COLOR,
-			Thickness = if equipped then 3.8 else 2.5,
-			Transparency = if equipped then 0 else 0.22,
+			Color = strokeColor,
+			Thickness = if equipped then 4.2 else 2.8,
+			Transparency = if equipped then 0 else 0.14,
 		}):Play()
 	end
 
@@ -569,17 +589,23 @@ function PickaxeBar.Init()
 		if not backpack then
 			return
 		end
-		local targetName = getCurrentPickaxeName(player)
-		local tool = backpack:FindFirstChild(targetName)
-		if not (tool and tool:IsA("Tool")) then
+		local targetCfg = getCurrentPickaxeConfig(player)
+		local tool: Tool? = nil
+		for _, child in backpack:GetChildren() do
+			if isPickaxeTool(child) and (child:GetAttribute("PickaxeId") == targetCfg.Id or child.Name == targetCfg.Name) then
+				tool = child :: Tool
+				break
+			end
+		end
+		if not tool then
 			for _, child in backpack:GetChildren() do
 				if isPickaxeTool(child) then
-					tool = child
+					tool = child :: Tool
 					break
 				end
 			end
 		end
-		if tool and tool:IsA("Tool") then
+		if tool then
 			humanoid:EquipTool(tool)
 		end
 	end
@@ -834,10 +860,12 @@ function PickaxeBar.Init()
 		hookCharacter(player.Character)
 	end
 
-	player:GetAttributeChangedSignal("EquippedPickaxe"):Connect(function()
+	local function onPickaxeChanged()
 		refreshViewportModel()
 		refreshEquippedStyle()
-	end)
+	end
+	player:GetAttributeChangedSignal("EquippedPickaxeId"):Connect(onPickaxeChanged)
+	player:GetAttributeChangedSignal("EquippedPickaxe"):Connect(onPickaxeChanged)
 
 	-- Carry Mode focus: hide entire hotbar & tooltip while carrying a meteor core
 	local function refreshCarryVisibility()

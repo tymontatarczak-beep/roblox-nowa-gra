@@ -226,12 +226,16 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 
 				local leaderstats = player:FindFirstChild("leaderstats")
 				local strength = leaderstats and leaderstats:FindFirstChild("Strength")
-				local pickName = player:GetAttribute("EquippedPickaxe")
-				local config = if type(pickName) == "string" then PickaxeConfig.ByName[pickName] else nil
+				local rawMult = player:GetAttribute("PickaxeStrengthMult")
+				local mult = if type(rawMult) == "number" and rawMult > 0
+					then rawMult
+					else PickaxeConfig.GetOrDefault(player:GetAttribute("EquippedPickaxeId") :: any).StrengthMult
+				local baseGain = 1
+				local gain = math.floor(baseGain * mult + 0.5)
 
-				if strength and strength:IsA("NumberValue") and config then
-					strength.Value += config.StrengthGain
-					hitRemote:FireAllClients(player, config.StrengthGain, isBoosted, station)
+				if strength and strength:IsA("NumberValue") and gain > 0 then
+					strength.Value += gain
+					hitRemote:FireAllClients(player, gain, isBoosted, station)
 				end
 
 				session.NextHitAt = t + (if isBoosted then BOOST_INTERVAL else BASE_INTERVAL)

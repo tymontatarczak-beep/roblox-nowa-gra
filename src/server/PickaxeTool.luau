@@ -1,5 +1,5 @@
 --!strict
--- Manages each player's blocky pickaxe Tool (spawn, EquippedPickaxe changes, and auto-equip helper).
+-- Manages each player's 3D candy pickaxe Tool (spawn, EquippedPickaxeId changes, instant swap, and auto-equip helper).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -9,16 +9,42 @@ local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 
 local PickaxeTool = {}
 
-local function getTargetPickaxeName(player: Player): string
-	local name = player:GetAttribute("EquippedPickaxe")
-	if type(name) == "string" and PickaxeConfig.ByName[name] then
-		return name
+local function getTargetPickaxeId(player: Player): string
+	local idAttr = player:GetAttribute("EquippedPickaxeId")
+	if type(idAttr) == "string" then
+		local cfg = PickaxeConfig.Get(idAttr)
+		if cfg then
+			return cfg.Id
+		end
 	end
-	return PickaxeConfig.Default
+	local legacyAttr = player:GetAttribute("EquippedPickaxe")
+	if type(legacyAttr) == "string" then
+		local cfg = PickaxeConfig.Get(legacyAttr)
+		if cfg then
+			return cfg.Id
+		end
+	end
+	return PickaxeConfig.DefaultId
 end
 
 local function isPickaxeTool(inst: Instance): boolean
-	return inst:IsA("Tool") and PickaxeConfig.ByName[inst.Name] ~= nil
+	if not inst:IsA("Tool") then
+		return false
+	end
+	if inst:GetAttribute("PickaxeId") ~= nil then
+		return true
+	end
+	return PickaxeConfig.Get(inst.Name) ~= nil
+end
+
+local function isBusyHoldingOther(player: Player): boolean
+	if player:GetAttribute("CarriedRockId") ~= nil or player:GetAttribute("CarriedRockZone") ~= nil then
+		return true
+	end
+	if player:GetAttribute("HeldHotbarItemId") ~= nil then
+		return true
+	end
+	return false
 end
 
 local function clearPickaxeTools(container: Instance?): boolean
@@ -45,14 +71,22 @@ local function givePickaxe(player: Player, equipImmediately: boolean)
 	local wasEquipped = clearPickaxeTools(character)
 	clearPickaxeTools(backpack)
 
-	local tool = PickaxeModel.CreateTool(getTargetPickaxeName(player))
+	local targetId = getTargetPickaxeId(player)
+	local tool = PickaxeModel.CreateTool(targetId)
 	tool.Parent = backpack
 
-	if (equipImmediately or wasEquipped) and character then
+	local shouldEquip = (equipImmediately or wasEquipped) and not isBusyHoldingOther(player)
+	if shouldEquip and character then
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if humanoid and humanoid.Health > 0 then
 			humanoid:EquipTool(tool)
 		end
+	end
+end
+
+function PickaxeTool.SwapPickaxe(player: Player, equipIfFree: boolean?)
+	if player.Character then
+		givePickaxe(player, equipIfFree == true)
 	end
 end
 
@@ -63,30 +97,29 @@ function PickaxeTool.EnsureEquipped(player: Player)
 		return
 	end
 
-	local targetName = getTargetPickaxeName(player)
-	local held = character:FindFirstChild(targetName)
-	if held and held:IsA("Tool") then
-		return
+	local targetId = getTargetPickaxeId(player)
+	for _, child in character:GetChildren() do
+		if isPickaxeTool(child) and child:GetAttribute("PickaxeId") == targetId then
+			return
+		end
 	end
 
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if backpack then
-		local tool = backpack:FindFirstChild(targetName)
-		if not (tool and tool:IsA("Tool")) then
-			for _, child in backpack:GetChildren() do
-				if isPickaxeTool(child) then
-					tool = child
-					break
-				end
+		local tool: Tool? = nil
+		for _, child in backpack:GetChildren() do
+			if isPickaxeTool(child) and child:GetAttribute("PickaxeId") == targetId then
+				tool = child :: Tool
+				break
 			end
 		end
-		if tool and tool:IsA("Tool") then
+		if tool then
 			humanoid:EquipTool(tool)
 			return
 		end
 	end
 
-	-- Fallback if player somehow lost their pickaxe tool
+	-- Fallback if player somehow lost their pickaxe tool or has an outdated model
 	givePickaxe(player, true)
 end
 
@@ -97,11 +130,6 @@ end
 local function setupPlayer(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
-	end)
-	player:GetAttributeChangedSignal("EquippedPickaxe"):Connect(function()
-		if player.Character then
-			givePickaxe(player, false)
-		end
 	end)
 	if player.Character then
 		task.spawn(onCharacterAdded, player, player.Character)
