@@ -1,5 +1,5 @@
 --!strict
--- Meteor spawner: a wave of 7-9 meteors per biome is spawned ONLY at the start of each day (see DayCycle).
+-- Meteor spawner: a wave of 9-12 meteors per biome is spawned ONLY at the start of each day (see DayCycle).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -27,8 +27,8 @@ local function addHealthbar(model: Model, body: BasePart)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Healthbar"
 	gui.Adornee = body
-	gui.Size = UDim2.fromOffset(110, 12)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, top + 1.8, 0)
+	gui.Size = UDim2.fromOffset(96, 10)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, top + 0.9, 0)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 150
 	gui.Parent = body
@@ -40,7 +40,7 @@ local function addHealthbar(model: Model, body: BasePart)
 	back.BorderSizePixel = 0
 	back.Parent = gui
 	local backCorner = Instance.new("UICorner")
-	backCorner.CornerRadius = UDim.new(0, 6)
+	backCorner.CornerRadius = UDim.new(0, 5)
 	backCorner.Parent = back
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 2
@@ -54,7 +54,7 @@ local function addHealthbar(model: Model, body: BasePart)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 	local fillCorner = Instance.new("UICorner")
-	fillCorner.CornerRadius = UDim.new(0, 6)
+	fillCorner.CornerRadius = UDim.new(0, 5)
 	fillCorner.Parent = fill
 end
 
@@ -132,7 +132,7 @@ local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, tak
 	CollectionService:AddTag(model, MeteorConfig.Tag)
 end
 
--- Spawns a full wave (7-9 meteors in every biome). Call only at the start of a day.
+-- Spawns a full wave (9-12 meteors in every biome). Call only at the start of a day.
 function MeteorSpawner.SpawnWave()
 	waitForMap()
 	local zones = workspace:WaitForChild("MeteorZones")

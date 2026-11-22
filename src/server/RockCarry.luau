@@ -9,7 +9,7 @@ local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChi
 local Remotes = require(script.Parent.Remotes)
 local MeteorVisuals = require(script.Parent.MeteorVisuals)
 
-local CARRY_SCALE = 0.3 -- carried rock radius relative to the meteor (times its SizeMultiplier)
+local CARRY_SCALE = 0.45 -- carried rock radius relative to the meteor (times its SizeMultiplier)
 
 local RockCarry = {}
 
@@ -52,7 +52,7 @@ function RockCarry.Give(player: Player, zone: number, id: number, size: number):
 	end
 	model.Name = "CarriedRock"
 	local _, bbSize = model:GetBoundingBox()
-	model:PivotTo(hrp.CFrame * CFrame.new(0, 0.3, 1 + bbSize.Z / 2) * CFrame.Angles(0.15, 0.5, 0.1))
+	model:PivotTo(hrp.CFrame * CFrame.new(0, 0.25, 0.65 + bbSize.Z / 2) * CFrame.Angles(0.15, 0.5, 0.1))
 
 	model.Parent = character
 	for _, d in model:GetDescendants() do

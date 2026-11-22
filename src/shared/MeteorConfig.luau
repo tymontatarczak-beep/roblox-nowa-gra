@@ -187,12 +187,12 @@ local MeteorConfig = {
 	Zones = Zones,
 
 	Tag = "Meteor",
-	MeteorsPerZoneMin = 7,
-	MeteorsPerZoneMax = 9,
+	MeteorsPerZoneMin = 9,
+	MeteorsPerZoneMax = 12,
 	MinSpacing = 14, -- studs between meteors
 
-	SizeMin = 0.75,
-	SizeMax = 1.85,
+	SizeMin = 0.6,
+	SizeMax = 1.4,
 
 	MineTick = 0.5,
 	PromptRange = 14,

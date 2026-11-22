@@ -7,7 +7,7 @@ local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChi
 
 local MeteorVisuals = {}
 
-local BASE_RADIUS = 2.4 -- studs at scale 1
+local BASE_RADIUS = 1.2 -- studs at scale 1
 local A = CFrame.Angles
 
 local function add(model: Model, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, transparency: number?): Part

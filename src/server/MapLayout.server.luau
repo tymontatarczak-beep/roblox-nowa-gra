@@ -26,12 +26,12 @@ local CAP_H = 3
 local COURT_HALF_X = 115 -- courtyard 230 (X) x 180 (Z)
 local COURT_HALF_Z = 90
 local COURT_WALL_T = 10
-local OPENING = 116 -- passage on the -Z side == ravine width
+local OPENING = 156 -- passage on the -Z side == ravine width
 local OPEN_HALF = OPENING / 2
 local RAVINE_WALL_T = 12
 
 local ZONE_W = OPENING
-local ZONE_L = 72
+local ZONE_L = 105
 local ZONE_START_Z = -COURT_HALF_Z
 
 local SPAWN_Z = 10
@@ -342,13 +342,13 @@ end
 local function wallExtras(folder: Folder, zone: MeteorConfig.Zone, side: number, zStart: number, rng: Random)
 	local x = side * (OPEN_HALF - 1) -- just in front of the inner wall face
 	if zone.DecorStyle == "Volcano" then
-		for _ = 1, 6 do
+		for _ = 1, 8 do
 			local h = rng:NextNumber(8, 22)
 			local z = zStart - rng:NextNumber(3, ZONE_L - 3)
 			blk(folder, Vector3.new(0.6, h, rng:NextNumber(0.8, 1.4)), CFrame.new(x, rng:NextNumber(1, WALL_H - 2 - h) + h / 2, z), zone.AccentColor, M.Neon)
 		end
 	elseif zone.DecorStyle == "Void" then
-		for _ = 1, 4 do
+		for _ = 1, 6 do
 			local y = rng:NextNumber(2, 18)
 			local z = zStart - rng:NextNumber(6, ZONE_L - 6)
 			for _ = 1, 3 do
@@ -543,10 +543,10 @@ local function buildSpawnZone()
 	-- symmetrical line along the -Z wall on both sides of the gate, facing +Z (courtyard centre)
 	-- left of gate: Pickaxe Shop + Crafting Machine; right of gate: Speed Shop + Sell Machine
 	local shopZ = -COURT_HALF_Z + 5
-	buildStall(folder, "PickaxeShop", Vector3.new(-72, 0, shopZ), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(220, 50, 50), rgb(250, 250, 250), rgb(255, 90, 90), rgb(255, 220, 60), false)
-	buildMachine(folder, "CraftingMachine", Vector3.new(-94, 0, shopZ), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 160, 40), "gear")
-	buildStall(folder, "SpeedShop", Vector3.new(72, 0, shopZ), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(250, 210, 40), rgb(250, 250, 250), rgb(255, 235, 80), rgb(120, 200, 255), true)
-	buildMachine(folder, "SellMachine", Vector3.new(94, 0, shopZ), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(90, 235, 120), "coin")
+	buildStall(folder, "PickaxeShop", Vector3.new(-88, 0, shopZ), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(220, 50, 50), rgb(250, 250, 250), rgb(255, 90, 90), rgb(255, 220, 60), false)
+	buildMachine(folder, "CraftingMachine", Vector3.new(-104, 0, shopZ), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 160, 40), "gear")
+	buildStall(folder, "SpeedShop", Vector3.new(88, 0, shopZ), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(250, 210, 40), rgb(250, 250, 250), rgb(255, 235, 80), rgb(120, 200, 255), true)
+	buildMachine(folder, "SellMachine", Vector3.new(104, 0, shopZ), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(90, 235, 120), "coin")
 end
 
 -- PlotSpawns & TrainingStations ---------------------------------------------------
@@ -739,13 +739,13 @@ local function buildZoneDecor(model: Model, zone: MeteorConfig.Zone, zStart: num
 	for _, side in { -1, 1 } do
 		local rng = Random.new(zone.Index * 1000 + (if side < 0 then 1 else 2))
 		-- along the cliff foot (outside the meteor spawn area, hugging the new ravine edges)
-		local ground = 10
+		local ground = 14
 		for k = 1, ground do
-			local z = zStart - 8 - (k - 0.5) / ground * (ZONE_L - 12) + rng:NextNumber(-1, 1)
+			local z = zStart - 4 - (k - 0.5) / ground * (ZONE_L - 8) + rng:NextNumber(-1, 1)
 			style(folder, Vector3.new(side * rng:NextNumber(OPEN_HALF - 3.4, OPEN_HALF - 1.6), 0, z), rng, zone, 1)
 		end
 		-- on top of the cliffs
-		local top = 7
+		local top = 10
 		for k = 1, top do
 			local z = zStart - (k - 0.5) / top * ZONE_L + rng:NextNumber(-1.5, 1.5)
 			style(folder, Vector3.new(side * rng:NextNumber(OPEN_HALF + 2, OPEN_HALF + RAVINE_WALL_T - 2), WALL_H, z), rng, zone, 1.6)
@@ -790,16 +790,6 @@ local function buildZone(parent: Instance, zone: MeteorConfig.Zone, i: number)
 	end
 
 	buildZoneDecor(model, zone, zStart)
-
-	-- light gate with the zone name (read from the spawn side)
-	local gz = zStart - 3
-	local px = OPEN_HALF - 2.5
-	makePart(model, "GateLeft", Vector3.new(3, 25, 3), CFrame.new(-px, 12.5, gz), zone.GateColor, zone.CurbMaterial)
-	makePart(model, "GateRight", Vector3.new(3, 25, 3), CFrame.new(px, 12.5, gz), zone.GateColor, zone.CurbMaterial)
-	makePart(model, "GateBeam", Vector3.new(OPENING - 2, 2, 3), CFrame.new(0, 25, gz), zone.GateColor, zone.CurbMaterial)
-	makePart(model, "GateAccent", Vector3.new(OPENING - 2, 0.4, 3.2), CFrame.new(0, 23.9, gz), zone.AccentColor, zone.AccentMaterial)
-	local sign = makePart(model, "GateSign", Vector3.new(34, 5, 1), CFrame.new(0, 28.6, gz), rgb(18, 18, 24), M.SmoothPlastic)
-	addSignText(sign, Enum.NormalId.Back, zone.SignText, zone.AccentColor)
 
 	model.Parent = parent
 end
