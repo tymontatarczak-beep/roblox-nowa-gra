@@ -9,13 +9,22 @@ local MeteorVisuals = require(script.Parent.MeteorVisuals)
 
 local EDGE_MARGIN = 7 -- studs kept free from the edge of the spawn area
 local OBSTACLE_PADDING = 7 -- extra clearance around field decorations
+local DROP_START_HEIGHT = 110 -- studs above ground when falling during Meteor Shower
+local DROP_FALL_TIME_MIN = 0.65
+local DROP_FALL_TIME_MAX = 0.9
 
 type Obstacle = { pos: Vector3, radius: number }
+type PlannedMeteor = {
+	zoneIdx: number,
+	pos: Vector3,
+	groundY: number,
+}
 
 local MeteorSpawner = {}
 
 local rng = Random.new()
 local container: Folder
+local waveToken = 0
 
 local function waitForMap(): ()
 	while workspace:GetAttribute("MapReady") ~= true do
@@ -143,20 +152,19 @@ local function pickPosition(area: BasePart, taken: { Vector3 }, obstacles: { Obs
 	return best
 end
 
-local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, taken: { Vector3 }, obstacles: { Obstacle })
+local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (Model?, BasePart?, CFrame, MeteorConfig.Meteor?, number)
 	local cfg = MeteorConfig.RandomType(zoneIdx, rng)
 	local size = MeteorConfig.RandomSize(rng)
 	local model = MeteorVisuals.Build(zoneIdx, cfg.Id, size, true)
 	if not model or not model.PrimaryPart then
-		return
+		return nil, nil, CFrame.new(), nil, size
 	end
 	local body = model.PrimaryPart
 
-	local pos = pickPosition(area, taken, obstacles)
-	table.insert(taken, pos)
 	model:PivotTo(CFrame.new(pos.X, groundY + 10, pos.Z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	local bbCf, bbSize = model:GetBoundingBox()
-	model:PivotTo(model:GetPivot() + Vector3.new(0, groundY - (bbCf.Position.Y - bbSize.Y / 2), 0))
+	local targetCf = model:GetPivot() + Vector3.new(0, groundY - (bbCf.Position.Y - bbSize.Y / 2), 0)
+	model:PivotTo(targetCf)
 
 	local maxHp = math.max(1, math.ceil(cfg.BaseHP * size))
 	model:SetAttribute("Zone", zoneIdx)
@@ -165,13 +173,249 @@ local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, tak
 	model:SetAttribute("MaxHP", maxHp)
 	model:SetAttribute("HP", maxHp)
 
+	return model, body, targetCf, cfg, size
+end
+
+local function activateMeteor(model: Model, body: BasePart)
+	body.CanCollide = true
 	addHealthbar(model, body)
 	addPrompt(body)
-	model.Parent = container
 	CollectionService:AddTag(model, MeteorConfig.Tag)
 end
 
--- Spawns a full wave (9-12 meteors in every biome). Call only at the start of a day.
+local function attachFallTrail(body: BasePart, accentColor: Color3, size: number): () -> ()
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 1.3 * size, 0)
+	a0.Parent = body
+
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -1.3 * size, 0)
+	a1.Parent = body
+
+	local trail = Instance.new("Trail")
+	trail.Name = "MeteorFallTrail"
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.Lifetime = 0.45
+	trail.MinLength = 0.1
+	trail.LightEmission = 1
+	trail.FaceCamera = true
+	trail.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 245, 170)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 130, 35)),
+		ColorSequenceKeypoint.new(1, accentColor),
+	})
+	trail.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.05),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	trail.WidthScale = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.1),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	trail.Parent = body
+
+	local fire = Instance.new("ParticleEmitter")
+	fire.Name = "MeteorFallFire"
+	fire.LightEmission = 1
+	fire.Rate = 55
+	fire.Lifetime = NumberRange.new(0.25, 0.45)
+	fire.Speed = NumberRange.new(4, 10)
+	fire.SpreadAngle = Vector2.new(35, 35)
+	fire.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 140)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 115, 30)),
+		ColorSequenceKeypoint.new(1, accentColor),
+	})
+	fire.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.4 * size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	fire.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fire.Parent = body
+
+	return function()
+		trail.Enabled = false
+		fire.Enabled = false
+		task.delay(0.6, function()
+			if trail.Parent then
+				trail:Destroy()
+			end
+			if fire.Parent then
+				fire:Destroy()
+			end
+			if a0.Parent then
+				a0:Destroy()
+			end
+			if a1.Parent then
+				a1:Destroy()
+			end
+		end)
+	end
+end
+
+local function playImpactEffect(pos: Vector3, groundY: number, accentColor: Color3, size: number)
+	-- Expanding neon shockwave ring on the ground
+	local ring = Instance.new("Part")
+	ring.Name = "ImpactRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(255, 175, 65):Lerp(accentColor, 0.35)
+	ring.Transparency = 0.15
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	local startDiam = math.max(2.2, 2.4 * size)
+	local endDiam = math.max(11, 13 * size)
+	ring.Size = Vector3.new(0.32, startDiam, startDiam)
+	ring.CFrame = CFrame.new(pos.X, groundY + 0.22, pos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	ring.Parent = workspace
+
+	local ringTween = TweenService:Create(
+		ring,
+		TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			Size = Vector3.new(0.12, endDiam, endDiam),
+			Transparency = 1,
+		}
+	)
+	ringTween:Play()
+
+	-- Particle burst at impact point
+	local fxAnchor = Instance.new("Part")
+	fxAnchor.Name = "ImpactBurst"
+	fxAnchor.Size = Vector3.new(1, 1, 1)
+	fxAnchor.CFrame = CFrame.new(pos.X, groundY + 0.6, pos.Z)
+	fxAnchor.Transparency = 1
+	fxAnchor.Anchored = true
+	fxAnchor.CanCollide = false
+	fxAnchor.CanQuery = false
+	fxAnchor.CanTouch = false
+	fxAnchor.Parent = workspace
+
+	local burst = Instance.new("ParticleEmitter")
+	burst.LightEmission = 1
+	burst.Rate = 0
+	burst.Lifetime = NumberRange.new(0.35, 0.7)
+	burst.Speed = NumberRange.new(16, 30)
+	burst.SpreadAngle = Vector2.new(80, 80)
+	burst.Acceleration = Vector3.new(0, -35, 0)
+	burst.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 150)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 35)),
+		ColorSequenceKeypoint.new(1, accentColor),
+	})
+	burst.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.35 * size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	burst.Parent = fxAnchor
+	burst:Emit(22)
+
+	task.delay(0.5, function()
+		if ring.Parent then
+			ring:Destroy()
+		end
+	end)
+	task.delay(0.95, function()
+		if fxAnchor.Parent then
+			fxAnchor:Destroy()
+		end
+	end)
+end
+
+local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, taken: { Vector3 }, obstacles: { Obstacle })
+	local pos = pickPosition(area, taken, obstacles)
+	table.insert(taken, pos)
+	local model, body = buildMeteorAt(zoneIdx, pos, groundY)
+	if not (model and body) then
+		return
+	end
+	model.Parent = container
+	activateMeteor(model, body)
+end
+
+local function dropMeteorFromSky(plan: PlannedMeteor, token: number, onImpact: ((Vector3) -> ())?)
+	if token ~= waveToken then
+		return
+	end
+	local model, body, targetCf, cfg, size = buildMeteorAt(plan.zoneIdx, plan.pos, plan.groundY)
+	if not (model and body and cfg) then
+		return
+	end
+
+	body.CanCollide = false
+	local skyOffset = Vector3.new(rng:NextNumber(-16, 16), DROP_START_HEIGHT, rng:NextNumber(-16, 16))
+	local startCf = CFrame.new(targetCf.Position + skyOffset) * CFrame.Angles(rng:NextNumber(0, 3), rng:NextNumber(0, 3), rng:NextNumber(0, 3))
+	model:PivotTo(startCf)
+	model.Parent = container
+
+	local cleanupTrail = attachFallTrail(body, cfg.AccentColor, size)
+
+	local cfValue = Instance.new("CFrameValue")
+	cfValue.Value = startCf
+	local conn = cfValue.Changed:Connect(function(newCf: CFrame)
+		if model.Parent then
+			model:PivotTo(newCf)
+		end
+	end)
+
+	local fallTime = rng:NextNumber(DROP_FALL_TIME_MIN, DROP_FALL_TIME_MAX)
+	local tween = TweenService:Create(cfValue, TweenInfo.new(fallTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Value = targetCf,
+	})
+	tween.Completed:Once(function()
+		conn:Disconnect()
+		cfValue:Destroy()
+		cleanupTrail()
+		if token ~= waveToken or not model.Parent then
+			if model.Parent then
+				model:Destroy()
+			end
+			return
+		end
+		model:PivotTo(targetCf)
+		activateMeteor(model, body)
+		playImpactEffect(plan.pos, plan.groundY, cfg.AccentColor, size)
+		if onImpact then
+			onImpact(plan.pos)
+		end
+	end)
+	tween:Play()
+end
+
+local function planFullWave(): { PlannedMeteor }
+	waitForMap()
+	local zones = workspace:WaitForChild("MeteorZones")
+	local planned: { PlannedMeteor } = {}
+	for _, zoneCfg in MeteorConfig.Zones do
+		local zoneModel = zones:FindFirstChild("Zone_" .. zoneCfg.Index)
+		local area = zoneModel and zoneModel:FindFirstChild("SpawnArea")
+		local floor = zoneModel and zoneModel:FindFirstChild("Floor")
+		if zoneModel and area and floor and area:IsA("BasePart") and floor:IsA("BasePart") then
+			local groundY = floor.Position.Y + floor.Size.Y / 2
+			local obstacles = getObstacles(zoneModel)
+			local taken: { Vector3 } = {}
+			local count = rng:NextInteger(MeteorConfig.MeteorsPerZoneMin, MeteorConfig.MeteorsPerZoneMax)
+			for _ = 1, count do
+				local pos = pickPosition(area, taken, obstacles)
+				table.insert(taken, pos)
+				table.insert(planned, {
+					zoneIdx = zoneCfg.Index,
+					pos = pos,
+					groundY = groundY,
+				})
+			end
+		end
+	end
+	return planned
+end
+
+-- Spawns a full wave (9-12 meteors in every biome) immediately. Used on Day 1 start.
 function MeteorSpawner.SpawnWave()
 	waitForMap()
 	local zones = workspace:WaitForChild("MeteorZones")
@@ -190,8 +434,34 @@ function MeteorSpawner.SpawnWave()
 	end
 end
 
--- Removes every meteor still on the field.
+-- Drops a full wave gradually from the sky over `spreadDuration` seconds (used during Meteor Shower).
+function MeteorSpawner.SpawnShowerWave(spreadDuration: number, onImpact: ((Vector3) -> ())?)
+	local token = waveToken
+	local planned = planFullWave()
+	if #planned == 0 then
+		return
+	end
+
+	-- Fisher-Yates shuffle so all biomes rain meteors simultaneously
+	for i = #planned, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		planned[i], planned[j] = planned[j], planned[i]
+	end
+
+	local span = math.max(spreadDuration, 0.5)
+	for i, plan in planned do
+		local baseDelay = ((i - 1) / math.max(#planned - 1, 1)) * span
+		local jitter = rng:NextNumber(-0.12, 0.12)
+		local delaySec = math.clamp(baseDelay + jitter, 0, span)
+		task.delay(delaySec, function()
+			dropMeteorFromSky(plan, token, onImpact)
+		end)
+	end
+end
+
+-- Removes every meteor still on the field and cancels any in-flight shower drops.
 function MeteorSpawner.ClearAll()
+	waveToken += 1
 	for _, child in container:GetChildren() do
 		child:Destroy()
 	end

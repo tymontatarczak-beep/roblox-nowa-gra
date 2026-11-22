@@ -1,6 +1,7 @@
 --!strict
 -- ===== EASY TO TWEAK =====
 local DAY_DURATION = 300 -- seconds per in-game day (5 minutes)
+local SHOWER_DURATION = 10 -- seconds for the Meteor Shower event
 -- =========================
 
 -- Meteor / zone config (see docs/02-Mechaniki.md, docs/03-Mapa-i-Tagi.md).
@@ -202,6 +203,7 @@ local Zones: { Zone } = {
 
 local MeteorConfig = {
 	DAY_DURATION = DAY_DURATION,
+	SHOWER_DURATION = SHOWER_DURATION,
 	Zones = Zones,
 
 	Tag = "Meteor",

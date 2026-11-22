@@ -726,6 +726,10 @@ local function buildSpawnZone()
 	end
 
 	local folder = newFolder("SpawnZone", workspace)
+	folder:SetAttribute("MinX", -COURT_HALF_X)
+	folder:SetAttribute("MaxX", COURT_HALF_X)
+	folder:SetAttribute("MinZ", -COURT_HALF_Z)
+	folder:SetAttribute("MaxZ", COURT_HALF_Z)
 	local ground = subFolder("Ground", folder)
 	local walls = subFolder("Walls", folder)
 	local decor = subFolder("Decor", folder)
@@ -1016,6 +1020,10 @@ local function buildZone(parent: Instance, zone: MeteorConfig.Zone, i: number)
 	model.Name = "Zone_" .. i
 	model:SetAttribute("Zone", i)
 	model:SetAttribute("Biome", zone.Name)
+	model:SetAttribute("MinX", -ZONE_W / 2)
+	model:SetAttribute("MaxX", ZONE_W / 2)
+	model:SetAttribute("MinZ", zStart - ZONE_L)
+	model:SetAttribute("MaxZ", zStart)
 
 	-- Invisible bounding Floor reference (top Y = 0.0) used by MeteorSpawner & client zone detection.
 	-- Transparency = 1 guarantees zero Z-fighting with the visible checkerboard tiles.
@@ -1073,6 +1081,8 @@ local function buildZones()
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "MeteorZones"
+	folder:SetAttribute("BarrierZ", ZONE_START_Z)
+	folder:SetAttribute("BarrierWidth", OPENING)
 	for i, zone in MeteorConfig.Zones do
 		buildZone(folder, zone, i)
 	end
