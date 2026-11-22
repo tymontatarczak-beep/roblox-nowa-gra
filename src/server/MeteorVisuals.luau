@@ -1,10 +1,10 @@
 --!strict
 -- Builds the 3D models of meteors and their dedicated Cores (reused when carried overhead).
--- Zone 1 (Meadow) uses 8 handcrafted two-layer candy models:
---   Layer 1: Core (hidden inside center, revealed as shell breaks, picked up overhead on break)
---   Layer 2: ShellChunks (6 interlocking chunks with details that break off at 80/60/40/20% HP)
+-- Zone 1 (Meadow) uses 8 handcrafted, multi-layered candy models:
+--   Layer 1: Core (nested inside center, revealed as shell breaks, picked up overhead on break)
+--   Layer 2: ShellChunks (6 interlocking mini-models with attached rock/plant/crystal details that break off at 80/60/40/20% HP)
 -- Zones 2..5 continue using the procedural ShapeStyle builders cleanly.
--- ZERO external rbxassetid:// assets — SmoothPlastic, Neon, PointLight, ParticleEmitter, and primitives only.
+-- ZERO external rbxassetid:// assets — SmoothPlastic, Neon, PointLight, ParticleEmitter, Beam, and primitives only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
@@ -70,12 +70,21 @@ local function makeWedge(
 	return w
 end
 
-local function addLight(parent: Instance, color: Color3, range: number, brightness: number)
+local function addLight(parent: Instance, color: Color3, range: number, brightness: number): PointLight
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Range = range
 	light.Brightness = brightness
+	light:SetAttribute("BaseBrightness", brightness)
+	light:SetAttribute("BaseRange", range)
 	light.Parent = parent
+	return light
+end
+
+local function markPulseCrystal(part: BasePart)
+	part:SetAttribute("PulseCrystal", true)
+	part:SetAttribute("BaseColor", part.Color)
+	part:SetAttribute("BaseTransparency", part.Transparency)
 end
 
 -- ============================================================================
@@ -84,64 +93,74 @@ end
 
 local coreBuilders: { [string]: (Model, number, boolean) -> BasePart } = {}
 
--- 1. MossStone Core: smooth light-grey glossy pebble/ball with gentle matte sheen
+-- 1. MossStone Core: neat matte stone orb with a subtle carved band
 coreBuilders.MossStone = function(coreModel, r, _withEffects)
-	local main = makePart(coreModel, BALL, Vector3.one * (1.24 * r), CFrame.new(), rgb(214, 220, 230), M.SmoothPlastic, 0, 0.14)
-	-- Soft lighter cap sheen
-	makePart(coreModel, BALL, Vector3.new(0.72 * r, 0.36 * r, 0.72 * r), CFrame.new(0, 0.44 * r, 0), rgb(236, 240, 246), M.SmoothPlastic, 0.15, 0.1)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.22 * r), CFrame.new(), rgb(206, 212, 222), M.SmoothPlastic, 0, 0.05)
+	-- Subtle tilted stone band around the waist
+	makePart(coreModel, CYL, Vector3.new(0.24 * r, 1.26 * r, 1.26 * r), A(0.18, 0.2, math.pi * 0.5 + 0.14), rgb(166, 174, 188), M.SmoothPlastic, 0, 0.04)
+	-- Soft light crown
+	makePart(coreModel, BALL, Vector3.new(0.66 * r, 0.32 * r, 0.66 * r), CFrame.new(0, 0.46 * r, 0), rgb(228, 234, 242), M.SmoothPlastic, 0.12, 0.06)
 	return main
 end
 
--- 2. RootClod Core: warm brown-amber rounded pebble
+-- 2. RootClod Core: warm glowing amber pebble
 coreBuilders.RootClod = function(coreModel, r, _withEffects)
-	local main = makePart(coreModel, BALL, Vector3.new(1.26 * r, 1.08 * r, 1.18 * r), A(0.12, 0.3, 0.08), rgb(196, 132, 62), M.SmoothPlastic, 0, 0.1)
-	makePart(coreModel, BALL, Vector3.new(0.82 * r, 0.64 * r, 0.82 * r), CFrame.new(0.24 * r, 0.2 * r, 0.16 * r), rgb(228, 168, 86), M.SmoothPlastic, 0.08, 0.12)
+	local main = makePart(coreModel, BALL, Vector3.new(1.24 * r, 1.08 * r, 1.18 * r), A(0.12, 0.3, 0.08), rgb(216, 138, 46), M.SmoothPlastic, 0.14, 0.16)
+	-- Inner bright amber heart
+	makePart(coreModel, BALL, Vector3.new(0.74 * r, 0.66 * r, 0.72 * r), A(0.12, 0.3, 0.08), rgb(255, 198, 76), M.Neon, 0.18)
+	-- Warm amber ridge facet
+	makePart(coreModel, BALL, Vector3.new(0.62 * r, 0.48 * r, 0.62 * r), CFrame.new(0.26 * r, 0.2 * r, 0.18 * r), rgb(242, 168, 64), M.SmoothPlastic, 0.1, 0.14)
 	return main
 end
 
--- 3. BarkCore Core: bright-green smooth acorn / forest bud
+-- 3. BarkCore Core: smooth forest-green acorn with cap and stem
 coreBuilders.BarkCore = function(coreModel, r, _withEffects)
-	local main = makePart(coreModel, BALL, Vector3.new(1.06 * r, 1.24 * r, 1.06 * r), CFrame.new(0, -0.06 * r, 0), rgb(114, 236, 98), M.SmoothPlastic, 0, 0.1)
-	-- Acorn cap + little stem on top
-	makePart(coreModel, BALL, Vector3.new(1.14 * r, 0.54 * r, 1.14 * r), CFrame.new(0, 0.42 * r, 0), rgb(132, 86, 52), M.SmoothPlastic)
-	makePart(coreModel, BLOCK, Vector3.new(0.18 * r, 0.34 * r, 0.18 * r), CFrame.new(0, 0.74 * r, 0) * A(0.15, 0.2, 0.1), rgb(104, 66, 38), M.SmoothPlastic)
+	local main = makePart(coreModel, BALL, Vector3.new(1.04 * r, 1.24 * r, 1.04 * r), CFrame.new(0, -0.08 * r, 0), rgb(86, 214, 92), M.SmoothPlastic, 0, 0.08)
+	-- Acorn cap + brim + little wooden stem
+	makePart(coreModel, BALL, Vector3.new(1.16 * r, 0.56 * r, 1.16 * r), CFrame.new(0, 0.42 * r, 0), rgb(128, 82, 48), M.SmoothPlastic)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.2 * r, 1.2 * r), CFrame.new(0, 0.32 * r, 0) * A(0, 0, math.pi * 0.5), rgb(104, 64, 36), M.SmoothPlastic)
+	makePart(coreModel, BLOCK, Vector3.new(0.16 * r, 0.36 * r, 0.16 * r), CFrame.new(0.04 * r, 0.78 * r, 0) * A(0.15, 0.2, -0.18), rgb(96, 58, 32), M.SmoothPlastic)
 	return main
 end
 
--- 4. BloomRock Core: glowing lime crystal (Neon + faceted blocks)
+-- 4. BloomRock Core: polygonal neon lime crystal
 coreBuilders.BloomRock = function(coreModel, r, withEffects)
-	local main = makePart(coreModel, BLOCK, Vector3.new(0.84 * r, 1.26 * r, 0.84 * r), A(0.35, 0.6, 0.25), rgb(148, 255, 76), M.Neon)
-	makePart(coreModel, BLOCK, Vector3.new(0.76 * r, 1.02 * r, 0.76 * r), A(-0.4, 1.2, 0.55), rgb(186, 255, 118), M.Neon, 0.1)
-	makePart(coreModel, BLOCK, Vector3.new(0.56 * r, 0.78 * r, 0.56 * r), CFrame.new(0.24 * r, 0.18 * r, -0.18 * r) * A(0.5, 0.2, -0.6), rgb(110, 240, 68), M.SmoothPlastic)
+	local main = makePart(coreModel, BLOCK, Vector3.new(0.84 * r, 1.28 * r, 0.84 * r), A(0.35, 0.6, 0.25), rgb(152, 255, 74), M.Neon)
+	makePart(coreModel, BLOCK, Vector3.new(0.76 * r, 1.06 * r, 0.76 * r), A(-0.42, 1.2, 0.55), rgb(192, 255, 122), M.Neon, 0.1)
+	makePart(coreModel, BLOCK, Vector3.new(0.68 * r, 0.88 * r, 0.68 * r), A(0.72, -0.65, -0.45), rgb(118, 245, 68), M.Neon, 0.12)
+	makeWedge(coreModel, Vector3.new(0.42 * r, 0.52 * r, 0.42 * r), CFrame.new(0, 0.62 * r, 0) * A(0.15, 0.5, 0.1), rgb(212, 255, 152), M.Neon, 0.08)
 	if withEffects then
-		addLight(main, rgb(148, 255, 82), 8 * r, 1.1)
+		addLight(main, rgb(148, 255, 82), 8.5 * r, 1.15)
 	end
 	return main
 end
 
--- 5. HoneyRock Core: golden-orange translucent honey cube with warm inner glow
+-- 5. HoneyRock Core: glowing golden-honey faceted crystal
 coreBuilders.HoneyRock = function(coreModel, r, withEffects)
-	local main = makePart(coreModel, BLOCK, Vector3.one * (1.16 * r), A(0.22, 0.55, 0.18), rgb(255, 178, 36), M.SmoothPlastic, 0.26, 0.12)
-	-- Glowing honey heart inside the cube
-	makePart(coreModel, BLOCK, Vector3.one * (0.68 * r), A(0.22, 0.55, 0.18), rgb(255, 222, 78), M.Neon, 0.05)
+	local main = makePart(coreModel, BLOCK, Vector3.one * (1.16 * r), A(0.28, 0.55, 0.22), rgb(255, 174, 32), M.SmoothPlastic, 0.26, 0.16)
+	-- Rotated golden crystal shell facet
+	makePart(coreModel, BLOCK, Vector3.new(0.92 * r, 1.14 * r, 0.92 * r), A(-0.35, 1.15, 0.42), rgb(255, 192, 42), M.SmoothPlastic, 0.3, 0.12)
+	-- Bright neon honey heart inside
+	makePart(coreModel, BLOCK, Vector3.one * (0.68 * r), A(0.28, 0.55, 0.22), rgb(255, 228, 84), M.Neon, 0.04)
 	if withEffects then
-		addLight(main, rgb(255, 195, 55), 8.5 * r, 1.15)
+		addLight(main, rgb(255, 195, 52), 9 * r, 1.2)
 	end
 	return main
 end
 
--- 6. AquaCrystal Core: neon sky-blue crystal polyhedron with soft blue PointLight
+-- 6. AquaCrystal Core: polyhedral glowing sky-blue crystal
 coreBuilders.AquaCrystal = function(coreModel, r, withEffects)
-	local main = makePart(coreModel, BLOCK, Vector3.new(0.86 * r, 1.28 * r, 0.86 * r), A(0.3, 0.4, 0.2), rgb(62, 214, 255), M.Neon)
-	makePart(coreModel, BLOCK, Vector3.new(0.82 * r, 1.12 * r, 0.82 * r), A(-0.5, 1.1, 0.45), rgb(115, 240, 255), M.Neon, 0.12)
-	makePart(coreModel, BLOCK, Vector3.new(0.76 * r, 0.96 * r, 0.76 * r), A(0.65, -0.7, -0.45), rgb(45, 175, 255), M.Neon, 0.15)
+	local main = makePart(coreModel, BLOCK, Vector3.new(0.86 * r, 1.32 * r, 0.86 * r), A(0.3, 0.4, 0.2), rgb(58, 214, 255), M.Neon)
+	makePart(coreModel, BLOCK, Vector3.new(0.82 * r, 1.14 * r, 0.82 * r), A(-0.5, 1.1, 0.45), rgb(124, 244, 255), M.Neon, 0.12)
+	makePart(coreModel, BLOCK, Vector3.new(0.76 * r, 0.98 * r, 0.76 * r), A(0.65, -0.7, -0.45), rgb(42, 176, 255), M.Neon, 0.14)
+	makeWedge(coreModel, Vector3.new(0.46 * r, 0.58 * r, 0.46 * r), CFrame.new(0, 0.66 * r, 0) * A(0.1, 0.4, -0.1), rgb(168, 250, 255), M.Neon, 0.08)
 	if withEffects then
-		addLight(main, rgb(70, 210, 255), 10 * r, 1.35)
+		addLight(main, rgb(68, 210, 255), 10.5 * r, 1.35)
 		local bubbles = Instance.new("ParticleEmitter")
 		bubbles.Name = "CoreBubbles"
 		bubbles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(170, 245, 255)),
-			ColorSequenceKeypoint.new(1, rgb(65, 190, 255)),
+			ColorSequenceKeypoint.new(0, rgb(175, 248, 255)),
+			ColorSequenceKeypoint.new(1, rgb(62, 190, 255)),
 		})
 		bubbles.LightEmission = 0.85
 		bubbles.Rate = 7
@@ -160,18 +179,32 @@ coreBuilders.AquaCrystal = function(coreModel, r, withEffects)
 	return main
 end
 
--- 7. AmethystGeode Core: pulsing neon purple orb with purple sparks
+-- 7. AmethystGeode Core: pulsing neon purple orb with small crystal spikes
 coreBuilders.AmethystGeode = function(coreModel, r, withEffects)
-	local baseSize = Vector3.one * (1.22 * r)
-	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), rgb(196, 72, 255), M.Neon)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), rgb(196, 70, 255), M.Neon)
 	main.Name = "PulseCorePart"
 	main:SetAttribute("BaseSize", baseSize)
 
 	-- Soft translucent magenta aura shell
-	makePart(coreModel, BALL, Vector3.one * (1.38 * r), CFrame.new(), rgb(245, 120, 255), M.Neon, 0.72)
+	makePart(coreModel, BALL, Vector3.one * (1.34 * r), CFrame.new(), rgb(245, 118, 255), M.Neon, 0.72)
+
+	-- 5 small crystal spikes jutting from the core
+	local spikeDirs = {
+		Vector3.new(0, 1, 0),
+		Vector3.new(0.85, 0.45, 0.25).Unit,
+		Vector3.new(-0.82, 0.42, 0.38).Unit,
+		Vector3.new(0.2, 0.35, -0.92).Unit,
+		Vector3.new(-0.35, -0.35, 0.86).Unit,
+	}
+	for i, d in spikeDirs do
+		local tipPos = d * (0.68 * r)
+		local col = if i % 2 == 1 then rgb(232, 108, 255) else rgb(162, 52, 245)
+		makeWedge(coreModel, Vector3.new(0.24 * r, 0.26 * r, 0.56 * r), CFrame.lookAt(tipPos, tipPos + d), col, M.Neon, 0.06)
+	end
 
 	if withEffects then
-		addLight(main, rgb(195, 75, 255), 11 * r, 1.5)
+		addLight(main, rgb(195, 75, 255), 11.5 * r, 1.5)
 		local sparks = Instance.new("ParticleEmitter")
 		sparks.Name = "AmethystSparks"
 		sparks.Color = ColorSequence.new({
@@ -193,26 +226,30 @@ coreBuilders.AmethystGeode = function(coreModel, r, withEffects)
 	return main
 end
 
--- 8. SolarRelic Core: bright golden core surrounded by a thin neon light ring + golden sparks
+-- 8. SolarRelic Core: rich golden orb with crown accents and its own thin glowing ring
 coreBuilders.SolarRelic = function(coreModel, r, withEffects)
-	local main = makePart(coreModel, BALL, Vector3.one * (1.16 * r), CFrame.new(), rgb(255, 222, 68), M.Neon)
-	-- Thin neon ring of light around the core (built from 8 crisp glowing ring segments)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.14 * r), CFrame.new(), rgb(255, 224, 70), M.Neon)
+	-- Golden diamond crest facets on poles
+	makePart(coreModel, BLOCK, Vector3.new(0.46 * r, 0.46 * r, 0.46 * r), CFrame.new(0, 0.46 * r, 0) * A(0.78, 0.78, 0), rgb(255, 244, 155), M.Neon, 0.08)
+	makePart(coreModel, BLOCK, Vector3.new(0.38 * r, 0.38 * r, 0.38 * r), CFrame.new(0, -0.44 * r, 0) * A(0.78, 0.78, 0), rgb(255, 198, 44), M.SmoothPlastic, 0, 0.25)
+
+	-- Thin neon ring of light around the core (8 crisp glowing segments)
 	local ringTilt = A(math.rad(24), 0, math.rad(-14))
-	local ringRadius = 0.92 * r
+	local ringRadius = 0.94 * r
 	local segCount = 8
 	local segLen = (2 * math.pi * ringRadius / segCount) * 1.12
 	for i = 0, segCount - 1 do
 		local ang = i * (math.pi * 2 / segCount)
 		local localCf = ringTilt * CFrame.new(math.cos(ang) * ringRadius, 0, math.sin(ang) * ringRadius) * A(0, -ang, 0)
-		makePart(coreModel, BLOCK, Vector3.new(0.1 * r, 0.1 * r, segLen), localCf, rgb(255, 242, 130), M.Neon, 0.08)
+		makePart(coreModel, BLOCK, Vector3.new(0.1 * r, 0.1 * r, segLen), localCf, rgb(255, 242, 130), M.Neon, 0.06)
 	end
 
 	if withEffects then
-		addLight(main, rgb(255, 212, 60), 13 * r, 1.7)
+		addLight(main, rgb(255, 212, 60), 13.5 * r, 1.7)
 		local sparks = Instance.new("ParticleEmitter")
 		sparks.Name = "SolarSparks"
 		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 210)),
+			ColorSequenceKeypoint.new(0, rgb(255, 255, 215)),
 			ColorSequenceKeypoint.new(0.5, rgb(255, 212, 48)),
 			ColorSequenceKeypoint.new(1, rgb(255, 155, 25)),
 		})
@@ -231,16 +268,16 @@ coreBuilders.SolarRelic = function(coreModel, r, withEffects)
 end
 
 -- ============================================================================
--- ZONE 1 SHELL CHUNKS BUILDERS (6 interlocking chunks around the Core)
+-- ZONE 1 SHELL CHUNKS BUILDERS (6 interlocking multi-layered mini-models)
 -- ============================================================================
 
 local CHUNK_DIRS: { Vector3 } = {
-	Vector3.new(0.68, 0.58, 0.45).Unit,
-	Vector3.new(-0.68, 0.58, 0.45).Unit,
-	Vector3.new(0.0, 0.66, -0.75).Unit,
-	Vector3.new(0.0, -0.34, 0.94).Unit,
-	Vector3.new(0.78, -0.32, -0.54).Unit,
-	Vector3.new(-0.78, -0.32, -0.54).Unit,
+	Vector3.new(0.68, 0.58, 0.45).Unit,  -- 1: top-front-right
+	Vector3.new(-0.68, 0.58, 0.45).Unit, -- 2: top-front-left
+	Vector3.new(0.0, 0.72, -0.69).Unit,  -- 3: top-back (crown)
+	Vector3.new(0.0, -0.32, 0.95).Unit,  -- 4: lower-front
+	Vector3.new(0.78, -0.32, -0.54).Unit, -- 5: lower-back-right
+	Vector3.new(-0.78, -0.32, -0.54).Unit, -- 6: lower-back-left
 }
 
 local function makeChunkModel(shellFolder: Folder, idx: number, dir: Vector3): Model
@@ -270,7 +307,7 @@ local function buildChunkedShell(
 		local chunk = makeChunkModel(shellFolder, i, dir)
 		local pos = dir * (0.58 * r)
 		local look = CFrame.lookAt(pos, pos + dir)
-		local twist = A(0.18 * ((i % 3) - 1), 0.25 * (i % 2), 0.22 * ((i % 2) * 2 - 1))
+		local twist = A(0.2 * ((i % 3) - 1), 0.28 * (i % 2), 0.24 * ((i % 2) * 2 - 1))
 		local chunkCf = look * twist
 		local col = if i % 2 == 0 then altColor else primaryColor
 		local mainChunk = makePart(chunk, chunkShape, chunkSizeScale * r, chunkCf, col, M.SmoothPlastic)
@@ -283,117 +320,394 @@ local function buildChunkedShell(
 	end
 end
 
+local function makeRingModel(
+	parent: Instance,
+	name: string,
+	radius: number,
+	thickness: number,
+	segCount: number,
+	tiltXDeg: number,
+	tiltZDeg: number,
+	speed: number,
+	color: Color3,
+	transparency: number
+): Model
+	local ringModel = Instance.new("Model")
+	ringModel.Name = name
+	ringModel:SetAttribute("RingSpeed", speed)
+	ringModel:SetAttribute("TiltX", math.rad(tiltXDeg))
+	ringModel:SetAttribute("TiltZ", math.rad(tiltZDeg))
+	ringModel.Parent = parent
+
+	-- Invisible pivot anchor at local origin so client PivotTo rotates smoothly around meteor center
+	local pivot = makePart(ringModel, BLOCK, Vector3.one * 0.05, CFrame.new(), color, M.Neon, 1)
+	pivot.Name = "RingPivot"
+	pivot.CanQuery = false
+	pivot.CanTouch = false
+	pivot.CastShadow = false
+	ringModel.PrimaryPart = pivot
+
+	local tiltCf = A(math.rad(tiltXDeg), 0, math.rad(tiltZDeg))
+	local segLen = (2 * math.pi * radius / segCount) * 1.1
+	for i = 0, segCount - 1 do
+		local ang = i * (math.pi * 2 / segCount)
+		local localCf = CFrame.new(math.cos(ang) * radius, 0, math.sin(ang) * radius) * A(0, -ang, 0)
+		local seg = makePart(ringModel, BLOCK, Vector3.new(thickness, thickness, segLen), localCf, color, M.Neon, transparency)
+		seg.CanQuery = false
+		seg.CanTouch = false
+		seg.CastShadow = false
+		markPulseCrystal(seg)
+	end
+	ringModel:PivotTo(tiltCf)
+	return ringModel
+end
+
 local candyMeteorDecorators: { [string]: (Model, BasePart, number, boolean) -> () } = {}
 
--- 1. MossStone: rounded light-grey stone + 3-4 bright candy-green moss tufts on top
+-- 1. MossStone (Common - grey): sculpted 2-tone rounded boulder, cascading candy moss drapes, 3 base pebbles
 candyMeteorDecorators.MossStone = function(model, _body, r, _withEffects)
-	buildChunkedShell(model, r, BALL, rgb(194, 200, 210), rgb(176, 184, 196), Vector3.new(1.36, 1.24, 1.32), function(chunk, idx, dir, _cf, rad)
+	local lightGrey = rgb(196, 202, 212)
+	local midGrey = rgb(162, 170, 184)
+	local darkGrey = rgb(138, 146, 162)
+	local mossMain = rgb(92, 224, 80)
+	local mossBright = rgb(134, 248, 108)
+
+	buildChunkedShell(model, r, BALL, lightGrey, midGrey, Vector3.new(1.36, 1.24, 1.32), function(chunk, idx, dir, cf, rad)
+		-- Overlapping angled sculpted stone plate on every chunk
+		local plateCol = if idx % 2 == 0 then lightGrey else darkGrey
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.86 * rad, 0.56 * rad, 0.42 * rad),
+			cf * CFrame.new(0.16 * rad, -0.08 * rad, -0.42 * rad) * A(0.28, -0.22 * (if idx % 2 == 0 then 1 else -1), 0.35),
+			plateCol,
+			M.SmoothPlastic
+		)
+
 		if idx <= 3 then
-			-- Bright candy moss tufts sitting on top chunks
-			local mossPos = dir * (1.12 * rad) + Vector3.new(0, 0.14 * rad, 0)
-			makePart(chunk, BALL, Vector3.new(0.76 * rad, 0.42 * rad, 0.72 * rad), CFrame.new(mossPos), rgb(104, 232, 88), M.SmoothPlastic)
-			makePart(chunk, BALL, Vector3.new(0.46 * rad, 0.34 * rad, 0.46 * rad), CFrame.new(mossPos + Vector3.new(0.22 * rad, 0.14 * rad, -0.1 * rad)), rgb(138, 248, 112), M.SmoothPlastic)
-		elseif idx == 4 then
-			-- 4th small moss patch on front shoulder
-			local mossPos = dir * (1.06 * rad) + Vector3.new(0.15 * rad, 0.35 * rad, 0)
-			makePart(chunk, BALL, Vector3.new(0.56 * rad, 0.32 * rad, 0.52 * rad), CFrame.new(mossPos), rgb(104, 232, 88), M.SmoothPlastic)
-		end
-	end)
-end
-
--- 2. RootClod: angular warm light-brown earth clod + sticking-out blocky roots/twigs
-candyMeteorDecorators.RootClod = function(model, _body, r, _withEffects)
-	buildChunkedShell(model, r, BLOCK, rgb(170, 124, 82), rgb(150, 106, 68), Vector3.new(1.22, 1.12, 1.18), function(chunk, idx, dir, cf, rad)
-		-- Blocky roots/twigs poking out
-		local rootPos = dir * (1.08 * rad)
-		local rootLook = CFrame.lookAt(rootPos, rootPos + dir + Vector3.new(0, 0.25, 0))
-		makePart(chunk, BLOCK, Vector3.new(0.2 * rad, 0.2 * rad, 0.85 * rad), rootLook, rgb(116, 76, 46), M.SmoothPlastic)
-		if idx % 2 == 1 then
-			-- Secondary forked twig
-			local branchCf = rootLook * CFrame.new(0.12 * rad, 0.08 * rad, -0.25 * rad) * A(0.35, 0.5, 0)
-			makePart(chunk, BLOCK, Vector3.new(0.14 * rad, 0.14 * rad, 0.52 * rad), branchCf, rgb(98, 62, 36), M.SmoothPlastic)
-		end
-		-- Small warm clod bump
-		makePart(chunk, BLOCK, Vector3.one * (0.44 * rad), cf * CFrame.new(0.28 * rad, 0.22 * rad, 0.34 * rad), rgb(186, 140, 96), M.SmoothPlastic)
-	end)
-end
-
--- 3. BarkCore: dense warm wood/bark lump + 3 vibrant candy-green leaves on top
-candyMeteorDecorators.BarkCore = function(model, _body, r, _withEffects)
-	buildChunkedShell(model, r, BLOCK, rgb(134, 88, 54), rgb(114, 72, 42), Vector3.new(1.18, 1.24, 1.14), function(chunk, idx, dir, cf, rad)
-		-- Raised bark ridge strip
-		makePart(chunk, BLOCK, Vector3.new(0.28 * rad, 0.88 * rad, 0.22 * rad), cf * CFrame.new(0, 0, -0.54 * rad), rgb(96, 58, 34), M.SmoothPlastic)
-		if idx <= 3 then
-			-- Candy-green leaf cluster sprouting on top
-			local leafPos = dir * (1.16 * rad) + Vector3.new(0, 0.22 * rad, 0)
-			local leafTilt = A(math.rad(-25), idx * 2.1, math.rad(18))
-			makePart(chunk, BLOCK, Vector3.new(0.54 * rad, 0.14 * rad, 0.82 * rad), CFrame.new(leafPos) * leafTilt, rgb(86, 228, 92), M.SmoothPlastic)
-			makePart(chunk, BLOCK, Vector3.new(0.38 * rad, 0.12 * rad, 0.56 * rad), CFrame.new(leafPos + Vector3.new(0, 0.12 * rad, 0)) * leafTilt * A(0.2, 0.65, 0), rgb(124, 248, 114), M.SmoothPlastic)
-		end
-	end)
-end
-
--- 4. BloomRock: bright light stone overgrown with candy leaves + 4 pink/yellow blocky flowers
-candyMeteorDecorators.BloomRock = function(model, _body, r, _withEffects)
-	local flowerColors = { rgb(255, 116, 194), rgb(255, 224, 68), rgb(255, 138, 210), rgb(255, 235, 92) }
-	buildChunkedShell(model, r, BALL, rgb(208, 214, 224), rgb(192, 200, 212), Vector3.new(1.34, 1.22, 1.3), function(chunk, idx, dir, _cf, rad)
-		if idx <= 4 then
-			-- Lush candy leaf pad
-			local basePos = dir * (1.1 * rad)
-			local orient = CFrame.lookAt(basePos, basePos + dir)
-			makePart(chunk, BLOCK, Vector3.new(0.68 * rad, 0.62 * rad, 0.2 * rad), orient, rgb(88, 226, 94), M.SmoothPlastic)
-
-			-- Cute blocky flower (4 petals + sunny/white center)
-			local fCenter = orient * CFrame.new(0, 0, -0.18 * rad)
-			local petalCol = flowerColors[idx]
-			local centerCol = if idx % 2 == 1 then rgb(255, 232, 86) else rgb(255, 250, 240)
-			makePart(chunk, BLOCK, Vector3.one * (0.24 * rad), fCenter, centerCol, M.SmoothPlastic)
-			for _, off in { Vector3.new(0.22, 0, 0), Vector3.new(-0.22, 0, 0), Vector3.new(0, 0.22, 0), Vector3.new(0, -0.22, 0) } do
-				makePart(chunk, BLOCK, Vector3.new(0.22 * rad, 0.22 * rad, 0.16 * rad), fCenter * CFrame.new(off * rad), petalCol, M.SmoothPlastic)
+			-- Cascading candy moss cushions draping over top slopes
+			local mossPos = dir * (1.08 * rad) + Vector3.new(0, 0.12 * rad, 0)
+			makePart(chunk, BALL, Vector3.new(0.82 * rad, 0.42 * rad, 0.78 * rad), CFrame.new(mossPos) * A(0.15, idx * 0.9, 0.1), mossMain, M.SmoothPlastic)
+			makePart(chunk, BALL, Vector3.new(0.48 * rad, 0.34 * rad, 0.48 * rad), CFrame.new(mossPos + Vector3.new(0.22 * rad, 0.14 * rad, -0.1 * rad)), mossBright, M.SmoothPlastic)
+			-- Draping moss tongue cascading down the outer rock shoulder
+			local drapePos = dir * (1.16 * rad) + Vector3.new(0, -0.22 * rad, 0)
+			makePart(
+				chunk,
+				BALL,
+				Vector3.new(0.42 * rad, 0.58 * rad, 0.32 * rad),
+				CFrame.lookAt(drapePos, drapePos + Vector3.new(dir.X, 0, dir.Z)) * A(-0.2, 0, 0),
+				mossMain,
+				M.SmoothPlastic
+			)
+		else
+			-- Small neat pebbles nestled at the base (3 total on lower chunks)
+			local flatDir = Vector3.new(dir.X, 0, dir.Z).Unit
+			local pebblePos = flatDir * (1.12 * rad) + Vector3.new(0, -0.94 * rad, 0)
+			local pSize = if idx == 4 then Vector3.new(0.46, 0.32, 0.42) elseif idx == 5 then Vector3.new(0.38, 0.28, 0.36) else Vector3.new(0.42, 0.3, 0.38)
+			makePart(chunk, BALL, pSize * rad, CFrame.new(pebblePos) * A(0.1, idx * 1.1, 0.12), if idx == 5 then darkGrey else midGrey, M.SmoothPlastic)
+			if idx == 4 then
+				-- Extra small moss patch on front shoulder
+				local shoulderPos = dir * (1.06 * rad) + Vector3.new(0.18 * rad, 0.32 * rad, 0)
+				makePart(chunk, BALL, Vector3.new(0.52 * rad, 0.3 * rad, 0.48 * rad), CFrame.new(shoulderPos), mossBright, M.SmoothPlastic)
 			end
 		end
 	end)
 end
 
--- 5. HoneyRock: stone studded with glowing golden honey/amber cubes
-candyMeteorDecorators.HoneyRock = function(model, _body, r, _withEffects)
-	buildChunkedShell(model, r, BLOCK, rgb(170, 156, 140), rgb(152, 138, 124), Vector3.new(1.24, 1.16, 1.2), function(chunk, idx, dir, _cf, rad)
-		-- Embedded glowing honey cube
-		local cubePos = dir * (1.02 * rad)
-		local cubeCf = CFrame.lookAt(cubePos, cubePos + dir) * A(0.4, 0.35 * idx, 0.3)
-		makePart(chunk, BLOCK, Vector3.one * (0.48 * rad), cubeCf, rgb(255, 198, 46), M.Neon, 0.12)
-		if idx <= 3 then
-			local smallPos = dir * (0.94 * rad) + Vector3.new(0.32 * rad, 0.26 * rad, -0.15 * rad)
-			makePart(chunk, BLOCK, Vector3.one * (0.3 * rad), CFrame.new(smallPos) * A(0.5, 0.8, 0.2), rgb(255, 162, 28), M.SmoothPlastic, 0.18)
+-- 2. RootClod (Common - grey): angular multi-layered warm earth clod, angled wrapping wood roots, lively green sprout on top
+candyMeteorDecorators.RootClod = function(model, _body, r, _withEffects)
+	local earthMain = rgb(166, 118, 76)
+	local earthDark = rgb(138, 94, 58)
+	local earthLight = rgb(186, 138, 94)
+	local rootDark = rgb(106, 66, 38)
+	local rootDeep = rgb(86, 52, 30)
+
+	buildChunkedShell(model, r, BLOCK, earthMain, earthDark, Vector3.new(1.2, 1.12, 1.18), function(chunk, idx, dir, cf, rad)
+		-- Overlapping angled earth slab for rugged layered silhouette
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.84 * rad, 0.62 * rad, 0.56 * rad),
+			cf * CFrame.new(-0.22 * rad, 0.14 * rad, -0.34 * rad) * A(0.32, -0.4, 0.25),
+			if idx % 2 == 0 then earthLight else earthDark,
+			M.SmoothPlastic
+		)
+
+		-- Wrapping wood root hugging the chunk at an angle
+		local rootPos = dir * (1.04 * rad)
+		local rootLook = CFrame.lookAt(rootPos, rootPos + dir + Vector3.new(0, 0.15, 0))
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.18 * rad, 0.18 * rad, 0.96 * rad),
+			rootLook * A(0.55 * (if idx % 2 == 0 then 1 else -1), 0.72, 0.3),
+			rootDark,
+			M.SmoothPlastic
+		)
+		-- Secondary jutting root tendril
+		if idx % 2 == 1 then
+			makePart(
+				chunk,
+				BLOCK,
+				Vector3.new(0.14 * rad, 0.14 * rad, 0.58 * rad),
+				rootLook * CFrame.new(0.18 * rad, -0.1 * rad, -0.22 * rad) * A(0.35, -0.45, 0.2),
+				rootDeep,
+				M.SmoothPlastic
+			)
+		end
+
+		if idx == 3 then
+			-- Lively little green sprout + 2 candy leaves on the crown
+			local sproutBase = Vector3.new(0.05 * rad, 1.18 * rad, -0.12 * rad)
+			makePart(chunk, BLOCK, Vector3.new(0.12 * rad, 0.44 * rad, 0.12 * rad), CFrame.new(sproutBase + Vector3.new(0, 0.2 * rad, 0)) * A(0.08, 0.2, -0.06), rgb(76, 198, 68), M.SmoothPlastic)
+			makePart(chunk, BLOCK, Vector3.new(0.44 * rad, 0.1 * rad, 0.28 * rad), CFrame.new(sproutBase + Vector3.new(0.22 * rad, 0.42 * rad, 0.04 * rad)) * A(0.15, 0.35, 0.38), rgb(104, 240, 88), M.SmoothPlastic)
+			makePart(chunk, BLOCK, Vector3.new(0.38 * rad, 0.1 * rad, 0.24 * rad), CFrame.new(sproutBase + Vector3.new(-0.2 * rad, 0.38 * rad, -0.04 * rad)) * A(-0.12, -0.4, -0.42), rgb(142, 252, 114), M.SmoothPlastic)
+		elseif idx == 4 or idx == 5 then
+			-- Small dirt clods at the base
+			local flatDir = Vector3.new(dir.X, 0, dir.Z).Unit
+			makePart(chunk, BLOCK, Vector3.new(0.42 * rad, 0.3 * rad, 0.38 * rad), CFrame.new(flatDir * (1.1 * rad) + Vector3.new(0, -0.92 * rad, 0)) * A(0.15, idx * 0.8, 0.1), earthLight, M.SmoothPlastic)
 		end
 	end)
 end
 
--- 6. AquaCrystal: smooth cool-grey stone + sharp neon-cyan water crystals + rising blue bubble particles
-candyMeteorDecorators.AquaCrystal = function(model, body, r, withEffects)
-	buildChunkedShell(model, r, BALL, rgb(138, 154, 172), rgb(120, 136, 154), Vector3.new(1.32, 1.22, 1.28), function(chunk, idx, dir, _cf, rad)
-		local basePos = dir * (0.96 * rad)
-		local spikeLen = (if idx <= 3 then 1.05 else 0.78) * rad
-		local spikeCf = CFrame.lookAt(basePos + dir * (spikeLen * 0.35), basePos + dir * (spikeLen * 1.5))
-		makeWedge(chunk, Vector3.new(0.38 * rad, 0.42 * rad, spikeLen), spikeCf, rgb(65, 218, 255), M.Neon, 0.08)
+-- 3. BarkCore (Common - grey): thick chopped stump with protruding bark layers, side leaf cluster, 2 blocky mushrooms at base
+candyMeteorDecorators.BarkCore = function(model, _body, r, _withEffects)
+	local barkMain = rgb(128, 82, 48)
+	local barkDark = rgb(102, 62, 34)
+	local barkRidge = rgb(148, 98, 60)
+	local cutWood = rgb(206, 166, 112)
+
+	buildChunkedShell(model, r, BLOCK, barkMain, barkDark, Vector3.new(1.16, 1.26, 1.12), function(chunk, idx, dir, cf, rad)
+		-- Protruding vertical bark layer rib
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.32 * rad, 1.06 * rad, 0.26 * rad),
+			cf * CFrame.new(0.18 * rad, 0.04 * rad, -0.52 * rad) * A(0.08, 0, 0.12 * (if idx % 2 == 0 then 1 else -1)),
+			if idx % 2 == 0 then barkRidge else barkDark,
+			M.SmoothPlastic
+		)
+
 		if idx <= 3 then
-			local sideCf = spikeCf * CFrame.new(0.24 * rad, 0, 0.18 * rad) * A(0.25, 0.35, 0)
-			makeWedge(chunk, Vector3.new(0.24 * rad, 0.26 * rad, spikeLen * 0.7), sideCf, rgb(125, 244, 255), M.Neon, 0.12)
+			-- Chopped pale wood-grain slab on top
+			makePart(
+				chunk,
+				BLOCK,
+				Vector3.new(0.72 * rad, 0.18 * rad, 0.68 * rad),
+				CFrame.new(dir * (0.9 * rad) + Vector3.new(0, 0.26 * rad, 0)) * A(0.12 * (idx - 2), idx * 0.7, 0.08),
+				cutWood,
+				M.SmoothPlastic
+			)
+		end
+
+		if idx == 1 then
+			-- Dense candy-green leaf tuft sprouting from the side
+			local twigPos = dir * (1.12 * rad) + Vector3.new(0.18 * rad, -0.08 * rad, 0.06 * rad)
+			makePart(chunk, BLOCK, Vector3.new(0.16 * rad, 0.16 * rad, 0.42 * rad), CFrame.lookAt(twigPos, twigPos + dir), barkDark, M.SmoothPlastic)
+			makePart(chunk, BALL, Vector3.new(0.62 * rad, 0.46 * rad, 0.56 * rad), CFrame.new(twigPos + dir * (0.24 * rad)), rgb(78, 220, 86), M.SmoothPlastic)
+			makePart(chunk, BALL, Vector3.new(0.46 * rad, 0.4 * rad, 0.46 * rad), CFrame.new(twigPos + dir * (0.34 * rad) + Vector3.new(0.14 * rad, 0.2 * rad, -0.1 * rad)), rgb(124, 248, 114), M.SmoothPlastic)
+			makePart(chunk, BALL, Vector3.new(0.38 * rad, 0.34 * rad, 0.4 * rad), CFrame.new(twigPos + dir * (0.22 * rad) + Vector3.new(-0.18 * rad, -0.12 * rad, 0.16 * rad)), rgb(96, 234, 96), M.SmoothPlastic)
+		end
+
+		if idx == 4 or idx == 6 then
+			-- 2 cute blocky mushrooms nestled at the stump base
+			local flatDir = Vector3.new(dir.X, 0, dir.Z).Unit
+			local mScale = if idx == 4 then 1.0 else 0.78
+			local mBase = flatDir * (1.12 * rad) + Vector3.new(0, -0.96 * rad, 0)
+			-- Cream stem
+			makePart(chunk, BLOCK, Vector3.new(0.18, 0.32, 0.18) * (rad * mScale), CFrame.new(mBase + Vector3.new(0, 0.14 * rad * mScale, 0)) * A(0.08, idx, -0.06), rgb(246, 238, 222), M.SmoothPlastic)
+			-- Red-coral blocky cap
+			makePart(chunk, BLOCK, Vector3.new(0.44, 0.22, 0.44) * (rad * mScale), CFrame.new(mBase + Vector3.new(0, 0.34 * rad * mScale, 0)) * A(0.08, idx, -0.06), rgb(238, 76, 66), M.SmoothPlastic)
+			-- Cute white spot on cap
+			makePart(chunk, BLOCK, Vector3.new(0.14, 0.06, 0.14) * (rad * mScale), CFrame.new(mBase + Vector3.new(0.06 * rad * mScale, 0.45 * rad * mScale, 0.04 * rad * mScale)), rgb(255, 252, 245), M.SmoothPlastic)
+		end
+	end)
+end
+
+-- 4. BloomRock (Uncommon - green): faceted pale rock wrapped in green vine, 4 multi-colored candy flowers, floating pollen
+candyMeteorDecorators.BloomRock = function(model, body, r, withEffects)
+	local stoneLight = rgb(214, 222, 232)
+	local stoneMid = rgb(190, 200, 214)
+	local vineGreen = rgb(74, 216, 86)
+	local flowerColors = {
+		rgb(255, 112, 196), -- pink
+		rgb(255, 224, 68),  -- yellow
+		rgb(88, 206, 255),  -- sky blue
+		rgb(255, 138, 178), -- coral-pink
+	}
+
+	buildChunkedShell(model, r, BLOCK, stoneLight, stoneMid, Vector3.new(1.24, 1.18, 1.22), function(chunk, idx, dir, cf, rad)
+		-- Angled faceted stone layer
+		makeWedge(chunk, Vector3.new(0.68 * rad, 0.56 * rad, 0.62 * rad), cf * CFrame.new(-0.24 * rad, 0.16 * rad, -0.34 * rad) * A(0.3, 0.45, -0.25), stoneLight, M.SmoothPlastic)
+
+		-- Wrapping green vine strip + small leaf
+		local vinePos = dir * (1.02 * rad)
+		local vineCf = CFrame.lookAt(vinePos, vinePos + dir)
+		makePart(chunk, BLOCK, Vector3.new(0.14 * rad, 0.92 * rad, 0.14 * rad), vineCf * A(0, 0, 0.68 * (if idx % 2 == 0 then 1 else -1)), vineGreen, M.SmoothPlastic)
+
+		if idx <= 4 then
+			-- Layered candy flower (4 petals + sunny yellow center)
+			local fCenter = vineCf * CFrame.new(0, 0, -0.18 * rad)
+			local petalCol = flowerColors[idx]
+			local centerCol = if idx == 2 then rgb(255, 162, 48) else rgb(255, 232, 76)
+			makePart(chunk, BALL, Vector3.one * (0.24 * rad), fCenter, centerCol, M.SmoothPlastic)
+			for _, off in { Vector3.new(0.22, 0, 0), Vector3.new(-0.22, 0, 0), Vector3.new(0, 0.22, 0), Vector3.new(0, -0.22, 0) } do
+				makePart(chunk, BALL, Vector3.new(0.24 * rad, 0.24 * rad, 0.16 * rad), fCenter * CFrame.new(off * rad), petalCol, M.SmoothPlastic)
+			end
+		else
+			-- Small light stone pebbles at base
+			local flatDir = Vector3.new(dir.X, 0, dir.Z).Unit
+			makePart(chunk, BALL, Vector3.new(0.4 * rad, 0.28 * rad, 0.36 * rad), CFrame.new(flatDir * (1.12 * rad) + Vector3.new(0, -0.94 * rad, 0)), stoneMid, M.SmoothPlastic)
 		end
 	end)
 
 	if withEffects then
+		local pollen = Instance.new("ParticleEmitter")
+		pollen.Name = "BloomPollen"
+		pollen.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 248, 155)),
+			ColorSequenceKeypoint.new(0.5, rgb(172, 255, 118)),
+			ColorSequenceKeypoint.new(1, rgb(255, 182, 224)),
+		})
+		pollen.LightEmission = 0.75
+		pollen.Rate = 8
+		pollen.Lifetime = NumberRange.new(1.4, 2.4)
+		pollen.Speed = NumberRange.new(0.6, 1.5)
+		pollen.EmissionDirection = Enum.NormalId.Top
+		pollen.SpreadAngle = Vector2.new(55, 55)
+		pollen.Acceleration = Vector3.new(0, 0.8, 0)
+		pollen.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.14 * r),
+			NumberSequenceKeypoint.new(0.5, 0.18 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		pollen.Parent = body
+	end
+end
+
+-- 5. HoneyRock (Uncommon - green): cracked stone with golden-orange honey slabs in crevices, dripping amber drops, warm glow
+candyMeteorDecorators.HoneyRock = function(model, body, r, withEffects)
+	local stoneWarm = rgb(168, 150, 132)
+	local stoneDark = rgb(138, 122, 106)
+	local honeyGlow = rgb(255, 198, 42)
+	local honeyAmber = rgb(255, 152, 22)
+
+	buildChunkedShell(model, r, BLOCK, stoneWarm, stoneDark, Vector3.new(1.22, 1.14, 1.18), function(chunk, idx, dir, cf, rad)
+		-- Fractured overlapping rock lip creating visible crevice
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.76 * rad, 0.56 * rad, 0.42 * rad),
+			cf * CFrame.new(0.24 * rad, 0.16 * rad, -0.44 * rad) * A(0.22, 0.35, -0.25),
+			if idx % 2 == 0 then stoneWarm else stoneDark,
+			M.SmoothPlastic
+		)
+
+		-- Glowing golden honeycomb slab nestled in the crack
+		local slabPos = dir * (0.98 * rad)
+		local slabCf = CFrame.lookAt(slabPos, slabPos + dir) * A(0.35, 0.3 * idx, 0.4)
+		local honeySlab = makePart(chunk, BLOCK, Vector3.new(0.52 * rad, 0.44 * rad, 0.38 * rad), slabCf, honeyGlow, M.Neon, 0.08)
+		markPulseCrystal(honeySlab)
+
+		-- Translucent amber honey chunk beside the crevice
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.one * (0.34 * rad),
+			slabCf * CFrame.new(-0.26 * rad, -0.18 * rad, -0.06 * rad) * A(0.4, 0.6, 0.2),
+			honeyAmber,
+			M.SmoothPlastic,
+			0.2,
+			0.14
+		)
+
+		-- Dripping amber honey droplets hanging from ledges
+		if idx <= 4 then
+			local dropPos = dir * (1.14 * rad) + Vector3.new(0.12 * rad, -0.26 * rad, 0)
+			makePart(chunk, BALL, Vector3.new(0.2 * rad, 0.36 * rad, 0.2 * rad), CFrame.new(dropPos), honeyAmber, M.SmoothPlastic, 0.16, 0.18)
+			if idx % 2 == 1 then
+				makePart(chunk, BALL, Vector3.one * (0.14 * rad), CFrame.new(dropPos + Vector3.new(0, -0.26 * rad, 0)), honeyGlow, M.Neon, 0.1)
+			end
+		end
+	end)
+
+	if withEffects then
+		addLight(body, rgb(255, 192, 48), 11 * r, 1.25)
+		local glow = Instance.new("ParticleEmitter")
+		glow.Name = "HoneyGlow"
+		glow.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 236, 130)),
+			ColorSequenceKeypoint.new(1, rgb(255, 168, 32)),
+		})
+		glow.LightEmission = 0.9
+		glow.Rate = 7
+		glow.Lifetime = NumberRange.new(0.9, 1.6)
+		glow.Speed = NumberRange.new(0.7, 1.6)
+		glow.SpreadAngle = Vector2.new(180, 180)
+		glow.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.22 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		glow.Parent = body
+	end
+end
+
+-- 6. AquaCrystal (Rare - blue): smooth cool-grey rock pierced by 6-7 sharp neon cyan crystals, glowing water ring at base, bubbles + PointLight
+candyMeteorDecorators.AquaCrystal = function(model, body, r, withEffects)
+	local rockCool = rgb(134, 152, 172)
+	local rockDeep = rgb(110, 128, 150)
+	local crystalMain = rgb(56, 214, 255)
+	local crystalBright = rgb(132, 246, 255)
+
+	buildChunkedShell(model, r, BALL, rockCool, rockDeep, Vector3.new(1.3, 1.2, 1.26), function(chunk, idx, dir, cf, rad)
+		-- Sculpted cool stone facet
+		makePart(chunk, BLOCK, Vector3.new(0.74 * rad, 0.52 * rad, 0.36 * rad), cf * CFrame.new(-0.18 * rad, -0.1 * rad, -0.44 * rad) * A(0.2, 0.3, -0.25), rockDeep, M.SmoothPlastic)
+
+		-- Primary sharp piercing neon cyan crystal (Wedge + base shaft)
+		local basePos = dir * (0.94 * rad)
+		local spikeLen = (if idx <= 3 then 1.18 else 0.86) * rad
+		local tilt = A(0.18 * ((idx % 3) - 1), 0.22 * (if idx % 2 == 0 then 1 else -1), 0)
+		local spikeCf = CFrame.lookAt(basePos + dir * (spikeLen * 0.36), basePos + dir * (spikeLen * 1.6)) * tilt
+		local shard = makeWedge(chunk, Vector3.new(0.36 * rad, 0.42 * rad, spikeLen), spikeCf, crystalMain, M.Neon, 0.06)
+		markPulseCrystal(shard)
+
+		-- Twin angled side crystal on upper chunks (total 9 crystal spikes across the meteor)
+		if idx <= 3 then
+			local sideCf = spikeCf * CFrame.new(0.28 * rad, -0.04 * rad, 0.22 * rad) * A(0.28, 0.42, 0.15)
+			local sideShard = makeWedge(chunk, Vector3.new(0.24 * rad, 0.28 * rad, spikeLen * 0.72), sideCf, crystalBright, M.Neon, 0.1)
+			markPulseCrystal(sideShard)
+		end
+	end)
+
+	-- Subtle glowing translucent water ring at the base
+	local baseRing = makePart(
+		model,
+		CYL,
+		Vector3.new(0.1 * r, 3.05 * r, 3.05 * r),
+		CFrame.new(0, -1.04 * r, 0) * A(0, 0, math.pi * 0.5),
+		rgb(68, 214, 255),
+		M.Neon,
+		0.48
+	)
+	baseRing.Name = "AquaBaseRing"
+	baseRing.CanQuery = false
+	baseRing.CanTouch = false
+	baseRing.CastShadow = false
+	markPulseCrystal(baseRing)
+
+	if withEffects then
+		addLight(body, rgb(65, 208, 255), 13.5 * r, 1.4)
 		local bubbles = Instance.new("ParticleEmitter")
 		bubbles.Name = "AquaBubbles"
 		bubbles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(185, 248, 255)),
-			ColorSequenceKeypoint.new(0.5, rgb(68, 210, 255)),
-			ColorSequenceKeypoint.new(1, rgb(55, 165, 255)),
+			ColorSequenceKeypoint.new(0, rgb(188, 248, 255)),
+			ColorSequenceKeypoint.new(0.5, rgb(66, 212, 255)),
+			ColorSequenceKeypoint.new(1, rgb(52, 165, 255)),
 		})
 		bubbles.LightEmission = 0.85
-		bubbles.Rate = 10
+		bubbles.Rate = 11
 		bubbles.Lifetime = NumberRange.new(1.0, 1.8)
-		bubbles.Speed = NumberRange.new(1.2, 2.4)
+		bubbles.Speed = NumberRange.new(1.3, 2.6)
 		bubbles.EmissionDirection = Enum.NormalId.Top
 		bubbles.SpreadAngle = Vector2.new(40, 40)
 		bubbles.Acceleration = Vector3.new(0, 3.0, 0)
@@ -406,34 +720,65 @@ candyMeteorDecorators.AquaCrystal = function(model, body, r, withEffects)
 	end
 end
 
--- 7. AmethystGeode: dark angular geode + glowing purple-pink crystal/mushroom clusters + purple glow
+-- 7. AmethystGeode (Epic - purple): dark sharp outer shell cracked open on one side, revealing dense violet-pink neon crystal interior
 candyMeteorDecorators.AmethystGeode = function(model, body, r, withEffects)
-	buildChunkedShell(model, r, BLOCK, rgb(74, 62, 94), rgb(58, 48, 76), Vector3.new(1.24, 1.16, 1.22), function(chunk, idx, dir, _cf, rad)
-		local pos = dir * (1.0 * rad)
-		local look = CFrame.lookAt(pos, pos + dir)
-		-- Main glowing amethyst crystal
-		makePart(chunk, BLOCK, Vector3.new(0.36 * rad, 0.36 * rad, 0.96 * rad), look * CFrame.new(0, 0, -0.32 * rad), rgb(195, 75, 255), M.Neon)
-		-- Pink-violet twin crystal / mushroom cap accent
-		local subCol = if idx % 2 == 0 then rgb(255, 112, 224) else rgb(168, 58, 245)
-		makePart(chunk, BLOCK, Vector3.new(0.28 * rad, 0.28 * rad, 0.66 * rad), look * CFrame.new(0.24 * rad, 0.14 * rad, -0.18 * rad) * A(0.25, -0.35, 0), subCol, M.Neon, 0.08)
-		if idx <= 3 then
-			-- Little glowing mushroom-like cap crystal on top clusters
-			makePart(chunk, BALL, Vector3.new(0.46 * rad, 0.26 * rad, 0.46 * rad), look * CFrame.new(-0.22 * rad, 0.16 * rad, -0.45 * rad), rgb(255, 128, 232), M.Neon)
+	local crustDark = rgb(62, 50, 86)
+	local crustDeep = rgb(44, 34, 66)
+	local crystalViolet = rgb(196, 68, 255)
+	local crystalPink = rgb(255, 108, 226)
+	local crystalDeep = rgb(152, 46, 242)
+
+	buildChunkedShell(model, r, BLOCK, crustDark, crustDeep, Vector3.new(1.22, 1.16, 1.2), function(chunk, idx, dir, cf, rad)
+		if idx == 4 then
+			-- Cracked-open front face: shrink & recess the outer crust to expose a deep glowing geode cavity!
+			local shellPart = chunk.PrimaryPart
+			if shellPart and shellPart:IsA("BasePart") then
+				shellPart.Size = Vector3.new(0.86 * rad, 0.72 * rad, 0.42 * rad)
+				shellPart.CFrame = cf * CFrame.new(0, -0.34 * rad, 0.24 * rad) * A(0.35, 0, 0)
+			end
+			-- Glowing amethyst cavity backdrop
+			local cavity = makePart(chunk, BALL, Vector3.new(1.04 * rad, 0.96 * rad, 0.42 * rad), cf * CFrame.new(0, 0.08 * rad, 0.08 * rad), crystalDeep, M.Neon, 0.14)
+			markPulseCrystal(cavity)
+			-- Dense cluster of 4 sharp amethyst crystal spires bursting out of the open geode
+			local cavityOffsets = {
+				{ Vector3.new(0, 0.18, -0.24), Vector3.new(0.26, 0.28, 0.86), A(0.18, 0, 0), crystalViolet },
+				{ Vector3.new(0.3, 0.04, -0.2), Vector3.new(0.22, 0.24, 0.72), A(0.1, 0.36, 0.2), crystalPink },
+				{ Vector3.new(-0.28, 0.08, -0.18), Vector3.new(0.22, 0.26, 0.76), A(0.16, -0.38, -0.18), crystalViolet },
+				{ Vector3.new(0.06, -0.18, -0.2), Vector3.new(0.2, 0.2, 0.58), A(-0.22, 0.15, 0), crystalPink },
+			}
+			for _, spec in cavityOffsets do
+				local cPart = makeWedge(chunk, spec[2] * rad, cf * CFrame.new(spec[1] * rad) * spec[3], spec[4], M.Neon, 0.04)
+				markPulseCrystal(cPart)
+			end
+		else
+			-- Sharp dark jagged outer ridge wedge
+			makeWedge(chunk, Vector3.new(0.66 * rad, 0.62 * rad, 0.68 * rad), cf * CFrame.new(0.2 * rad, 0.14 * rad, -0.38 * rad) * A(0.25, -0.35, 0.3), crustDeep, M.SmoothPlastic)
+
+			-- Glowing amethyst crystal jutting through outer shell crack
+			local pos = dir * (1.0 * rad)
+			local look = CFrame.lookAt(pos, pos + dir)
+			local mainCry = makeWedge(chunk, Vector3.new(0.34 * rad, 0.36 * rad, 0.96 * rad), look * CFrame.new(0, 0, -0.28 * rad), crystalViolet, M.Neon, 0.04)
+			markPulseCrystal(mainCry)
+
+			local subCol = if idx % 2 == 0 then crystalPink else crystalDeep
+			local subCry = makeWedge(chunk, Vector3.new(0.24 * rad, 0.26 * rad, 0.68 * rad), look * CFrame.new(0.24 * rad, 0.14 * rad, -0.16 * rad) * A(0.24, -0.36, 0.12), subCol, M.Neon, 0.08)
+			markPulseCrystal(subCry)
 		end
 	end)
 
 	if withEffects then
-		addLight(body, rgb(195, 75, 255), 13 * r, 1.45)
+		addLight(body, rgb(195, 75, 255), 15.5 * r, 1.65)
 		local mist = Instance.new("ParticleEmitter")
 		mist.Name = "GeodeGlow"
 		mist.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 150, 255)),
-			ColorSequenceKeypoint.new(1, rgb(165, 55, 255)),
+			ColorSequenceKeypoint.new(0, rgb(255, 165, 255)),
+			ColorSequenceKeypoint.new(0.5, rgb(198, 72, 255)),
+			ColorSequenceKeypoint.new(1, rgb(138, 42, 238)),
 		})
 		mist.LightEmission = 1
-		mist.Rate = 12
+		mist.Rate = 14
 		mist.Lifetime = NumberRange.new(0.8, 1.5)
-		mist.Speed = NumberRange.new(1.2, 2.8)
+		mist.Speed = NumberRange.new(1.3, 3.0)
 		mist.SpreadAngle = Vector2.new(180, 180)
 		mist.Size = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.42 * r),
@@ -443,63 +788,113 @@ candyMeteorDecorators.AmethystGeode = function(model, body, r, withEffects)
 	end
 end
 
--- 8. SolarRelic: luxurious white-and-gold shell with neon gold cracks, visible-from-afar golden aura, and 3 orbiting shards
+-- 8. SolarRelic (Legendary - gold): white-marble & gold carved shell with neon gold runes, TWO counter-rotating thin neon rings,
+-- 4 orbiting golden shards, vertical golden light pillar (Beam + particles), and strong golden PointLight
 candyMeteorDecorators.SolarRelic = function(model, body, r, withEffects)
-	buildChunkedShell(model, r, BLOCK, rgb(248, 246, 238), rgb(236, 230, 214), Vector3.new(1.24, 1.18, 1.22), function(chunk, idx, dir, cf, rad)
-		-- Neon golden crack seam across each shell chunk
-		makePart(chunk, BLOCK, Vector3.new(0.14 * rad, 1.24 * rad, 0.16 * rad), cf * CFrame.new(0, 0, -0.56 * rad) * A(0, 0, 0.45 * (if idx % 2 == 0 then 1 else -1)), rgb(255, 224, 72), M.Neon)
-		-- Luxurious gold trim plate
-		local pos = dir * (1.06 * rad)
-		makePart(chunk, BLOCK, Vector3.new(0.52 * rad, 0.18 * rad, 0.52 * rad), CFrame.lookAt(pos, pos + dir) * A(math.pi * 0.5, 0.4, 0), rgb(255, 204, 48), M.SmoothPlastic, 0, 0.2)
+	local marbleWhite = rgb(248, 245, 236)
+	local marbleWarm = rgb(232, 226, 210)
+	local goldTrim = rgb(255, 202, 46)
+	local neonGold = rgb(255, 232, 86)
+
+	buildChunkedShell(model, r, BLOCK, marbleWhite, marbleWarm, Vector3.new(1.22, 1.18, 1.2), function(chunk, idx, dir, cf, rad)
+		-- Carved gold armor plate
+		local pos = dir * (1.04 * rad)
+		makePart(chunk, BLOCK, Vector3.new(0.62 * rad, 0.18 * rad, 0.62 * rad), CFrame.lookAt(pos, pos + dir) * A(math.pi * 0.5, 0.4, 0), goldTrim, M.SmoothPlastic, 0, 0.22)
+		-- Neon golden rune/crack cross seams
+		local runeA = makePart(chunk, BLOCK, Vector3.new(0.12 * rad, 1.22 * rad, 0.14 * rad), cf * CFrame.new(0, 0, -0.56 * rad) * A(0, 0, 0.48 * (if idx % 2 == 0 then 1 else -1)), neonGold, M.Neon)
+		markPulseCrystal(runeA)
+		local runeB = makePart(chunk, BLOCK, Vector3.new(0.56 * rad, 0.1 * rad, 0.14 * rad), cf * CFrame.new(0.1 * rad, 0.14 * rad, -0.57 * rad) * A(0, 0, -0.35 * (if idx % 2 == 0 then 1 else -1)), rgb(255, 246, 152), M.Neon)
+		markPulseCrystal(runeB)
 	end)
 
-	-- 3 small golden shards that smoothly orbit the meteor (animated client-side in Mining.luau)
+	-- TWO slightly tilted thin neon gold rings that counter-rotate smoothly around the meteor (animated client-side)
+	local ringsFolder = Instance.new("Folder")
+	ringsFolder.Name = "OrbitRings"
+	ringsFolder.Parent = model
+	makeRingModel(ringsFolder, "Ring_1", 1.62 * r, 0.08 * r, 12, 20, -12, 1.15, rgb(255, 224, 72), 0.06)
+	makeRingModel(ringsFolder, "Ring_2", 1.9 * r, 0.07 * r, 12, -22, 16, -0.82, rgb(255, 246, 155), 0.12)
+
+	-- 4 small golden shards smoothly orbiting & bobbing around the meteor
 	local orbitFolder = Instance.new("Folder")
 	orbitFolder.Name = "OrbitShards"
 	orbitFolder.Parent = model
 
-	for i = 1, 3 do
-		local baseAngle = (i - 1) * (math.pi * 2 / 3)
-		local orbitRadius = 1.95 * r
-		local orbitHeight = (0.35 + (i - 2) * 0.28) * r
+	for i = 1, 4 do
+		local baseAngle = (i - 1) * (math.pi * 2 / 4)
+		local orbitRadius = (1.78 + (i % 2) * 0.34) * r
+		local orbitHeight = (0.15 + ((i % 3) - 1) * 0.32) * r
 		local shard = makePart(
 			orbitFolder,
 			BLOCK,
-			Vector3.new(0.28 * r, 0.46 * r, 0.28 * r),
+			Vector3.new(0.24 * r, 0.44 * r, 0.24 * r),
 			CFrame.new(math.cos(baseAngle) * orbitRadius, orbitHeight, math.sin(baseAngle) * orbitRadius) * A(0.4, baseAngle, 0.3),
-			if i % 2 == 1 then rgb(255, 222, 68) else rgb(255, 245, 160),
+			if i % 2 == 1 then rgb(255, 222, 68) else rgb(255, 248, 168),
 			M.Neon
 		)
 		shard.Name = "OrbitShard_" .. tostring(i)
 		shard.CanQuery = false
 		shard.CanTouch = false
 		shard:SetAttribute("OrbitRadius", orbitRadius)
-		shard:SetAttribute("OrbitSpeed", 1.35 + i * 0.12)
+		shard:SetAttribute("OrbitSpeed", 1.25 + i * 0.14)
 		shard:SetAttribute("OrbitAngle", baseAngle)
 		shard:SetAttribute("OrbitHeight", orbitHeight)
-		shard:SetAttribute("OrbitBob", 0.22 * r)
+		shard:SetAttribute("OrbitBob", 0.24 * r)
+		markPulseCrystal(shard)
 	end
 
 	if withEffects then
-		addLight(body, rgb(255, 215, 65), 20 * r, 2.0)
+		addLight(body, rgb(255, 215, 65), 22 * r, 2.15)
 
-		-- Prominent golden sparkle aura visible from afar
+		-- Subtle vertical golden light pillar (Beam between Attachments — zero rbxassetid:// and zero GetBoundingBox bloat)
+		local beamBot = Instance.new("Attachment")
+		beamBot.Name = "SolarBeamBot"
+		beamBot.Position = Vector3.new(0, -0.6 * r, 0)
+		beamBot.Parent = body
+
+		local beamTop = Instance.new("Attachment")
+		beamTop.Name = "SolarBeamTop"
+		beamTop.Position = Vector3.new(0, 7.2 * r, 0)
+		beamTop.Parent = body
+
+		local beam = Instance.new("Beam")
+		beam.Name = "SolarPillar"
+		beam.Attachment0 = beamBot
+		beam.Attachment1 = beamTop
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.Width0 = 2.0 * r
+		beam.Width1 = 0.65 * r
+		beam.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 224, 72)),
+			ColorSequenceKeypoint.new(0.55, rgb(255, 242, 145)),
+			ColorSequenceKeypoint.new(1, rgb(255, 255, 220)),
+		})
+		beam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.72),
+			NumberSequenceKeypoint.new(0.35, 0.8),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		beam.Parent = body
+
+		-- Prominent golden sparkle pillar + aura visible from afar
 		local aura = Instance.new("ParticleEmitter")
 		aura.Name = "SolarAura"
 		aura.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 215)),
+			ColorSequenceKeypoint.new(0, rgb(255, 255, 218)),
 			ColorSequenceKeypoint.new(0.45, rgb(255, 215, 52)),
 			ColorSequenceKeypoint.new(1, rgb(255, 165, 25)),
 		})
 		aura.LightEmission = 1
 		aura.Rate = 24
-		aura.Lifetime = NumberRange.new(1.0, 2.0)
-		aura.Speed = NumberRange.new(2.2, 5.2)
-		aura.SpreadAngle = Vector2.new(180, 180)
-		aura.Acceleration = Vector3.new(0, 2.2, 0)
+		aura.Lifetime = NumberRange.new(1.1, 2.1)
+		aura.Speed = NumberRange.new(2.4, 5.2)
+		aura.EmissionDirection = Enum.NormalId.Top
+		aura.SpreadAngle = Vector2.new(38, 38)
+		aura.Acceleration = Vector3.new(0, 2.6, 0)
 		aura.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.62 * r),
-			NumberSequenceKeypoint.new(0.6, 0.42 * r),
+			NumberSequenceKeypoint.new(0, 0.54 * r),
+			NumberSequenceKeypoint.new(0.6, 0.36 * r),
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		aura.Parent = body

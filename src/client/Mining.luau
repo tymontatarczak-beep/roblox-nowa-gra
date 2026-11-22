@@ -1,7 +1,11 @@
 --!strict
--- Client-side mining feedback: meteor shake + white flash on every hit,
--- plus smooth client-side orbiting shards (SolarRelic) and pulsing cores (AmethystGeode).
+-- Client-side meteor presentation & mining feedback (smooth 60 FPS):
+-- 1. Local ProximityPrompt hiding while mining a meteor or while in Carry Mode.
+-- 2. Distance-culled Idle animations (Rare/Epic/Legendary pulsing lights & crystals, SolarRelic counter-rotating rings & orbiting shards, progressive Core glow as HP drops).
+-- 3. Punchy damped-spring hit shake (zero drift), crisp white hit flash, and rarity-colored chip/spark bursts.
+-- 4. Smooth 60 FPS parabolic flying/spinning/shrinking ShellChunk debris with dust/sparks, plus 0-HP rarity shockwave ring & spark explosion.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -12,107 +16,893 @@ local RigPoseController = require(script.Parent.RigPoseController)
 
 local Mining = {}
 
-local shaking: { [Model]: boolean } = {}
-local activeMeteors: { [Model]: boolean } = {}
+local localPlayer = Players.LocalPlayer
+local rng = Random.new()
 
-local function shake(meteor: Model)
-	if shaking[meteor] then
-		return
+local IDLE_CULL_DIST = 145
+local LEGENDARY_CULL_DIST = 215
+local GRAVITY = Vector3.new(0, -34, 0)
+
+type LightEntry = {
+	light: PointLight,
+	baseBrightness: number,
+	baseRange: number,
+	isCore: boolean,
+}
+
+type CrystalEntry = {
+	part: BasePart,
+	baseColor: Color3,
+	baseTransparency: number,
+}
+
+type RingEntry = {
+	model: Model,
+	speed: number,
+	tiltCf: CFrame,
+}
+
+type ShardEntry = {
+	part: BasePart,
+	radius: number,
+	speed: number,
+	baseAngle: number,
+	baseHeight: number,
+	bobAmp: number,
+}
+
+type MeteorRecord = {
+	model: Model,
+	body: BasePart,
+	rarity: MeteorConfig.Rarity,
+	rarityColor: Color3,
+	phaseOffset: number,
+	lights: { LightEntry },
+	pulseCrystals: { CrystalEntry },
+	pulseCorePart: BasePart?,
+	pulseCoreBaseSize: Vector3?,
+	coreGlowLight: PointLight?,
+	coreGlowBaseBrightness: number,
+	coreGlowBaseRange: number,
+	orbitRings: { RingEntry },
+	orbitShards: { ShardEntry },
+	connections: { RBXScriptConnection },
+}
+
+type ShakeState = {
+	origin: CFrame,
+	elapsed: number,
+	duration: number,
+	dirX: number,
+	dirZ: number,
+}
+
+type DebrisPartEntry = {
+	part: BasePart,
+	baseSize: Vector3,
+	relPos: Vector3,
+	relRot: CFrame,
+}
+
+type FlyingDebris = {
+	container: Instance,
+	parts: { DebrisPartEntry },
+	pos: Vector3,
+	vel: Vector3,
+	rot: CFrame,
+	angVel: Vector3,
+	elapsed: number,
+	duration: number,
+}
+
+local activeMeteors: { [Model]: MeteorRecord } = {}
+local activeShakes: { [Model]: ShakeState } = {}
+local flyingDebris: { FlyingDebris } = {}
+local handledBrokenChunks: { [Instance]: boolean } = {}
+
+local currentlyMinedMeteor: Model? = nil
+local isCarrying: boolean = false
+local debrisFolder: Folder
+
+-- ============================================================================
+-- LOCAL PROXIMITY PROMPT VISIBILITY (Mining + Carry Mode)
+-- ============================================================================
+
+local function isMeteorAlive(meteor: Model): boolean
+	if not meteor.Parent or not CollectionService:HasTag(meteor, MeteorConfig.Tag) then
+		return false
 	end
-	shaking[meteor] = true
-	local origin = meteor:GetPivot()
-	task.spawn(function()
-		for _ = 1, 4 do
-			if not meteor.Parent then
-				break
-			end
-			meteor:PivotTo(origin * CFrame.new(math.random() * 0.44 - 0.22, 0, math.random() * 0.44 - 0.22))
-			task.wait(0.04)
-		end
-		if meteor.Parent then
-			meteor:PivotTo(origin)
-		end
-		shaking[meteor] = nil
-	end)
+	local hp = meteor:GetAttribute("HP")
+	return type(hp) == "number" and hp > 0
 end
 
-local function flash(meteor: Model)
+local function updateMeteorPrompt(meteor: Model)
+	local body = meteor.PrimaryPart
+	if not body then
+		return
+	end
+	local prompt = body:FindFirstChild("MinePrompt")
+	if not (prompt and prompt:IsA("ProximityPrompt")) then
+		return
+	end
+	if not isMeteorAlive(meteor) then
+		prompt.Enabled = false
+		return
+	end
+	prompt.Enabled = (not isCarrying) and (currentlyMinedMeteor ~= meteor)
+end
+
+local function refreshAllMeteorPrompts()
+	for meteor in activeMeteors do
+		updateMeteorPrompt(meteor)
+	end
+end
+
+local function setCurrentlyMined(target: Model?)
+	local prev = currentlyMinedMeteor
+	currentlyMinedMeteor = target
+	if prev and prev ~= target and prev.Parent then
+		updateMeteorPrompt(prev)
+	end
+	if target and target.Parent then
+		updateMeteorPrompt(target)
+	end
+end
+
+-- ============================================================================
+-- LOCAL FLYING DEBRIS (60 FPS arc + spin + shrink + dust/sparks)
+-- ============================================================================
+
+local function hideOriginalChunk(chunk: Model)
+	for _, desc in chunk:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.Transparency = 1
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
+end
+
+local function spawnChunkDebris(chunk: Model, meteor: Model, rarityColor: Color3, isFinalBreak: boolean)
+	if handledBrokenChunks[chunk] then
+		return
+	end
+	handledBrokenChunks[chunk] = true
+	task.delay(1.2, function()
+		handledBrokenChunks[chunk] = nil
+	end)
+
+	local body = meteor.PrimaryPart
+	local meteorCf = if body then body.CFrame else meteor:GetPivot()
+
+	-- Clone before hiding original so all original colors, shapes, and transparencies are preserved
+	local clone = chunk:Clone()
+	hideOriginalChunk(chunk)
+
+	local parts: { DebrisPartEntry } = {}
+	local sumPos = Vector3.zero
+	local baseParts: { BasePart } = {}
+
+	for _, desc in clone:GetDescendants() do
+		if desc:IsA("BasePart") and desc.Transparency < 0.99 then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+			desc.CastShadow = false
+			table.insert(baseParts, desc)
+			sumPos += desc.Position
+		elseif desc:IsA("BasePart") then
+			desc:Destroy()
+		end
+	end
+
+	if #baseParts == 0 then
+		clone:Destroy()
+		return
+	end
+
+	local centerPos = sumPos / #baseParts
+	for _, p in baseParts do
+		table.insert(parts, {
+			part = p,
+			baseSize = p.Size,
+			relPos = p.Position - centerPos,
+			relRot = p.CFrame.Rotation,
+		})
+	end
+
+	clone.Name = "DebrisChunk"
+	clone.Parent = debrisFolder
+
+	-- Trail dust & rarity sparks while flying
+	local emitterHost = baseParts[1]
+	local dust = Instance.new("ParticleEmitter")
+	dust.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1):Lerp(rarityColor, 0.55)),
+		ColorSequenceKeypoint.new(1, rarityColor),
+	})
+	dust.LightEmission = 0.75
+	dust.Rate = 28
+	dust.Lifetime = NumberRange.new(0.18, 0.34)
+	dust.Speed = NumberRange.new(1.5, 4.5)
+	dust.SpreadAngle = Vector2.new(180, 180)
+	dust.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.24),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	dust.Parent = emitterHost
+	dust:Emit(6)
+
+	local rawDir = chunk:GetAttribute("OutDir")
+	local outDir: Vector3
+	if typeof(rawDir) == "Vector3" and rawDir.Magnitude > 0.01 then
+		outDir = meteorCf:VectorToWorldSpace(rawDir).Unit
+	else
+		local diff = centerPos - meteorCf.Position
+		outDir = if diff.Magnitude > 0.01 then diff.Unit else Vector3.new(0, 1, 0)
+	end
+
+	local horizSpeed = if isFinalBreak then rng:NextNumber(13, 19) else rng:NextNumber(8, 12.5)
+	local upSpeed = if isFinalBreak then rng:NextNumber(10, 15.5) else rng:NextNumber(8, 12)
+	local vel = outDir * horizSpeed + Vector3.new(rng:NextNumber(-2.2, 2.2), upSpeed, rng:NextNumber(-2.2, 2.2))
+
+	table.insert(flyingDebris, {
+		container = clone,
+		parts = parts,
+		pos = centerPos,
+		vel = vel,
+		rot = CFrame.new(),
+		angVel = Vector3.new(rng:NextNumber(-9.5, 9.5), rng:NextNumber(-9.5, 9.5), rng:NextNumber(-9.5, 9.5)),
+		elapsed = 0,
+		duration = if isFinalBreak then 0.6 else 0.55,
+	})
+end
+
+local function spawnFallbackBreakDebris(meteorPos: Vector3, rarityColor: Color3, accentColor: Color3, size: number)
+	local count = 6
+	for i = 1, count do
+		local angle = (i - 1) * (math.pi * 2 / count) + rng:NextNumber(-0.25, 0.25)
+		local outDir = Vector3.new(math.cos(angle), rng:NextNumber(0.35, 0.85), math.sin(angle)).Unit
+		local p = Instance.new("Part")
+		p.Name = "DebrisShard"
+		p.Shape = Enum.PartType.Block
+		local shardSize = Vector3.new(rng:NextNumber(0.45, 0.78), rng:NextNumber(0.4, 0.7), rng:NextNumber(0.45, 0.78)) * size
+		p.Size = shardSize
+		p.Color = if i % 2 == 0 then accentColor else rarityColor
+		p.Material = if i % 2 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.CFrame = CFrame.new(meteorPos + outDir * (0.7 * size))
+		p.Parent = debrisFolder
+
+		table.insert(flyingDebris, {
+			container = p,
+			parts = {
+				{
+					part = p,
+					baseSize = shardSize,
+					relPos = Vector3.zero,
+					relRot = CFrame.Angles(rng:NextNumber(0, 3), rng:NextNumber(0, 3), rng:NextNumber(0, 3)),
+				},
+			},
+			pos = p.Position,
+			vel = outDir * rng:NextNumber(11, 17) + Vector3.new(0, rng:NextNumber(8, 13), 0),
+			rot = CFrame.new(),
+			angVel = Vector3.new(rng:NextNumber(-10, 10), rng:NextNumber(-10, 10), rng:NextNumber(-10, 10)),
+			elapsed = 0,
+			duration = 0.55,
+		})
+	end
+end
+
+local function updateFlyingDebris(dt: number)
+	for i = #flyingDebris, 1, -1 do
+		local d = flyingDebris[i]
+		d.elapsed += dt
+		local alpha = d.elapsed / d.duration
+		if alpha >= 1 or not d.container.Parent then
+			if d.container.Parent then
+				d.container:Destroy()
+			end
+			table.remove(flyingDebris, i)
+			continue
+		end
+
+		d.vel += GRAVITY * dt
+		d.pos += d.vel * dt
+		d.rot *= CFrame.Angles(d.angVel.X * dt, d.angVel.Y * dt, d.angVel.Z * dt)
+
+		-- Stays chunky briefly, then shrinks smoothly down to 0
+		local scale = math.max(0.015, 1 - (alpha ^ 1.75))
+		local centerCf = CFrame.new(d.pos) * d.rot
+		for _, entry in d.parts do
+			entry.part.Size = entry.baseSize * scale
+			entry.part.CFrame = centerCf * CFrame.new(entry.relPos * scale) * entry.relRot
+		end
+	end
+end
+
+-- ============================================================================
+-- HIT EFFECTS (Punchy Spring Shake, White Flash, Rarity Chips & Sparks)
+-- ============================================================================
+
+local function triggerShake(meteor: Model)
+	local existing = activeShakes[meteor]
+	local angle = rng:NextNumber(0, math.pi * 2)
+	if existing then
+		-- Reuse original unshaken pivot so rapid hits never cause position drift
+		existing.elapsed = 0
+		existing.dirX = math.cos(angle)
+		existing.dirZ = math.sin(angle)
+		return
+	end
+	activeShakes[meteor] = {
+		origin = meteor:GetPivot(),
+		elapsed = 0,
+		duration = 0.22,
+		dirX = math.cos(angle),
+		dirZ = math.sin(angle),
+	}
+end
+
+local function updateShakes(dt: number)
+	for meteor, st in activeShakes do
+		if not meteor.Parent then
+			activeShakes[meteor] = nil
+			continue
+		end
+		st.elapsed += dt
+		if st.elapsed >= st.duration then
+			meteor:PivotTo(st.origin)
+			activeShakes[meteor] = nil
+			continue
+		end
+		local progress = st.elapsed / st.duration
+		local decay = math.exp(-st.elapsed * 13.5) * (1 - progress)
+		local wave = math.sin(st.elapsed * 64)
+		local offset = Vector3.new(st.dirX * wave * 0.36 * decay, math.abs(wave) * 0.1 * decay, st.dirZ * wave * 0.36 * decay)
+		local tilt = CFrame.Angles(st.dirZ * wave * 0.065 * decay, 0, -st.dirX * wave * 0.065 * decay)
+		meteor:PivotTo(st.origin * CFrame.new(offset) * tilt)
+	end
+end
+
+local function triggerHitFlash(meteor: Model)
+	local old = meteor:FindFirstChild("HitFlash")
+	if old then
+		old:Destroy()
+	end
 	local highlight = Instance.new("Highlight")
+	highlight.Name = "HitFlash"
 	highlight.FillColor = Color3.new(1, 1, 1)
-	highlight.FillTransparency = 0.3
+	highlight.FillTransparency = 0.2
 	highlight.OutlineTransparency = 1
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.Parent = meteor
-	local tween = TweenService:Create(highlight, TweenInfo.new(0.2), { FillTransparency = 1 })
+
+	local tween = TweenService:Create(highlight, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		FillTransparency = 1,
+	})
 	tween:Play()
 	tween.Completed:Once(function()
-		highlight:Destroy()
+		if highlight.Parent then
+			highlight:Destroy()
+		end
 	end)
 end
 
-local function trackMeteor(inst: Instance)
-	if inst:IsA("Model") then
-		activeMeteors[inst] = true
+local function emitHitParticles(meteor: Model)
+	local body = meteor.PrimaryPart
+	if not body then
+		return
 	end
+	local rawRarity = meteor:GetAttribute("Rarity")
+	local rarityColor = MeteorConfig.GetRarityColor(if type(rawRarity) == "string" then rawRarity :: MeteorConfig.Rarity else nil)
+	local brightColor = rarityColor:Lerp(Color3.new(1, 1, 1), 0.55)
+
+	local chips = body:FindFirstChild("ClientHitChips") :: ParticleEmitter?
+	if not chips then
+		chips = Instance.new("ParticleEmitter")
+		chips.Name = "ClientHitChips"
+		chips.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, brightColor),
+			ColorSequenceKeypoint.new(1, rarityColor),
+		})
+		chips.LightEmission = 0.35
+		chips.Rate = 0
+		chips.Lifetime = NumberRange.new(0.24, 0.48)
+		chips.Speed = NumberRange.new(9, 19)
+		chips.SpreadAngle = Vector2.new(135, 135)
+		chips.Acceleration = Vector3.new(0, -38, 0)
+		chips.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.28),
+			NumberSequenceKeypoint.new(0.65, 0.18),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		chips.Parent = body
+	end
+
+	local sparks = body:FindFirstChild("ClientHitSparks") :: ParticleEmitter?
+	if not sparks then
+		sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "ClientHitSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.45, brightColor),
+			ColorSequenceKeypoint.new(1, rarityColor),
+		})
+		sparks.LightEmission = 1
+		sparks.Rate = 0
+		sparks.Lifetime = NumberRange.new(0.16, 0.34)
+		sparks.Speed = NumberRange.new(13, 25)
+		sparks.SpreadAngle = Vector2.new(165, 165)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.34),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Parent = body
+	end
+
+	chips:Emit(9)
+	sparks:Emit(14)
 end
+
+-- ============================================================================
+-- FINAL BREAK VFX (0 HP: Rarity Shockwave Ring on Ground + Spark Explosion)
+-- ============================================================================
+
+local function playFinalBreakEffect(
+	meteorPos: Vector3,
+	groundY: number,
+	rarityStr: string,
+	accentColor: Color3,
+	size: number,
+	hasShellChunks: boolean
+)
+	local rarityColor = MeteorConfig.GetRarityColor(rarityStr :: MeteorConfig.Rarity)
+	local scaleMult = if rarityStr == "Legendary" then 1.35 elseif rarityStr == "Epic" then 1.2 else 1.0
+
+	-- 1. Fast-expanding & fading neon shockwave ring on the ground in exact rarity color
+	local ring = Instance.new("Part")
+	ring.Name = "BreakShockwaveRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Material = Enum.Material.Neon
+	ring.Color = rarityColor
+	ring.Transparency = 0.08
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	local startDiam = math.max(2.0, 2.2 * size)
+	local endDiam = math.max(10.5, 12.8 * size * scaleMult)
+	ring.Size = Vector3.new(0.28, startDiam, startDiam)
+	ring.CFrame = CFrame.new(meteorPos.X, groundY + 0.18, meteorPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
+	ring.Parent = debrisFolder
+
+	TweenService:Create(ring, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.08, endDiam, endDiam),
+		Transparency = 1,
+	}):Play()
+
+	-- Inner bright flash ring for crisp impact punch
+	local innerRing = Instance.new("Part")
+	innerRing.Name = "BreakShockwaveInner"
+	innerRing.Shape = Enum.PartType.Cylinder
+	innerRing.Material = Enum.Material.Neon
+	innerRing.Color = rarityColor:Lerp(Color3.new(1, 1, 1), 0.65)
+	innerRing.Transparency = 0.15
+	innerRing.Anchored = true
+	innerRing.CanCollide = false
+	innerRing.CanQuery = false
+	innerRing.CanTouch = false
+	innerRing.CastShadow = false
+	innerRing.Size = Vector3.new(0.18, startDiam * 0.75, startDiam * 0.75)
+	innerRing.CFrame = CFrame.new(meteorPos.X, groundY + 0.24, meteorPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
+	innerRing.Parent = debrisFolder
+
+	TweenService:Create(innerRing, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.06, endDiam * 0.72, endDiam * 0.72),
+		Transparency = 1,
+	}):Play()
+
+	-- 2. Bright spark explosion at center revealing the Core
+	local anchor = Instance.new("Part")
+	anchor.Name = "BreakSparkBurst"
+	anchor.Size = Vector3.one
+	anchor.CFrame = CFrame.new(meteorPos)
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Parent = debrisFolder
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.35, rarityColor:Lerp(Color3.new(1, 1, 1), 0.35)),
+		ColorSequenceKeypoint.new(1, rarityColor),
+	})
+	sparks.LightEmission = 1
+	sparks.Rate = 0
+	sparks.Lifetime = NumberRange.new(0.35, 0.72)
+	sparks.Speed = NumberRange.new(14, 28)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Acceleration = Vector3.new(0, -18, 0)
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.78 * size),
+		NumberSequenceKeypoint.new(0.5, 0.42 * size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparks.Parent = anchor
+	sparks:Emit(if rarityStr == "Legendary" then 42 elseif rarityStr == "Epic" then 34 else 28)
+
+	local flashLight = Instance.new("PointLight")
+	flashLight.Color = rarityColor
+	flashLight.Range = 16 * size * scaleMult
+	flashLight.Brightness = 3.2 * scaleMult
+	flashLight.Parent = anchor
+	TweenService:Create(flashLight, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Brightness = 0,
+		Range = 4,
+	}):Play()
+
+	-- Fallback rock debris burst for Zone 2..5 meteors that don't use ShellChunks
+	if not hasShellChunks then
+		spawnFallbackBreakDebris(meteorPos, rarityColor, accentColor, size)
+	end
+
+	task.delay(0.48, function()
+		if ring.Parent then
+			ring:Destroy()
+		end
+		if innerRing.Parent then
+			innerRing:Destroy()
+		end
+	end)
+	task.delay(0.95, function()
+		if anchor.Parent then
+			anchor:Destroy()
+		end
+	end)
+end
+
+-- ============================================================================
+-- METEOR TRACKING & 60 FPS IDLE ANIMATIONS (Distance-Culled)
+-- ============================================================================
 
 local function untrackMeteor(inst: Instance)
-	if inst:IsA("Model") then
-		activeMeteors[inst] = nil
+	if not inst:IsA("Model") then
+		return
 	end
-end
-
-local function updateAmbientEffects(now: number)
-	for meteor in activeMeteors do
-		if not meteor.Parent then
-			activeMeteors[meteor] = nil
-			continue
-		end
-		local body = meteor.PrimaryPart
-		if not body then
-			continue
-		end
-
-		-- Smoothly orbit floating shards (e.g. SolarRelic golden shards)
-		local orbitFolder = meteor:FindFirstChild("OrbitShards")
-		if orbitFolder then
-			local center = body.Position
-			for _, shard in orbitFolder:GetChildren() do
-				if shard:IsA("BasePart") then
-					local radius = shard:GetAttribute("OrbitRadius")
-					local speed = shard:GetAttribute("OrbitSpeed")
-					local baseAngle = shard:GetAttribute("OrbitAngle")
-					local baseHeight = shard:GetAttribute("OrbitHeight")
-					local bobAmp = shard:GetAttribute("OrbitBob")
-					if type(radius) == "number" and type(speed) == "number" and type(baseAngle) == "number" then
-						local h = if type(baseHeight) == "number" then baseHeight else 0.4
-						local bob = if type(bobAmp) == "number" then bobAmp else 0.22
-						local angle = baseAngle + now * speed
-						local yOff = h + math.sin(now * 2.4 + baseAngle) * bob
-						local pos = center + Vector3.new(math.cos(angle) * radius, yOff, math.sin(angle) * radius)
-						shard.CFrame = CFrame.new(pos) * CFrame.Angles(now * 1.3 + baseAngle, angle + math.pi * 0.5, math.sin(now * 1.7 + baseAngle) * 0.45)
+	local rec = activeMeteors[inst]
+	if rec then
+		-- If the meteor was just destroyed (HP <= 0), ensure any remaining unbroken chunks still launch explosively
+		local hp = inst:GetAttribute("HP")
+		if type(hp) == "number" and hp <= 0 and inst.Parent then
+			local shellFolder = inst:FindFirstChild("ShellChunks")
+			if shellFolder then
+				for _, chunk in shellFolder:GetChildren() do
+					if chunk:IsA("Model") and not handledBrokenChunks[chunk] then
+						spawnChunkDebris(chunk, inst, rec.rarityColor, true)
 					end
 				end
 			end
 		end
 
-		-- Subtle glow pulse on pulsing cores (e.g. AmethystGeode)
-		local core = meteor:FindFirstChild("Core")
-		if core then
-			local pulsePart = core:FindFirstChild("PulseCorePart")
-			if pulsePart and pulsePart:IsA("BasePart") then
-				local baseSize = pulsePart:GetAttribute("BaseSize")
-				if typeof(baseSize) == "Vector3" then
-					local scale = 1 + 0.08 * math.sin(now * 4.2)
-					pulsePart.Size = baseSize * scale
+		for _, conn in rec.connections do
+			conn:Disconnect()
+		end
+		activeMeteors[inst] = nil
+	end
+	activeShakes[inst] = nil
+	if currentlyMinedMeteor == inst then
+		currentlyMinedMeteor = nil
+	end
+end
+
+local function trackMeteor(inst: Instance)
+	if not inst:IsA("Model") or activeMeteors[inst] then
+		return
+	end
+	local body = inst.PrimaryPart
+	if not body then
+		return
+	end
+
+	local rawRarity = inst:GetAttribute("Rarity")
+	local rarity: MeteorConfig.Rarity = if type(rawRarity) == "string" then rawRarity :: MeteorConfig.Rarity else "Common"
+	local rarityColor = MeteorConfig.GetRarityColor(rarity)
+
+	local connections: { RBXScriptConnection } = {}
+	local lights: { LightEntry } = {}
+	local pulseCrystals: { CrystalEntry } = {}
+	local orbitRings: { RingEntry } = {}
+	local orbitShards: { ShardEntry } = {}
+
+	local core = inst:FindFirstChild("Core")
+	local pulseCorePart: BasePart? = nil
+	local pulseCoreBaseSize: Vector3? = nil
+	local coreGlowLight: PointLight? = nil
+	local coreGlowBaseBrightness = 0
+	local coreGlowBaseRange = 7
+
+	-- Cache lights & pulse crystals once (no GetDescendants in RenderStepped!)
+	for _, desc in inst:GetDescendants() do
+		if desc:IsA("PointLight") then
+			local baseB = desc:GetAttribute("BaseBrightness")
+			local baseR = desc:GetAttribute("BaseRange")
+			local bVal = if type(baseB) == "number" then baseB else desc.Brightness
+			local rVal = if type(baseR) == "number" then baseR else desc.Range
+			local isCoreLight = core ~= nil and desc:IsDescendantOf(core)
+			table.insert(lights, {
+				light = desc,
+				baseBrightness = bVal,
+				baseRange = rVal,
+				isCore = isCoreLight,
+			})
+			if isCoreLight and not coreGlowLight then
+				coreGlowLight = desc
+				coreGlowBaseBrightness = bVal
+				coreGlowBaseRange = rVal
+			end
+		elseif desc:IsA("BasePart") and desc:GetAttribute("PulseCrystal") == true then
+			local baseCol = desc:GetAttribute("BaseColor")
+			local baseTr = desc:GetAttribute("BaseTransparency")
+			table.insert(pulseCrystals, {
+				part = desc,
+				baseColor = if typeof(baseCol) == "Color3" then baseCol else desc.Color,
+				baseTransparency = if type(baseTr) == "number" then baseTr else desc.Transparency,
+			})
+		end
+	end
+
+	-- Ensure every Core has a PointLight so inner glow can smoothly intensify as HP drops
+	if core and core:IsA("Model") then
+		local pCore = core:FindFirstChild("PulseCorePart")
+		if pCore and pCore:IsA("BasePart") then
+			pulseCorePart = pCore
+			local bSize = pCore:GetAttribute("BaseSize")
+			pulseCoreBaseSize = if typeof(bSize) == "Vector3" then bSize else pCore.Size
+		end
+		if not coreGlowLight and core.PrimaryPart then
+			local innerLight = Instance.new("PointLight")
+			innerLight.Name = "ClientCoreGlow"
+			innerLight.Color = rarityColor:Lerp(Color3.new(1, 1, 1), 0.35)
+			innerLight.Brightness = 0
+			innerLight.Range = 5
+			innerLight.Parent = core.PrimaryPart
+			coreGlowLight = innerLight
+			coreGlowBaseBrightness = 0
+			coreGlowBaseRange = 5
+		end
+	end
+
+	-- Cache SolarRelic counter-rotating rings
+	local ringsFolder = inst:FindFirstChild("OrbitRings")
+	if ringsFolder then
+		for _, ring in ringsFolder:GetChildren() do
+			if ring:IsA("Model") and ring.PrimaryPart then
+				local speed = ring:GetAttribute("RingSpeed")
+				local tiltX = ring:GetAttribute("TiltX")
+				local tiltZ = ring:GetAttribute("TiltZ")
+				table.insert(orbitRings, {
+					model = ring,
+					speed = if type(speed) == "number" then speed else 1.0,
+					tiltCf = CFrame.Angles(
+						if type(tiltX) == "number" then tiltX else 0,
+						0,
+						if type(tiltZ) == "number" then tiltZ else 0
+					),
+				})
+			end
+		end
+	end
+
+	-- Cache SolarRelic orbiting shards
+	local orbitFolder = inst:FindFirstChild("OrbitShards")
+	if orbitFolder then
+		for _, shard in orbitFolder:GetChildren() do
+			if shard:IsA("BasePart") then
+				local radius = shard:GetAttribute("OrbitRadius")
+				local speed = shard:GetAttribute("OrbitSpeed")
+				local baseAngle = shard:GetAttribute("OrbitAngle")
+				local baseHeight = shard:GetAttribute("OrbitHeight")
+				local bobAmp = shard:GetAttribute("OrbitBob")
+				if type(radius) == "number" and type(speed) == "number" and type(baseAngle) == "number" then
+					table.insert(orbitShards, {
+						part = shard,
+						radius = radius,
+						speed = speed,
+						baseAngle = baseAngle,
+						baseHeight = if type(baseHeight) == "number" then baseHeight else 0.35,
+						bobAmp = if type(bobAmp) == "number" then bobAmp else 0.22,
+					})
 				end
 			end
 		end
 	end
+
+	-- Hook ShellChunks for instant 60 FPS local break-off debris
+	local shellFolder = inst:FindFirstChild("ShellChunks")
+	if shellFolder then
+		for _, chunk in shellFolder:GetChildren() do
+			if chunk:IsA("Model") then
+				if chunk:GetAttribute("Broken") == true then
+					hideOriginalChunk(chunk)
+				else
+					table.insert(
+						connections,
+						chunk:GetAttributeChangedSignal("Broken"):Connect(function()
+							if chunk:GetAttribute("Broken") == true then
+								local isFinal = chunk:GetAttribute("FinalBreak") == true
+								spawnChunkDebris(chunk, inst, rarityColor, isFinal)
+							end
+						end)
+					)
+				end
+			end
+		end
+	end
+
+	-- Guard if MinePrompt is parented slightly after the tag replicates
+	table.insert(
+		connections,
+		body.ChildAdded:Connect(function(child)
+			if child.Name == "MinePrompt" then
+				updateMeteorPrompt(inst)
+			end
+		end)
+	)
+
+	activeMeteors[inst] = {
+		model = inst,
+		body = body,
+		rarity = rarity,
+		rarityColor = rarityColor,
+		phaseOffset = rng:NextNumber(0, math.pi * 2),
+		lights = lights,
+		pulseCrystals = pulseCrystals,
+		pulseCorePart = pulseCorePart,
+		pulseCoreBaseSize = pulseCoreBaseSize,
+		coreGlowLight = coreGlowLight,
+		coreGlowBaseBrightness = coreGlowBaseBrightness,
+		coreGlowBaseRange = coreGlowBaseRange,
+		orbitRings = orbitRings,
+		orbitShards = orbitShards,
+		connections = connections,
+	}
+
+	updateMeteorPrompt(inst)
 end
+
+local function updateAmbientEffects(now: number)
+	local cam = workspace.CurrentCamera
+	local camPos = if cam then cam.CFrame.Position else nil
+
+	for meteor, rec in activeMeteors do
+		if not meteor.Parent or not rec.body.Parent then
+			untrackMeteor(meteor)
+			continue
+		end
+
+		local center = rec.body.Position
+		if camPos then
+			local maxDist = if rec.rarity == "Legendary" then LEGENDARY_CULL_DIST else IDLE_CULL_DIST
+			if (center - camPos).Magnitude > maxDist then
+				continue
+			end
+		end
+
+		local phase = now + rec.phaseOffset
+		local isHighTier = rec.rarity == "Rare" or rec.rarity == "Epic" or rec.rarity == "Legendary"
+
+		-- Calculate damage progress (0 = full HP, 1 = nearly broken) for progressive Core glow
+		local hp = meteor:GetAttribute("HP")
+		local maxHp = meteor:GetAttribute("MaxHP")
+		local damageRatio = 0
+		if type(hp) == "number" and type(maxHp) == "number" and maxHp > 0 then
+			damageRatio = math.clamp(1 - (hp / maxHp), 0, 1)
+		end
+
+		-- 1. Subtle PointLight pulsing on Rare/Epic/Legendary + intensifying Core glow as HP drops
+		local pulseWave = math.sin(phase * 3.1)
+		for _, entry in rec.lights do
+			if not entry.light.Parent then
+				continue
+			end
+			local mult = 1
+			if isHighTier then
+				mult += 0.18 * pulseWave
+			end
+			if entry.isCore and damageRatio > 0.01 then
+				mult += damageRatio * 1.15 + (damageRatio * 0.28 * math.sin(phase * 7.5))
+				entry.light.Range = entry.baseRange * (1 + damageRatio * 0.45)
+			end
+			entry.light.Brightness = entry.baseBrightness * mult
+		end
+
+		-- Client-only inner glow ramp for Common/Uncommon cores that had no native PointLight
+		if rec.coreGlowLight and rec.coreGlowBaseBrightness == 0 and rec.coreGlowLight.Parent then
+			if damageRatio > 0.02 then
+				local glowPulse = 1 + 0.2 * math.sin(phase * 7.0)
+				rec.coreGlowLight.Brightness = damageRatio * 1.35 * glowPulse
+				rec.coreGlowLight.Range = 5 + damageRatio * 5.5
+			else
+				rec.coreGlowLight.Brightness = 0
+			end
+		end
+
+		-- 2. Subtle neon crystal shimmer on Rare/Epic/Legendary (and HoneyRock glow)
+		if isHighTier and #rec.pulseCrystals > 0 then
+			local glowAlpha = 0.1 + 0.1 * math.sin(phase * 3.4)
+			for _, cEntry in rec.pulseCrystals do
+				if cEntry.part.Parent then
+					cEntry.part.Color = cEntry.baseColor:Lerp(Color3.new(1, 1, 1), glowAlpha)
+					if cEntry.part.Name == "AquaBaseRing" then
+						cEntry.part.Transparency = cEntry.baseTransparency + 0.12 * math.sin(phase * 2.6)
+					end
+				end
+			end
+		end
+
+		-- 3. SolarRelic (Legendary): TWO counter-rotating thin neon gold rings
+		for _, ring in rec.orbitRings do
+			if ring.model.Parent then
+				ring.model:PivotTo(CFrame.new(center) * ring.tiltCf * CFrame.Angles(0, now * ring.speed, 0))
+			end
+		end
+
+		-- 4. SolarRelic (Legendary): orbiting & gently bobbing golden shards
+		for _, shard in rec.orbitShards do
+			if shard.part.Parent then
+				local angle = shard.baseAngle + now * shard.speed
+				local yOff = shard.baseHeight + math.sin(now * 2.6 + shard.baseAngle) * shard.bobAmp
+				local pos = center + Vector3.new(math.cos(angle) * shard.radius, yOff, math.sin(angle) * shard.radius)
+				shard.part.CFrame = CFrame.new(pos) * CFrame.Angles(now * 1.4 + shard.baseAngle, angle + math.pi * 0.5, math.sin(now * 1.8 + shard.baseAngle) * 0.45)
+			end
+		end
+
+		-- 5. AmethystGeode (Epic): pulsing core orb
+		if rec.pulseCorePart and rec.pulseCoreBaseSize and rec.pulseCorePart.Parent then
+			local scale = 1 + (0.08 + damageRatio * 0.06) * math.sin(phase * 4.4)
+			rec.pulseCorePart.Size = rec.pulseCoreBaseSize * scale
+		end
+	end
+end
+
+-- ============================================================================
+-- INIT
+-- ============================================================================
 
 function Mining.Init()
 	RigPoseController.Init()
+
+	local existingDebris = workspace:FindFirstChild("ClientMeteorDebris")
+	if existingDebris then
+		existingDebris:Destroy()
+	end
+	debrisFolder = Instance.new("Folder")
+	debrisFolder.Name = "ClientMeteorDebris"
+	debrisFolder.Parent = workspace
+
+	isCarrying = localPlayer:GetAttribute("CarriedRockZone") ~= nil
+	localPlayer:GetAttributeChangedSignal("CarriedRockZone"):Connect(function()
+		isCarrying = localPlayer:GetAttribute("CarriedRockZone") ~= nil
+		refreshAllMeteorPrompts()
+	end)
+
+	-- Backup guard: if server clears IsMining attribute, immediately restore prompt on previously mined meteor
+	localPlayer:GetAttributeChangedSignal("IsMining"):Connect(function()
+		if localPlayer:GetAttribute("IsMining") ~= true and currentlyMinedMeteor ~= nil then
+			setCurrentlyMined(nil)
+		end
+	end)
 
 	for _, inst in CollectionService:GetTagged(MeteorConfig.Tag) do
 		trackMeteor(inst)
@@ -120,11 +910,25 @@ function Mining.Init()
 	CollectionService:GetInstanceAddedSignal(MeteorConfig.Tag):Connect(trackMeteor)
 	CollectionService:GetInstanceRemovedSignal(MeteorConfig.Tag):Connect(untrackMeteor)
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt: number)
+		local clampedDt = math.min(dt, 0.05)
+		updateShakes(clampedDt)
+		updateFlyingDebris(clampedDt)
 		updateAmbientEffects(os.clock())
 	end)
 
-	local hitRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("MeteorHit") :: RemoteEvent
+	local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
+
+	local miningStateRemote = remotesFolder:WaitForChild("MiningState") :: RemoteEvent
+	miningStateRemote.OnClientEvent:Connect(function(targetMeteor: Instance?)
+		if typeof(targetMeteor) == "Instance" and targetMeteor:IsA("Model") then
+			setCurrentlyMined(targetMeteor)
+		else
+			setCurrentlyMined(nil)
+		end
+	end)
+
+	local hitRemote = remotesFolder:WaitForChild("MeteorHit") :: RemoteEvent
 	hitRemote.OnClientEvent:Connect(function(meteor: Instance, miningPlayer: Instance?)
 		if typeof(miningPlayer) == "Instance" and miningPlayer:IsA("Player") then
 			RigPoseController.NotifyHit(miningPlayer)
@@ -132,8 +936,26 @@ function Mining.Init()
 		if not meteor:IsA("Model") or not meteor.Parent then
 			return
 		end
-		shake(meteor)
-		flash(meteor)
+		triggerShake(meteor)
+		triggerHitFlash(meteor)
+		emitHitParticles(meteor)
+	end)
+
+	local breakRemote = remotesFolder:WaitForChild("MeteorBreak") :: RemoteEvent
+	breakRemote.OnClientEvent:Connect(function(
+		meteorPos: Vector3,
+		groundY: number,
+		rarityStr: string,
+		accentColor: Color3,
+		size: number,
+		hasShellChunks: boolean
+	)
+		if typeof(meteorPos) ~= "Vector3" or type(groundY) ~= "number" or type(rarityStr) ~= "string" then
+			return
+		end
+		local safeAccent = if typeof(accentColor) == "Color3" then accentColor else MeteorConfig.GetRarityColor(rarityStr :: MeteorConfig.Rarity)
+		local safeSize = if type(size) == "number" then size else 1
+		playFinalBreakEffect(meteorPos, groundY, rarityStr, safeAccent, safeSize, hasShellChunks == true)
 	end)
 end
 

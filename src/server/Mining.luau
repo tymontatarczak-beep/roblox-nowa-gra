@@ -17,18 +17,29 @@ local Mining = {}
 
 local sessions: { [Player]: Model } = {} -- meteor currently mined by each player
 local lastNotice: { [Player]: number } = {}
+local miningStateRemote: RemoteEvent? = nil
+
+local function setMiningTarget(player: Player, meteor: Model?)
+	sessions[player] = meteor
+	if player.Parent then
+		player:SetAttribute("IsMining", meteor ~= nil)
+		if miningStateRemote then
+			miningStateRemote:FireClient(player, meteor)
+		end
+	end
+end
 
 function Mining.Stop(player: Player)
-	sessions[player] = nil
-	if player.Parent then
-		player:SetAttribute("IsMining", false)
-	end
+	setMiningTarget(player, nil)
 end
 
 function Mining.StopAll()
 	for player in sessions do
 		if player.Parent then
 			player:SetAttribute("IsMining", false)
+			if miningStateRemote then
+				miningStateRemote:FireClient(player, nil)
+			end
 		end
 	end
 	table.clear(sessions)
@@ -68,8 +79,7 @@ local function isAlive(meteor: Model): boolean
 end
 
 local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent)
-	sessions[player] = meteor
-	player:SetAttribute("IsMining", true)
+	setMiningTarget(player, meteor)
 
 	-- Auto-equip pickaxe and turn toward the meteor on start
 	PickaxeTool.EnsureEquipped(player)
@@ -105,10 +115,7 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 			task.wait(MeteorConfig.MineTick)
 		end
 		if sessions[player] == meteor then
-			sessions[player] = nil
-			if player.Parent then
-				player:SetAttribute("IsMining", false)
-			end
+			setMiningTarget(player, nil)
 		end
 	end)
 end
@@ -116,6 +123,7 @@ end
 function Mining.Init()
 	local hitRemote = Remotes.Get("MeteorHit")
 	local noticeRemote = Remotes.Get("Notice")
+	miningStateRemote = Remotes.Get("MiningState")
 
 	local function hookPlayer(player: Player)
 		player.CharacterRemoving:Connect(function()

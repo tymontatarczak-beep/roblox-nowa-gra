@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 
 local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
 local MeteorVisuals = require(script.Parent.MeteorVisuals)
+local Remotes = require(script.Parent.Remotes)
 
 local EDGE_MARGIN = 7 -- studs kept free from the edge of the spawn area
 local OBSTACLE_PADDING = 7 -- extra clearance around field decorations
@@ -80,44 +81,25 @@ local function updateHealthbar(model: Model, ratio: number)
 	end
 end
 
-local function ejectShellChunk(chunk: Model, meteorCf: CFrame, duration: number)
+local function ejectShellChunk(chunk: Model, isFinalBreak: boolean)
 	if chunk:GetAttribute("Broken") == true then
 		return
 	end
-	chunk:SetAttribute("Broken", true)
-
-	local rawDir = chunk:GetAttribute("OutDir")
-	local outDir: Vector3
-	if typeof(rawDir) == "Vector3" and rawDir.Magnitude > 0.01 then
-		outDir = meteorCf:VectorToWorldSpace(rawDir).Unit
-	else
-		local pivotPos = chunk:GetPivot().Position
-		local diff = pivotPos - meteorCf.Position
-		outDir = if diff.Magnitude > 0.01 then diff.Unit else Vector3.new(0, 1, 0)
+	if isFinalBreak then
+		chunk:SetAttribute("FinalBreak", true)
 	end
-
-	-- Reparent to workspace so hit-shake on the meteor never jitters flying shell debris
-	chunk.Parent = workspace
-
-	local flyDist = rng:NextNumber(2.6, 3.8)
-	local lift = Vector3.new(0, rng:NextNumber(1.1, 1.9), 0)
-	local travel = outDir * flyDist + lift
-	local spin = CFrame.Angles(rng:NextNumber(-2.4, 2.4), rng:NextNumber(-2.4, 2.4), rng:NextNumber(-2.4, 2.4))
-	local info = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	-- Client detects Broken=true, clones the chunk for silky 60 FPS arc+spin+shrink debris, and hides the original locally.
+	chunk:SetAttribute("Broken", true)
 
 	for _, desc in chunk:GetDescendants() do
 		if desc:IsA("BasePart") then
 			desc.CanCollide = false
 			desc.CanQuery = false
 			desc.CanTouch = false
-			TweenService:Create(desc, info, {
-				CFrame = (desc.CFrame + travel) * spin,
-				Transparency = 1,
-			}):Play()
 		end
 	end
 
-	task.delay(duration + 0.05, function()
+	task.delay(0.65, function()
 		if chunk.Parent then
 			chunk:Destroy()
 		end
@@ -129,9 +111,6 @@ local function breakShellChunksForRatio(model: Model, ratio: number)
 	if not shellFolder then
 		return
 	end
-
-	local body = model.PrimaryPart
-	local meteorCf = if body then body.CFrame else model:GetPivot()
 
 	local targetBroken = 0
 	for _, threshold in CHUNK_BREAK_THRESHOLDS do
@@ -161,7 +140,7 @@ local function breakShellChunksForRatio(model: Model, ratio: number)
 		local pickIdx = rng:NextInteger(1, #intact)
 		local chosen = table.remove(intact, pickIdx)
 		if chosen then
-			ejectShellChunk(chosen, meteorCf, 0.48)
+			ejectShellChunk(chosen, false)
 			brokenCount += 1
 		end
 	end
@@ -264,6 +243,7 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 	model:SetAttribute("MaxHP", maxHp)
 	model:SetAttribute("HP", maxHp)
 	model:SetAttribute("BrokenChunks", 0)
+	model:SetAttribute("GroundY", groundY)
 
 	return model, body, targetCf, cfg, size
 end
@@ -575,19 +555,35 @@ function MeteorSpawner.Damage(model: Model, amount: number): boolean
 		return false
 	end
 
-	CollectionService:RemoveTag(model, MeteorConfig.Tag)
 	local body = model.PrimaryPart
 	local meteorCf = if body then body.CFrame else model:GetPivot()
 
-	-- Pop any remaining shell chunks outward cleanly on final break
+	-- Pop any remaining shell chunks outward explosively BEFORE removing the Meteor tag
+	-- so client chunk listeners fire cleanly on final break.
 	local shellFolder = model:FindFirstChild("ShellChunks")
+	local hasShellChunks = shellFolder ~= nil
 	if shellFolder then
 		for _, child in shellFolder:GetChildren() do
 			if child:IsA("Model") and child:GetAttribute("Broken") ~= true then
-				ejectShellChunk(child, meteorCf, 0.34)
+				ejectShellChunk(child, true)
 			end
 		end
 	end
+
+	CollectionService:RemoveTag(model, MeteorConfig.Tag)
+
+	local rawRarity = model:GetAttribute("Rarity")
+	local rarity = if type(rawRarity) == "string" then rawRarity else "Common"
+	local rawGroundY = model:GetAttribute("GroundY")
+	local groundY = if type(rawGroundY) == "number" then rawGroundY else (meteorCf.Position.Y - 1.4)
+	local rawSize = model:GetAttribute("SizeMultiplier")
+	local size = if type(rawSize) == "number" then rawSize else 1
+	local zone, id = model:GetAttribute("Zone"), model:GetAttribute("MeteorId")
+	local cfg = if type(zone) == "number" and type(id) == "number" then MeteorConfig.Get(zone, id) else nil
+	local accentColor = if cfg then cfg.AccentColor else MeteorConfig.GetRarityColor(rarity :: MeteorConfig.Rarity)
+
+	-- Trigger client-side rarity shockwave ring + spark burst revealing the Core
+	Remotes.Get("MeteorBreak"):FireAllClients(meteorCf.Position, groundY, rarity, accentColor, size, hasShellChunks)
 
 	if body then
 		local prompt = body:FindFirstChild("MinePrompt")
@@ -598,34 +594,51 @@ function MeteorSpawner.Damage(model: Model, amount: number): boolean
 		if gui then
 			gui:Destroy()
 		end
-		local zone, id = model:GetAttribute("Zone"), model:GetAttribute("MeteorId")
-		local cfg = if type(zone) == "number" and type(id) == "number" then MeteorConfig.Get(zone, id) else nil
-		if cfg then
-			local burst = Instance.new("ParticleEmitter")
-			burst.Color = ColorSequence.new(cfg.AccentColor)
-			burst.LightEmission = 1
-			burst.Rate = 0
-			burst.Lifetime = NumberRange.new(0.4, 0.8)
-			burst.Speed = NumberRange.new(12, 24)
-			burst.SpreadAngle = Vector2.new(180, 180)
-			burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 0) })
-			burst.Parent = body
-			burst:Emit(25)
-		end
 	end
+
+	-- Disable collisions immediately; fade out non-chunk visuals cleanly (briefly exposing Core before cleanup)
+	local core = model:FindFirstChild("Core")
 	for _, d in model:GetDescendants() do
+		if shellFolder and d:IsDescendantOf(shellFolder) then
+			continue
+		end
 		if d:IsA("BasePart") then
 			d.CanCollide = false
-			TweenService:Create(d, TweenInfo.new(0.2), { Transparency = 1 }):Play()
+			d.CanQuery = false
+			d.CanTouch = false
+			if not (core and d:IsDescendantOf(core)) then
+				TweenService:Create(d, TweenInfo.new(0.18), { Transparency = 1 }):Play()
+			end
+		elseif d:IsA("Beam") then
+			d.Enabled = false
+		elseif d:IsA("ParticleEmitter") then
+			d.Enabled = false
 		end
 	end
-	task.delay(0.9, function()
-		model:Destroy()
+
+	if core then
+		task.delay(0.16, function()
+			if not core.Parent then
+				return
+			end
+			for _, d in core:GetDescendants() do
+				if d:IsA("BasePart") then
+					TweenService:Create(d, TweenInfo.new(0.22), { Transparency = 1 }):Play()
+				end
+			end
+		end)
+	end
+
+	task.delay(0.8, function()
+		if model.Parent then
+			model:Destroy()
+		end
 	end)
 	return true
 end
 
 function MeteorSpawner.Init()
+	Remotes.Get("MeteorBreak")
 	local existing = workspace:FindFirstChild("ActiveMeteors")
 	if existing then
 		existing:Destroy()
