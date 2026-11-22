@@ -1,5 +1,6 @@
 --!strict
--- Carried rock: a rock matching the mined meteor sits on the player's back, slows the player down.
+-- Carried meteor core: the exact dedicated Core of the mined meteor is held overhead with both hands,
+-- slowing the player down while in Carry Mode.
 -- Attributes on the player: CarriedRockZone, CarriedRockId, CarriedRockSize. No name is ever shown.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,7 +10,7 @@ local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChi
 local Remotes = require(script.Parent.Remotes)
 local MeteorVisuals = require(script.Parent.MeteorVisuals)
 
-local CARRY_SCALE = 0.45 -- carried rock radius relative to the meteor (times its SizeMultiplier)
+local CARRY_CORE_SCALE = 0.72 -- neat hand-fitted scale for the overhead carried core
 
 local RockCarry = {}
 
@@ -23,7 +24,7 @@ local function clearAttributes(player: Player)
 	player:SetAttribute("CarriedRockSize", nil)
 end
 
--- Removes the rock and restores normal speed.
+-- Removes the carried core and restores normal speed.
 function RockCarry.Clear(player: Player)
 	local character = player.Character
 	local rock = character and character:FindFirstChild("CarriedRock")
@@ -37,7 +38,7 @@ function RockCarry.Clear(player: Player)
 	end
 end
 
--- Puts a rock matching the meteor on the player's back. Returns false if hands are full / no character.
+-- Places the meteor's dedicated Core overhead between both raised hands. Returns false if hands are full / no character.
 function RockCarry.Give(player: Player, zone: number, id: number, size: number): boolean
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
@@ -46,13 +47,26 @@ function RockCarry.Give(player: Player, zone: number, id: number, size: number):
 		return false
 	end
 
-	local model = MeteorVisuals.Build(zone, id, CARRY_SCALE * size, false)
+	-- Unequip pickaxe so both hands cleanly hold the core overhead
+	humanoid:UnequipTools()
+
+	local clampedSize = math.clamp(size, 0.75, 1.28)
+	local model = MeteorVisuals.BuildCore(zone, id, CARRY_CORE_SCALE * clampedSize, true)
 	if not model or not model.PrimaryPart then
 		return false
 	end
 	model.Name = "CarriedRock"
+
 	local _, bbSize = model:GetBoundingBox()
-	model:PivotTo(hrp.CFrame * CFrame.new(0, 0.25, 0.65 + bbSize.Z / 2) * CFrame.Angles(0.15, 0.5, 0.1))
+	local head = character:FindFirstChild("Head")
+	local headTopLocalY = 2.4
+	if head and head:IsA("BasePart") then
+		local headLocal = hrp.CFrame:PointToObjectSpace(head.Position)
+		headTopLocalY = headLocal.Y + head.Size.Y * 0.5
+	end
+
+	local overheadY = headTopLocalY + bbSize.Y * 0.5 + 0.18
+	model:PivotTo(hrp.CFrame * CFrame.new(0, overheadY, -0.1))
 
 	model.Parent = character
 	for _, d in model:GetDescendants() do
@@ -78,7 +92,7 @@ end
 
 local function setupPlayer(player: Player)
 	player.CharacterAdded:Connect(function()
-		-- fresh character: nothing carried (old rock disappeared with the old character)
+		-- fresh character: nothing carried (old core disappeared with the old character)
 		clearAttributes(player)
 	end)
 end

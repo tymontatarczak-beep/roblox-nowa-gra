@@ -7,7 +7,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local PickaxeSwing = require(script.Parent.PickaxeSwing)
+local RigPoseController = require(script.Parent.RigPoseController)
 
 local Training = {}
 
@@ -471,7 +471,7 @@ function Training.Init()
 
 		if not nowTraining then
 			clearBoostButton()
-			PickaxeSwing.RestorePlayer(localPlayer)
+			RigPoseController.RestorePlayer(localPlayer)
 			return
 		end
 
@@ -494,7 +494,7 @@ function Training.Init()
 		if not isLocalTraining then
 			return
 		end
-		PickaxeSwing.RestorePlayer(localPlayer)
+		RigPoseController.RestorePlayer(localPlayer)
 		stopRemote:FireServer()
 	end
 
@@ -511,7 +511,7 @@ function Training.Init()
 		requestStop()
 	end)
 
-	PickaxeSwing.Init()
+	RigPoseController.Init()
 
 	-- Hit visual effects (synchronized swing impact + boulder shake + crack flash + sparks/debris + micro camera shake + 3D "💪 +X")
 	hitRemote.OnClientEvent:Connect(function(trainingPlayer: Player, gain: number, isBoosted: boolean, station: Instance?)
@@ -522,7 +522,7 @@ function Training.Init()
 			return
 		end
 		local boosted = isBoosted == true
-		PickaxeSwing.NotifyHit(trainingPlayer)
+		RigPoseController.NotifyHit(trainingPlayer)
 		if station and station:IsA("Model") then
 			flashBoulder(station, boosted)
 		end

@@ -32,7 +32,9 @@ local function waitForMap(): ()
 	end
 end
 
-local function addHealthbar(model: Model, body: BasePart)
+local CHUNK_BREAK_THRESHOLDS = { 0.80, 0.60, 0.40, 0.20 }
+
+local function addHealthbar(model: Model, body: BasePart, rarityColor: Color3)
 	local bbCf, bbSize = model:GetBoundingBox()
 	local top = (bbCf.Position.Y + bbSize.Y / 2) - body.Position.Y
 
@@ -62,7 +64,7 @@ local function addHealthbar(model: Model, body: BasePart)
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(80, 220, 90)
+	fill.BackgroundColor3 = rarityColor
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 	local fillCorner = Instance.new("UICorner")
@@ -75,8 +77,96 @@ local function updateHealthbar(model: Model, ratio: number)
 	local fill = if body then body:FindFirstChild("Fill", true) else nil
 	if fill and fill:IsA("Frame") then
 		fill.Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1)
-		fill.BackgroundColor3 = Color3.fromRGB(230, 60, 60):Lerp(Color3.fromRGB(80, 220, 90), math.clamp(ratio, 0, 1))
 	end
+end
+
+local function ejectShellChunk(chunk: Model, meteorCf: CFrame, duration: number)
+	if chunk:GetAttribute("Broken") == true then
+		return
+	end
+	chunk:SetAttribute("Broken", true)
+
+	local rawDir = chunk:GetAttribute("OutDir")
+	local outDir: Vector3
+	if typeof(rawDir) == "Vector3" and rawDir.Magnitude > 0.01 then
+		outDir = meteorCf:VectorToWorldSpace(rawDir).Unit
+	else
+		local pivotPos = chunk:GetPivot().Position
+		local diff = pivotPos - meteorCf.Position
+		outDir = if diff.Magnitude > 0.01 then diff.Unit else Vector3.new(0, 1, 0)
+	end
+
+	-- Reparent to workspace so hit-shake on the meteor never jitters flying shell debris
+	chunk.Parent = workspace
+
+	local flyDist = rng:NextNumber(2.6, 3.8)
+	local lift = Vector3.new(0, rng:NextNumber(1.1, 1.9), 0)
+	local travel = outDir * flyDist + lift
+	local spin = CFrame.Angles(rng:NextNumber(-2.4, 2.4), rng:NextNumber(-2.4, 2.4), rng:NextNumber(-2.4, 2.4))
+	local info = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+	for _, desc in chunk:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+			TweenService:Create(desc, info, {
+				CFrame = (desc.CFrame + travel) * spin,
+				Transparency = 1,
+			}):Play()
+		end
+	end
+
+	task.delay(duration + 0.05, function()
+		if chunk.Parent then
+			chunk:Destroy()
+		end
+	end)
+end
+
+local function breakShellChunksForRatio(model: Model, ratio: number)
+	local shellFolder = model:FindFirstChild("ShellChunks")
+	if not shellFolder then
+		return
+	end
+
+	local body = model.PrimaryPart
+	local meteorCf = if body then body.CFrame else model:GetPivot()
+
+	local targetBroken = 0
+	for _, threshold in CHUNK_BREAK_THRESHOLDS do
+		if ratio <= threshold then
+			targetBroken += 1
+		end
+	end
+
+	local alreadyBroken = model:GetAttribute("BrokenChunks")
+	local brokenCount = if type(alreadyBroken) == "number" then alreadyBroken else 0
+	if targetBroken <= brokenCount then
+		return
+	end
+
+	local intact: { Model } = {}
+	for _, child in shellFolder:GetChildren() do
+		if child:IsA("Model") and child:GetAttribute("Broken") ~= true then
+			table.insert(intact, child)
+		end
+	end
+
+	local toBreak = math.min(targetBroken - brokenCount, #intact)
+	for _ = 1, toBreak do
+		if #intact == 0 then
+			break
+		end
+		local pickIdx = rng:NextInteger(1, #intact)
+		local chosen = table.remove(intact, pickIdx)
+		if chosen then
+			ejectShellChunk(chosen, meteorCf, 0.48)
+			brokenCount += 1
+		end
+	end
+
+	model:SetAttribute("BrokenChunks", brokenCount)
 end
 
 local function addPrompt(body: BasePart)
@@ -169,16 +259,18 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 	local maxHp = math.max(1, math.ceil(cfg.BaseHP * size))
 	model:SetAttribute("Zone", zoneIdx)
 	model:SetAttribute("MeteorId", cfg.Id)
+	model:SetAttribute("Rarity", cfg.Rarity)
 	model:SetAttribute("SizeMultiplier", size)
 	model:SetAttribute("MaxHP", maxHp)
 	model:SetAttribute("HP", maxHp)
+	model:SetAttribute("BrokenChunks", 0)
 
 	return model, body, targetCf, cfg, size
 end
 
-local function activateMeteor(model: Model, body: BasePart)
+local function activateMeteor(model: Model, body: BasePart, cfg: MeteorConfig.Meteor)
 	body.CanCollide = true
-	addHealthbar(model, body)
+	addHealthbar(model, body, MeteorConfig.GetRarityColor(cfg.Rarity))
 	addPrompt(body)
 	CollectionService:AddTag(model, MeteorConfig.Tag)
 end
@@ -331,12 +423,12 @@ end
 local function spawnMeteor(zoneIdx: number, area: BasePart, groundY: number, taken: { Vector3 }, obstacles: { Obstacle })
 	local pos = pickPosition(area, taken, obstacles)
 	table.insert(taken, pos)
-	local model, body = buildMeteorAt(zoneIdx, pos, groundY)
-	if not (model and body) then
+	local model, body, _, cfg = buildMeteorAt(zoneIdx, pos, groundY)
+	if not (model and body and cfg) then
 		return
 	end
 	model.Parent = container
-	activateMeteor(model, body)
+	activateMeteor(model, body, cfg)
 end
 
 local function dropMeteorFromSky(plan: PlannedMeteor, token: number, onImpact: ((Vector3) -> ())?)
@@ -379,7 +471,7 @@ local function dropMeteorFromSky(plan: PlannedMeteor, token: number, onImpact: (
 			return
 		end
 		model:PivotTo(targetCf)
-		activateMeteor(model, body)
+		activateMeteor(model, body, cfg)
 		playImpactEffect(plan.pos, plan.groundY, cfg.AccentColor, size)
 		if onImpact then
 			onImpact(plan.pos)
@@ -476,13 +568,27 @@ function MeteorSpawner.Damage(model: Model, amount: number): boolean
 	end
 	hp = math.max(hp - amount, 0)
 	model:SetAttribute("HP", hp)
-	updateHealthbar(model, hp / maxHp)
+	local ratio = hp / maxHp
+	updateHealthbar(model, ratio)
 	if hp > 0 then
+		breakShellChunksForRatio(model, ratio)
 		return false
 	end
 
 	CollectionService:RemoveTag(model, MeteorConfig.Tag)
 	local body = model.PrimaryPart
+	local meteorCf = if body then body.CFrame else model:GetPivot()
+
+	-- Pop any remaining shell chunks outward cleanly on final break
+	local shellFolder = model:FindFirstChild("ShellChunks")
+	if shellFolder then
+		for _, child in shellFolder:GetChildren() do
+			if child:IsA("Model") and child:GetAttribute("Broken") ~= true then
+				ejectShellChunk(child, meteorCf, 0.34)
+			end
+		end
+	end
+
 	if body then
 		local prompt = body:FindFirstChild("MinePrompt")
 		if prompt and prompt:IsA("ProximityPrompt") then

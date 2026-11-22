@@ -9,10 +9,13 @@ local SHOWER_DURATION = 10 -- seconds for the Meteor Shower event
 -- NOTE: Meteor.GooberName is INTERNAL. Never show it on a meteor or on a carried rock (revealed in Stage 3 after hatching).
 
 export type ShapeStyle = "Boulder" | "Spiky" | "Crystal" | "Veined" | "Ringed" | "Cluster"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary"
 
 export type Meteor = {
-	Id: number, -- 1..6 inside the zone
+	Id: number, -- 1..N inside the zone
 	GooberName: string, -- INTERNAL, 1:1 mapping to a Goober
+	Rarity: Rarity,
+	VisualKey: string?, -- Dedicated candy visual builder key (Zone 1+)
 	Weight: number, -- spawn weight inside the biome
 	BaseHP: number, -- HP at SizeMultiplier = 1
 	IncubatorTime: number, -- seconds at SizeMultiplier = 1
@@ -42,26 +45,37 @@ export type Zone = {
 	Meteors: { Meteor },
 }
 
--- Per-type scaling inside a biome (index = Id). Rarer = tougher, slower to hatch, richer.
-local WEIGHTS = { 40, 25, 15, 10, 6, 4 }
-local HP_MULT = { 1, 1.5, 2.2, 3.2, 4.6, 7 }
-local TIME_MULT = { 1, 1.2, 1.4, 1.7, 2, 2.5 }
-local CASH_MULT = { 1, 1.5, 2.2, 3.2, 4.8, 7.5 }
-
-type Row = { any }
-
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
+local RARITY_COLORS: { [Rarity]: Color3 } = {
+	Common = rgb(175, 180, 190),
+	Uncommon = rgb(70, 225, 85),
+	Rare = rgb(55, 165, 255),
+	Epic = rgb(185, 75, 255),
+	Legendary = rgb(255, 205, 35),
+}
+
+-- Per-type scaling for standard 6-type biomes (Zones 2..5). Rarer = tougher, slower to hatch, richer.
+local WEIGHTS = { 40, 25, 15, 10, 6, 4 }
+local HP_MULT = { 1, 1.5, 2.2, 3.2, 4.6, 7 }
+local TIME_MULT = { 1, 1.2, 1.4, 1.7, 2, 2.5 }
+local CASH_MULT = { 1, 1.5, 2.2, 3.2, 4.8, 7.5 }
+local LEGACY_RARITIES: { Rarity } = { "Common", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+
+type Row = { any }
+
 -- rows: { GooberName, Color, AccentColor, Material, HasParticles, ShapeStyle } x6
 local function meteors(baseHP: number, baseTime: number, baseCash: number, rows: { Row }): { Meteor }
-	assert(#rows == 6, "each biome needs exactly 6 meteor types")
+	assert(#rows == 6, "each standard biome needs exactly 6 meteor types")
 	local list: { Meteor } = {}
 	for i, row in rows do
 		table.insert(list, {
 			Id = i,
 			GooberName = row[1],
+			Rarity = LEGACY_RARITIES[i],
+			VisualKey = nil,
 			Weight = WEIGHTS[i],
 			BaseHP = math.floor(baseHP * HP_MULT[i] + 0.5),
 			IncubatorTime = math.floor(baseTime * TIME_MULT[i] + 0.5),
@@ -77,6 +91,131 @@ local function meteors(baseHP: number, baseTime: number, baseCash: number, rows:
 end
 
 local M = Enum.Material
+
+-- Zone 1 (Meadow): 8 handcrafted candy meteors with dedicated Cores & breaking ShellChunks.
+-- Spawn weights sum to 100: Common 54% (18+18+18), Uncommon 26% (13+13), Rare 12%, Epic 6%, Legendary 2%.
+local MEADOW_METEORS: { Meteor } = {
+	{
+		Id = 1,
+		GooberName = "MossStone",
+		Rarity = "Common",
+		VisualKey = "MossStone",
+		Weight = 18,
+		BaseHP = 18,
+		IncubatorTime = 5,
+		BaseCashPerSec = 3,
+		Color = rgb(192, 198, 208),
+		AccentColor = rgb(110, 232, 92),
+		Material = M.SmoothPlastic,
+		HasParticles = false,
+		ShapeStyle = "Boulder",
+	},
+	{
+		Id = 2,
+		GooberName = "RootClod",
+		Rarity = "Common",
+		VisualKey = "RootClod",
+		Weight = 18,
+		BaseHP = 20,
+		IncubatorTime = 5,
+		BaseCashPerSec = 3,
+		Color = rgb(168, 122, 82),
+		AccentColor = rgb(196, 132, 62),
+		Material = M.SmoothPlastic,
+		HasParticles = false,
+		ShapeStyle = "Boulder",
+	},
+	{
+		Id = 3,
+		GooberName = "BarkCore",
+		Rarity = "Common",
+		VisualKey = "BarkCore",
+		Weight = 18,
+		BaseHP = 22,
+		IncubatorTime = 6,
+		BaseCashPerSec = 4,
+		Color = rgb(134, 88, 54),
+		AccentColor = rgb(108, 236, 98),
+		Material = M.SmoothPlastic,
+		HasParticles = false,
+		ShapeStyle = "Cluster",
+	},
+	{
+		Id = 4,
+		GooberName = "BloomRock",
+		Rarity = "Uncommon",
+		VisualKey = "BloomRock",
+		Weight = 13,
+		BaseHP = 36,
+		IncubatorTime = 7,
+		BaseCashPerSec = 6,
+		Color = rgb(206, 214, 224),
+		AccentColor = rgb(152, 255, 78),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Cluster",
+	},
+	{
+		Id = 5,
+		GooberName = "HoneyRock",
+		Rarity = "Uncommon",
+		VisualKey = "HoneyRock",
+		Weight = 13,
+		BaseHP = 42,
+		IncubatorTime = 8,
+		BaseCashPerSec = 7,
+		Color = rgb(168, 154, 138),
+		AccentColor = rgb(255, 196, 48),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Veined",
+	},
+	{
+		Id = 6,
+		GooberName = "AquaCrystal",
+		Rarity = "Rare",
+		VisualKey = "AquaCrystal",
+		Weight = 12,
+		BaseHP = 68,
+		IncubatorTime = 10,
+		BaseCashPerSec = 12,
+		Color = rgb(136, 152, 168),
+		AccentColor = rgb(65, 215, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Crystal",
+	},
+	{
+		Id = 7,
+		GooberName = "AmethystGeode",
+		Rarity = "Epic",
+		VisualKey = "AmethystGeode",
+		Weight = 6,
+		BaseHP = 105,
+		IncubatorTime = 13,
+		BaseCashPerSec = 20,
+		Color = rgb(74, 62, 92),
+		AccentColor = rgb(195, 78, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Crystal",
+	},
+	{
+		Id = 8,
+		GooberName = "SolarRelic",
+		Rarity = "Legendary",
+		VisualKey = "SolarRelic",
+		Weight = 2,
+		BaseHP = 165,
+		IncubatorTime = 18,
+		BaseCashPerSec = 36,
+		Color = rgb(248, 246, 238),
+		AccentColor = rgb(255, 212, 48),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Ringed",
+	},
+}
 
 local Zones: { Zone } = {
 	{
@@ -94,14 +233,7 @@ local Zones: { Zone } = {
 		GateColor = rgb(198, 142, 88),
 		AccentColor = rgb(156, 255, 96),
 		AccentMaterial = M.Neon,
-		Meteors = meteors(20, 5, 3, {
-			{ "Pebbly", rgb(125, 125, 130), rgb(200, 200, 205), M.Slate, false, "Boulder" },
-			{ "Mossling", rgb(80, 120, 60), rgb(150, 220, 90), M.Grass, false, "Cluster" },
-			{ "Clovey", rgb(70, 140, 85), rgb(120, 255, 150), M.Slate, false, "Spiky" },
-			{ "Dandy", rgb(190, 160, 70), rgb(255, 235, 90), M.Sand, true, "Ringed" },
-			{ "Bloomo", rgb(210, 110, 150), rgb(255, 170, 210), M.Slate, true, "Crystal" },
-			{ "Sunny", rgb(235, 190, 40), rgb(255, 250, 150), M.Neon, true, "Veined" },
-		}),
+		Meteors = MEADOW_METEORS,
 	},
 	{
 		Index = 2,
@@ -205,14 +337,15 @@ local MeteorConfig = {
 	DAY_DURATION = DAY_DURATION,
 	SHOWER_DURATION = SHOWER_DURATION,
 	Zones = Zones,
+	RarityColors = RARITY_COLORS,
 
 	Tag = "Meteor",
 	MeteorsPerZoneMin = 9,
 	MeteorsPerZoneMax = 12,
 	MinSpacing = 14, -- studs between meteors
 
-	SizeMin = 0.6,
-	SizeMax = 1.4,
+	SizeMin = 0.65,
+	SizeMax = 1.35,
 
 	MineTick = 0.5,
 	PromptRange = 14,
@@ -230,6 +363,13 @@ end
 function MeteorConfig.Get(zone: number, id: number): Meteor?
 	local z = Zones[zone]
 	return z and z.Meteors[id]
+end
+
+function MeteorConfig.GetRarityColor(rarity: Rarity?): Color3
+	if rarity and RARITY_COLORS[rarity] then
+		return RARITY_COLORS[rarity]
+	end
+	return RARITY_COLORS.Common
 end
 
 -- Picks a random meteor type of a biome using Weight.

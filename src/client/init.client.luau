@@ -2,7 +2,7 @@
 require(script.Hud).Init()
 require(script.DayHud).Init()
 require(script.PickaxeBar).Init()
-require(script.PickaxeSwing).Init()
+require(script.RigPoseController).Init()
 require(script.Mining).Init()
 require(script.CarryHud).Init()
 require(script.BaseVisuals).Init()
