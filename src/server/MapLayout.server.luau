@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
+local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 
 -- Remove default Baseplate so it can never Z-fight with the map floor
 local defaultBaseplate = workspace:FindFirstChild("Baseplate")
@@ -1738,89 +1739,73 @@ local function buildPlots()
 	end
 end
 
-local function addTrainingBillboard(adornee: Part)
-	local board = Instance.new("BillboardGui")
-	board.Name = "TrainingLabel"
-	board.Adornee = adornee
-	board.Size = UDim2.fromOffset(170, 38)
-	board.StudsOffsetWorldSpace = Vector3.new(0, 4.6, 0)
-	board.AlwaysOnTop = true
-	board.MaxDistance = 120
+-- Builds a sturdy, slightly tilted dark-navy candy-style 3D "Upgrade" sign beside a treadmill.
+-- Front face (Enum.NormalId.Front of BoardFace) faces the player walking out from the base entrance.
+local function buildUpgradeSign(parent: Instance, originCf: CFrame, stationSide: number)
+	local signModel = Instance.new("Model")
+	signModel.Name = "UpgradeSign"
 
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.GothamBlack
-	text.Text = "TRAINING"
-	text.TextScaled = true
-	text.TextColor3 = rgb(255, 255, 255)
-	text.TextStrokeTransparency = 0
-	text.Parent = board
+	local navyBg = rgb(22, 29, 47) -- #161D2F
+	local navyFrame = rgb(12, 16, 28)
+	local navyPost = rgb(34, 44, 68)
+	local navyStud = rgb(54, 68, 102)
 
-	board.Parent = adornee
-end
+	-- Place between the base entrance and the treadmill, angled slightly toward the player
+	local yawAngle = math.pi + stationSide * math.rad(18)
+	local signBase = originCf * CFrame.new(-stationSide * 5.6, 0, 0.4) * CFrame.Angles(0, yawAngle, 0)
 
-local function addTrainingSparks(boulder: Part)
-	local impact = Instance.new("Attachment")
-	impact.Name = "ImpactPoint"
-	impact.Position = Vector3.new(0, 0.25, -1.75)
-	impact.Parent = boulder
+	-- Sturdy base foot & central post
+	makePart(signModel, "SignFoot", Vector3.new(2.2, 0.36, 1.8), signBase * CFrame.new(0, 0.18, 0), navyFrame, M.SmoothPlastic)
+	makePart(signModel, "SignFootTrim", Vector3.new(1.7, 0.28, 1.3), signBase * CFrame.new(0, 0.5, 0), navyPost, M.SmoothPlastic)
+	local post = makePart(signModel, "SignPost", Vector3.new(0.65, 3.0, 0.65), signBase * CFrame.new(0, 1.85, 0.15), navyPost, M.SmoothPlastic)
+	makePart(signModel, "PostCollar", Vector3.new(0.95, 0.32, 0.95), signBase * CFrame.new(0, 0.72, 0.15), navyStud, M.SmoothPlastic)
 
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Name = "TrainingSparks"
-	sparks.Enabled = false
-	sparks.Rate = 32
-	sparks.Lifetime = NumberRange.new(0.32, 0.65)
-	sparks.Speed = NumberRange.new(10, 20)
-	sparks.SpreadAngle = Vector2.new(85, 85)
-	sparks.Drag = 2.5
-	sparks.Acceleration = Vector3.new(0, -24, 0)
-	sparks.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, rgb(255, 245, 140)),
-		ColorSequenceKeypoint.new(0.5, rgb(80, 225, 255)),
-		ColorSequenceKeypoint.new(1, rgb(255, 255, 255)),
-	})
-	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.52),
-		NumberSequenceKeypoint.new(0.6, 0.28),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	sparks.LightEmission = 0.9
-	sparks.Parent = impact
+	-- Slightly tilted signboard (leans back 10 deg so it's easy to read & click)
+	local boardCf = signBase * CFrame.new(0, 3.65, -0.05) * CFrame.Angles(math.rad(10), 0, 0)
 
-	local debris = Instance.new("ParticleEmitter")
-	debris.Name = "TrainingDebris"
-	debris.Enabled = false
-	debris.Rate = 18
-	debris.Lifetime = NumberRange.new(0.38, 0.72)
-	debris.Speed = NumberRange.new(8, 16)
-	debris.SpreadAngle = Vector2.new(75, 75)
-	debris.Acceleration = Vector3.new(0, -34, 0)
-	debris.RotSpeed = NumberRange.new(-360, 360)
-	debris.Rotation = NumberRange.new(0, 360)
-	debris.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, rgb(146, 154, 172)),
-		ColorSequenceKeypoint.new(0.5, rgb(104, 112, 130)),
-		ColorSequenceKeypoint.new(1, rgb(76, 84, 102)),
-	})
-	debris.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.30),
-		NumberSequenceKeypoint.new(0.7, 0.22),
-		NumberSequenceKeypoint.new(1, 0.06),
-	})
-	debris.LightEmission = 0
-	debris.Parent = impact
+	-- Outer dark border frame
+	makePart(signModel, "BoardFrame", Vector3.new(6.1, 3.95, 0.42), boardCf * CFrame.new(0, 0, 0.08), navyFrame, M.SmoothPlastic)
+	-- Main dark-navy board body (Front face = -Z local, which points toward the player)
+	local boardFace = makePart(signModel, "BoardFace", Vector3.new(5.6, 3.48, 0.36), boardCf, navyBg, M.SmoothPlastic)
+	signModel.PrimaryPart = boardFace
+
+	-- Decorative candy corner nubs (wypustki) on the frame
+	for _, sx in { -1, 1 } do
+		for _, sy in { -1, 1 } do
+			local nub = makePart(
+				signModel,
+				"CornerNub",
+				Vector3.new(0.42, 0.42, 0.54),
+				boardCf * CFrame.new(sx * 2.9, sy * 1.82, 0.04),
+				navyStud,
+				M.SmoothPlastic
+			)
+			nub.CanCollide = false
+		end
+	end
+
+	-- Top decorative cap bar
+	local topTab = makePart(signModel, "TopTab", Vector3.new(2.2, 0.28, 0.46), boardCf * CFrame.new(0, 2.08, 0.06), navyStud, M.SmoothPlastic)
+	topTab.CanCollide = false
+
+	-- Convenient ProximityPrompt on the sign post (client hides for non-owners and at MAX LEVEL)
+	local nextCfg = TrainingConfig.GetNext(1)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "UpgradePrompt"
+	prompt.ActionText = if nextCfg then string.format("Upgrade (%s)", TrainingConfig.FormatCash(nextCfg.Price)) else "MAX LEVEL"
+	prompt.ObjectText = "Treadmill"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = post
+
+	signModel.Parent = parent
 end
 
 local function buildTrainingStations()
 	local folder = newFolder("TrainingStations", workspace)
 	local half = PLOT_SIZE / 2
-	local stoneDark = rgb(104, 112, 130)
-	local stoneLight = rgb(146, 154, 172)
-	local wood = rgb(184, 128, 76)
-	local rockMain = rgb(116, 124, 142)
-	local rockAlt = rgb(94, 102, 120)
-	local crackGlow = rgb(80, 232, 255)
 
 	for i, def in PLOTS do
 		local plotCf = CFrame.lookAt(def.pos, def.pos + def.facing)
@@ -1830,76 +1815,26 @@ local function buildTrainingStations()
 		local model = Instance.new("Model")
 		model.Name = "Training_" .. i
 
-		-- Minimalist circular stone standing pad right in front of the Practice Boulder (top Y = 0.15, zero Z-fighting)
-		local padOrigin = so * CFrame.new(0, 0, 1.3)
-		local rim = makePart(
-			model,
-			"TrainingPadRim",
-			Vector3.new(PAD_RIM_HEIGHT, PAD_RIM_DIAMETER, PAD_RIM_DIAMETER),
-			padOrigin * CFrame.new(0, PAD_RIM_HEIGHT / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
-			rgb(196, 198, 206),
-			M.SmoothPlastic
-		)
-		rim.Shape = Enum.PartType.Cylinder
-		rim.CanCollide = false
-		rim.CanQuery = false
-		rim.CanTouch = false
+		-- Fixed invisible origin anchor at ground level (Y = 0) so upgrades always rebuild at the exact CFrame
+		local anchor = makePart(model, "OriginAnchor", Vector3.new(0.4, 0.4, 0.4), so, rgb(255, 255, 255), M.SmoothPlastic)
+		anchor.Transparency = 1
+		anchor.CanCollide = false
+		anchor.CanQuery = false
+		anchor.CanTouch = false
+		model.PrimaryPart = anchor
 
-		local pad = makePart(
-			model,
-			"TrainingPad",
-			Vector3.new(PAD_HEIGHT, PAD_DIAMETER, PAD_DIAMETER),
-			padOrigin * CFrame.new(0, PAD_HEIGHT / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
-			rgb(232, 228, 218),
-			M.SmoothPlastic
-		)
-		pad.Shape = Enum.PartType.Cylinder
-		pad.CanCollide = true
-		CollectionService:AddTag(pad, PAD_TAG)
-		model.PrimaryPart = pad
+		-- Level 1 starter Wooden Treadmill
+		local treadmill = TrainingConfig.BuildTreadmillModel(1, so)
+		treadmill.Parent = model
 
-		-- Wooden-stone pedestal straight in front of the player (toward the courtyard, -Z local)
-		local ped = so * CFrame.new(0, 0, -3.2) * CFrame.Angles(0, math.pi, 0)
-		makePart(model, "PedestalBase", Vector3.new(5.4, 0.8, 5.4), ped * CFrame.new(0, 0.4, 0), stoneDark, M.SmoothPlastic)
-		makePart(model, "PedestalTimber", Vector3.new(4.4, 1.2, 4.4), ped * CFrame.new(0, 1.4, 0), wood, M.SmoothPlastic)
-		for _, sx in { -1, 1 } do
-			for _, sz in { -1, 1 } do
-				makePart(model, "PedestalPost", Vector3.new(0.7, 1.3, 0.7), ped * CFrame.new(sx * 2.1, 1.4, sz * 2.1), stoneLight, M.SmoothPlastic)
-			end
-		end
-		makePart(model, "PedestalTop", Vector3.new(5.0, 0.4, 5.0), ped * CFrame.new(0, 2.2, 0), stoneLight, M.SmoothPlastic)
-
-		-- Cracked, angular Practice Boulder with subtle glowing cracks + disabled sparks
-		local boulderCf = ped * CFrame.new(0, 4.0, 0) * CFrame.Angles(0.08, 0.35, -0.06)
-		local boulder = makePart(model, "Boulder", Vector3.new(3.6, 3.4, 3.5), boulderCf, rockMain, M.SmoothPlastic)
-		makePart(model, "BoulderChunkA", Vector3.new(2.2, 2.0, 2.2), boulderCf * CFrame.new(-1.3, -0.5, 0.7) * CFrame.Angles(0.25, 0.4, 0.2), rockAlt, M.SmoothPlastic)
-		makePart(model, "BoulderChunkB", Vector3.new(2.0, 2.2, 1.9), boulderCf * CFrame.new(1.3, -0.3, -0.6) * CFrame.Angles(-0.2, -0.3, -0.25), rockAlt, M.SmoothPlastic)
-		makePart(model, "BoulderChunkC", Vector3.new(2.1, 1.5, 2.0), boulderCf * CFrame.new(0.1, 1.5, 0.1) * CFrame.Angles(0.15, 0.6, -0.1), rockMain, M.SmoothPlastic)
-
-		-- Glowing cracks across the front (facing the player) and sides of the boulder
-		local crackA = makePart(model, "BoulderCrackA", Vector3.new(0.22, 2.2, 0.22), boulderCf * CFrame.new(-0.35, 0.1, -1.72) * CFrame.Angles(0, 0, 0.32), crackGlow, M.Neon)
-		local crackB = makePart(model, "BoulderCrackB", Vector3.new(0.2, 1.5, 0.2), boulderCf * CFrame.new(0.6, -0.2, -1.7) * CFrame.Angles(0, 0, -0.45), crackGlow, M.Neon)
-		local crackC = makePart(model, "BoulderCrackC", Vector3.new(0.2, 1.6, 0.2), boulderCf * CFrame.new(1.74, 0.2, 0.1) * CFrame.Angles(0.35, 0, 0), crackGlow, M.Neon)
-		crackA.CanCollide = false
-		crackB.CanCollide = false
-		crackC.CanCollide = false
-
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.Name = "TrainPrompt"
-		prompt.ActionText = "Train"
-		prompt.ObjectText = ""
-		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.HoldDuration = 0
-		prompt.MaxActivationDistance = 12
-		prompt.RequiresLineOfSight = false
-		prompt.Parent = boulder
-
-		addTrainingSparks(boulder)
-		addTrainingBillboard(boulder)
+		-- Physical dark-navy "Upgrade" sign beside the treadmill
+		buildUpgradeSign(model, so, def.stationSide)
 
 		model:SetAttribute("PlotIndex", i)
 		model:SetAttribute("OwnerUserId", 0)
 		model:SetAttribute("IsInUse", false)
+		model:SetAttribute("IsUpgrading", false)
+		model:SetAttribute("TrainingLevel", 1)
 		model.Parent = folder
 	end
 end

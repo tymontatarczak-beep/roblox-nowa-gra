@@ -6,7 +6,9 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local PickaxeConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PickaxeConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
+local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
 
@@ -14,7 +16,6 @@ local BASE_INTERVAL = 1.0
 local BOOST_INTERVAL = 0.5
 local BOOST_DURATION = 1.0
 local BOOST_COOLDOWN = 5.0
-local STAND_DIST_FROM_BOULDER = 4.1 -- close enough for the pickaxe blade to visibly strike the rock face
 
 local DEFAULT_WALK_SPEED = 16
 local DEFAULT_JUMP_POWER = 50
@@ -136,7 +137,7 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 	if station:GetAttribute("OwnerUserId") ~= player.UserId then
 		return
 	end
-	if station:GetAttribute("IsInUse") == true then
+	if station:GetAttribute("IsInUse") == true or station:GetAttribute("IsUpgrading") == true then
 		return
 	end
 
@@ -147,13 +148,14 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 		return
 	end
 
-	local pad = station:FindFirstChild("TrainingPad")
-	local boulder = station:FindFirstChild("Boulder")
-	if not (pad and pad:IsA("BasePart") and boulder and boulder:IsA("BasePart")) then
+	local treadmill = station:FindFirstChild("TreadmillModel")
+	local belt = (treadmill and treadmill:FindFirstChild("Belt")) or station:FindFirstChild("TrainingPad")
+	local console = (treadmill and treadmill:FindFirstChild("Console")) or station:FindFirstChild("Boulder")
+	if not (belt and belt:IsA("BasePart") and console and console:IsA("BasePart")) then
 		return
 	end
 
-	if (hrp.Position - boulder.Position).Magnitude > MAX_PROMPT_DIST then
+	if (hrp.Position - belt.Position).Magnitude > MAX_PROMPT_DIST then
 		return
 	end
 
@@ -162,13 +164,12 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 	local standOffset = if humanoid.RigType == Enum.HumanoidRigType.R15
 		then humanoid.HipHeight + hrp.Size.Y / 2
 		else 3.0
-	local padTopY = getPadTopY(pad)
-	local toPad = Vector3.new(pad.Position.X - boulder.Position.X, 0, pad.Position.Z - boulder.Position.Z)
-	local standXZ = if toPad.Magnitude > 0.01
-		then Vector3.new(boulder.Position.X, 0, boulder.Position.Z) + toPad.Unit * STAND_DIST_FROM_BOULDER
-		else Vector3.new(pad.Position.X, 0, pad.Position.Z)
-	local standPos = Vector3.new(standXZ.X, padTopY + standOffset, standXZ.Z)
-	local lookTarget = Vector3.new(boulder.Position.X, standPos.Y, boulder.Position.Z)
+	local beltTopY = getPadTopY(belt)
+	local standPos = Vector3.new(belt.Position.X, beltTopY + standOffset, belt.Position.Z)
+	local lookTarget = Vector3.new(console.Position.X, standPos.Y, console.Position.Z)
+	if (lookTarget - standPos).Magnitude < 0.05 then
+		lookTarget = standPos + belt.CFrame.LookVector * 4
+	end
 	character:PivotTo(CFrame.lookAt(standPos, lookTarget))
 	hrp.AssemblyLinearVelocity = Vector3.zero
 	hrp.AssemblyAngularVelocity = Vector3.zero
@@ -230,7 +231,9 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 				local mult = if type(rawMult) == "number" and rawMult > 0
 					then rawMult
 					else PickaxeConfig.GetOrDefault(player:GetAttribute("EquippedPickaxeId") :: any).StrengthMult
-				local baseGain = 1
+				local rawLevel = player:GetAttribute("TrainingLevel")
+				local level = if type(rawLevel) == "number" then rawLevel else 1
+				local baseGain = TrainingConfig.Get(level).BaseGain
 				local gain = math.floor(baseGain * mult + 0.5)
 
 				if strength and strength:IsA("NumberValue") and gain > 0 then

@@ -2,6 +2,10 @@
 -- Assigns each joining player a free base (Plot_1..Plot_6) and its Practice Boulder (Training_1..Training_6),
 -- updates OwnerUserId / OwnerDisplayName attributes, releases on leave, and teleports players to their base entrance on spawn / day end.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 
 local PLOT_COUNT = 6
 
@@ -29,6 +33,44 @@ local function disableStationSparks(station: Model)
 			desc.Enabled = false
 		end
 	end
+end
+
+local function syncStationTreadmill(station: Model, level: number)
+	local targetLevel = TrainingConfig.Get(level).Level
+	station:SetAttribute("TrainingLevel", targetLevel)
+	station:SetAttribute("IsUpgrading", false)
+
+	local existing = station:FindFirstChild("TreadmillModel")
+	local existingLevel = if existing then existing:GetAttribute("TrainingLevel") else nil
+	if existingLevel ~= targetLevel then
+		local anchor = station:FindFirstChild("OriginAnchor")
+		local originCf = if anchor and anchor:IsA("BasePart")
+			then anchor.CFrame
+			elseif station.PrimaryPart then station.PrimaryPart.CFrame
+			else nil
+		if originCf then
+			if existing then
+				existing:Destroy()
+			end
+			local model = TrainingConfig.BuildTreadmillModel(targetLevel, originCf)
+			model.Parent = station
+		end
+	end
+
+	local sign = station:FindFirstChild("UpgradeSign")
+	local prompt = sign and sign:FindFirstChild("UpgradePrompt", true)
+	if prompt and prompt:IsA("ProximityPrompt") then
+		local nextCfg = TrainingConfig.GetNext(targetLevel)
+		if nextCfg then
+			prompt.ActionText = string.format("Upgrade (%s)", TrainingConfig.FormatCash(nextCfg.Price))
+			prompt.ObjectText = nextCfg.Name
+		else
+			prompt.ActionText = "MAX LEVEL"
+			prompt.ObjectText = "Treadmill"
+		end
+	end
+
+	disableStationSparks(station)
 end
 
 function PlotManager.TeleportToBase(player: Player): boolean
@@ -101,7 +143,9 @@ local function assignPlayer(player: Player)
 	if station then
 		station:SetAttribute("OwnerUserId", player.UserId)
 		station:SetAttribute("IsInUse", false)
-		disableStationSparks(station)
+		local rawLevel = player:GetAttribute("TrainingLevel")
+		local playerLevel = if type(rawLevel) == "number" then rawLevel else 1
+		syncStationTreadmill(station, playerLevel)
 	end
 
 	player.CharacterAdded:Connect(function(character)
@@ -132,7 +176,7 @@ local function releasePlayer(player: Player)
 	if station then
 		station:SetAttribute("OwnerUserId", 0)
 		station:SetAttribute("IsInUse", false)
-		disableStationSparks(station)
+		syncStationTreadmill(station, 1)
 	end
 end
 

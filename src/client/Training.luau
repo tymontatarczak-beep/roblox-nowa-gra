@@ -158,12 +158,52 @@ local function triggerCameraMicroShake(isBoosted: boolean)
 end
 
 local function flashBoulder(station: Model, isBoosted: boolean)
+	local speedMul = if isBoosted then 2.0 else 1.0
+
+	-- Treadmill station feedback (sparks + subtle highlight pulse on console/belt)
+	local treadmill = station:FindFirstChild("TreadmillModel")
+	if treadmill and treadmill:IsA("Model") then
+		local console = treadmill:FindFirstChild("Console")
+		local target: BasePart? = if console and console:IsA("BasePart")
+			then console
+			else (treadmill:FindFirstChild("Belt") :: BasePart?)
+		if target and target:IsA("BasePart") then
+			local emitterHost: Instance = target:FindFirstChild("ImpactPoint") or target
+			local sparks = emitterHost:FindFirstChild("TrainingSparks") or target:FindFirstChild("TrainingSparks")
+			if sparks and sparks:IsA("ParticleEmitter") then
+				sparks.Color = if isBoosted then BOOST_SPARK_COLORS else NORMAL_SPARK_COLORS
+				sparks.Speed = if isBoosted then NumberRange.new(14, 24) else NumberRange.new(8, 16)
+				sparks.Lifetime = if isBoosted then NumberRange.new(0.2, 0.38) else NumberRange.new(0.28, 0.55)
+				sparks:Emit(if isBoosted then 32 else 16)
+			end
+
+			local hl = Instance.new("Highlight")
+			hl.FillColor = if isBoosted then Color3.fromRGB(215, 95, 255) else Color3.new(1, 1, 1)
+			hl.FillTransparency = 0.45
+			hl.OutlineTransparency = 1
+			hl.DepthMode = Enum.HighlightDepthMode.Occluded
+			hl.Parent = target
+
+			local tween = TweenService:Create(
+				hl,
+				TweenInfo.new(0.16 / speedMul, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ FillTransparency = 1 }
+			)
+			tween:Play()
+			tween.Completed:Once(function()
+				if hl.Parent then
+					hl:Destroy()
+				end
+			end)
+		end
+		return
+	end
+
 	local boulder = station:FindFirstChild("Boulder")
 	if not (boulder and boulder:IsA("BasePart")) then
 		return
 	end
 
-	local speedMul = if isBoosted then 2.0 else 1.0
 	local cache = getBoulderCache(station, boulder)
 	cache.Token += 1
 

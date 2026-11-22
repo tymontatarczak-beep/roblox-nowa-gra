@@ -4,6 +4,10 @@
 -- 2) Floating circular avatar + bold nickname above every occupied base (no signs on free bases).
 -- 3) Client-only "MY BASE" home marker above the LocalPlayer's assigned plot (positioned above the avatar).
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 
 local BaseVisuals = {}
 
@@ -12,7 +16,7 @@ type PartDefaults = {
 	CanCollide: boolean,
 }
 
-local partDefaults: { [BasePart]: PartDefaults } = {}
+local partDefaults: { [BasePart]: PartDefaults } = setmetatable({}, { __mode = "k" }) :: any
 local watchedStations: { [Model]: boolean } = {}
 local watchedPlots: { [Model]: boolean } = {}
 
@@ -31,6 +35,9 @@ end
 local function applyStationVisibility(station: Model, localUserId: number)
 	local ownerId = station:GetAttribute("OwnerUserId")
 	local isInUse = station:GetAttribute("IsInUse") == true
+	local isUpgrading = station:GetAttribute("IsUpgrading") == true
+	local rawLevel = station:GetAttribute("TrainingLevel")
+	local level = if type(rawLevel) == "number" then rawLevel else 1
 	local isOwn = ownerId == localUserId
 	local visible = isOwn or isInUse
 
@@ -46,8 +53,14 @@ local function applyStationVisibility(station: Model, localUserId: number)
 			end
 		elseif desc:IsA("BillboardGui") then
 			desc.Enabled = visible
+		elseif desc:IsA("PointLight") then
+			desc.Enabled = visible
 		elseif desc:IsA("ProximityPrompt") then
-			desc.Enabled = isOwn and not isInUse
+			if desc.Name == "UpgradePrompt" then
+				desc.Enabled = isOwn and not isUpgrading and level < TrainingConfig.MAX_LEVEL
+			else
+				desc.Enabled = isOwn and not isInUse and not isUpgrading
+			end
 		elseif desc:IsA("ParticleEmitter") then
 			desc.Enabled = false
 		end
@@ -73,6 +86,8 @@ local function watchStation(station: Instance, localUserId: number)
 
 	station:GetAttributeChangedSignal("OwnerUserId"):Connect(refresh)
 	station:GetAttributeChangedSignal("IsInUse"):Connect(refresh)
+	station:GetAttributeChangedSignal("IsUpgrading"):Connect(refresh)
+	station:GetAttributeChangedSignal("TrainingLevel"):Connect(refresh)
 	station.DescendantAdded:Connect(function(desc)
 		if desc:IsA("BasePart") then
 			cachePart(desc)

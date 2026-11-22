@@ -1,0 +1,723 @@
+--!strict
+-- Client-side Training Treadmill Upgrade UI & 2.0s candy build animation:
+-- 1) Owner-only clickable SurfaceGui in PlayerGui adorneed to UpgradeSign/BoardFace.
+-- 2) Live Cash affordability coloring (green / red + shake), Robux Skip toast, MAX LEVEL state.
+-- 3) 2.0s upgrade animation: 0.0-1.4s fluffy SmoothPlastic smoke + sparks + old treadmill shake/shrink,
+--    1.4-2.0s new treadmill springs from 0.15x to 1.0x via ScaleTo + level-colored spark burst + toast.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
+local CandyNotify = require(script.Parent.CandyNotify)
+
+local TrainingUpgrade = {}
+
+local rng = Random.new()
+
+local COLOR_NAVY_BG = Color3.fromRGB(22, 29, 47) -- #161D2F
+local COLOR_NAVY_BORDER = Color3.fromRGB(11, 15, 26)
+local COLOR_NUB = Color3.fromRGB(58, 74, 110)
+local COLOR_LEVEL_GREEN = Color3.fromRGB(77, 255, 104)
+local COLOR_GOLD = Color3.fromRGB(255, 212, 59)
+local COLOR_CASH_AFFORD = Color3.fromRGB(46, 232, 72) -- #2EE848
+local COLOR_CASH_CANT = Color3.fromRGB(255, 46, 59) -- #FF2E3B
+local COLOR_ROBUX = Color3.fromRGB(168, 50, 255) -- #A832FF
+local COLOR_STROKE = Color3.fromRGB(12, 14, 22)
+
+-- Visual Build Animation -------------------------------------------------------
+
+local function spawnSmokePuffs(originCf: CFrame)
+	local folder = Instance.new("Folder")
+	folder.Name = "TreadmillBuildFX"
+	folder.Parent = workspace
+
+	-- Particle emitter host (white smoke + yellow building sparks)
+	local host = Instance.new("Part")
+	host.Name = "SmokeEmitterHost"
+	host.Size = Vector3.new(4.5, 2.0, 6.0)
+	host.CFrame = originCf * CFrame.new(0, 1.8, 0)
+	host.Anchored = true
+	host.CanCollide = false
+	host.CanQuery = false
+	host.CanTouch = false
+	host.Transparency = 1
+	host.Parent = folder
+
+	local smokeEmitter = Instance.new("ParticleEmitter")
+	smokeEmitter.Name = "BuildSmoke"
+	smokeEmitter.Rate = 48
+	smokeEmitter.Lifetime = NumberRange.new(0.75, 1.35)
+	smokeEmitter.Speed = NumberRange.new(2.5, 6.5)
+	smokeEmitter.SpreadAngle = Vector2.new(180, 180)
+	smokeEmitter.Drag = 2.4
+	smokeEmitter.Acceleration = Vector3.new(0, 4.5, 0)
+	smokeEmitter.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(250, 252, 255)),
+		ColorSequenceKeypoint.new(0.6, Color3.fromRGB(224, 230, 240)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 208, 222)),
+	})
+	smokeEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.8),
+		NumberSequenceKeypoint.new(0.35, 2.4),
+		NumberSequenceKeypoint.new(1, 3.2),
+	})
+	smokeEmitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.6, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smokeEmitter.Parent = host
+
+	local buildSparks = Instance.new("ParticleEmitter")
+	buildSparks.Name = "BuildSparks"
+	buildSparks.Rate = 40
+	buildSparks.Lifetime = NumberRange.new(0.35, 0.7)
+	buildSparks.Speed = NumberRange.new(9, 18)
+	buildSparks.SpreadAngle = Vector2.new(120, 120)
+	buildSparks.Drag = 2.0
+	buildSparks.Acceleration = Vector3.new(0, -24, 0)
+	buildSparks.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 244, 132)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 202, 56)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 148, 36)),
+	})
+	buildSparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.46),
+		NumberSequenceKeypoint.new(0.6, 0.24),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	buildSparks.LightEmission = 0.85
+	buildSparks.Parent = host
+
+	-- Fluffy candy SmoothPlastic smoke balls popping, expanding, drifting & vanishing
+	local puffColors = {
+		Color3.fromRGB(248, 250, 255),
+		Color3.fromRGB(234, 238, 246),
+		Color3.fromRGB(218, 224, 236),
+	}
+
+	local function spawnOnePuff(delaySec: number)
+		task.delay(delaySec, function()
+			if not folder.Parent then
+				return
+			end
+			local puff = Instance.new("Part")
+			puff.Name = "SmokePuff"
+			puff.Shape = Enum.PartType.Ball
+			puff.Material = Enum.Material.SmoothPlastic
+			puff.Color = puffColors[rng:NextInteger(1, #puffColors)]
+			puff.Anchored = true
+			puff.CanCollide = false
+			puff.CanQuery = false
+			puff.CanTouch = false
+			puff.CastShadow = false
+
+			local startSize = rng:NextNumber(0.5, 0.9)
+			local peakSize = rng:NextNumber(2.2, 3.8)
+			local ox = rng:NextNumber(-2.9, 2.9)
+			local oy = rng:NextNumber(0.7, 3.2)
+			local oz = rng:NextNumber(-3.4, 3.4)
+			local startPos = (originCf * CFrame.new(ox, oy, oz)).Position
+			local driftPos = startPos + Vector3.new(rng:NextNumber(-1.0, 1.0), rng:NextNumber(1.6, 3.2), rng:NextNumber(-1.0, 1.0))
+
+			puff.Size = Vector3.new(startSize, startSize, startSize)
+			puff.Position = startPos
+			puff.Transparency = 0.05
+			puff.Parent = folder
+
+			local growTime = rng:NextNumber(0.28, 0.45)
+			local growTween = TweenService:Create(
+				puff,
+				TweenInfo.new(growTime, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+				{
+					Size = Vector3.new(peakSize, peakSize, peakSize),
+					Position = startPos:Lerp(driftPos, 0.4),
+				}
+			)
+			growTween:Play()
+
+			local fadeStart = math.max(0.45, 1.35 - delaySec + rng:NextNumber(-0.1, 0.25))
+			task.delay(fadeStart, function()
+				if not puff.Parent then
+					return
+				end
+				local outTween = TweenService:Create(
+					puff,
+					TweenInfo.new(0.48, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+					{
+						Size = Vector3.new(0.2, 0.2, 0.2),
+						Position = driftPos,
+						Transparency = 1,
+					}
+				)
+				outTween:Play()
+				outTween.Completed:Once(function()
+					if puff.Parent then
+						puff:Destroy()
+					end
+				end)
+			end)
+		end)
+	end
+
+	-- Initial dense burst (0.0s - 0.15s) + sustained cloud (0.2s - 1.1s)
+	for i = 1, 10 do
+		spawnOnePuff((i - 1) * 0.015)
+	end
+	for i = 1, 12 do
+		spawnOnePuff(0.2 + (i - 1) * 0.08)
+	end
+
+	-- Stop continuous emission as the new treadmill emerges (1.38s)
+	task.delay(1.38, function()
+		if smokeEmitter.Parent then
+			smokeEmitter.Enabled = false
+		end
+		if buildSparks.Parent then
+			buildSparks.Enabled = false
+		end
+	end)
+
+	-- Clean up FX folder after all particles & puffs fade
+	task.delay(3.2, function()
+		if folder.Parent then
+			folder:Destroy()
+		end
+	end)
+end
+
+local function emitFinishSparks(originCf: CFrame, sparkColor: Color3)
+	local host = Instance.new("Part")
+	host.Name = "UpgradeFinishSparks"
+	host.Size = Vector3.new(4.2, 2.2, 5.6)
+	host.CFrame = originCf * CFrame.new(0, 2.2, 0)
+	host.Anchored = true
+	host.CanCollide = false
+	host.CanQuery = false
+	host.CanTouch = false
+	host.Transparency = 1
+	host.Parent = workspace
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Enabled = false
+	emitter.Lifetime = NumberRange.new(0.45, 0.9)
+	emitter.Speed = NumberRange.new(12, 24)
+	emitter.SpreadAngle = Vector2.new(160, 160)
+	emitter.Drag = 2.2
+	emitter.Acceleration = Vector3.new(0, -22, 0)
+	emitter.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.35, sparkColor),
+		ColorSequenceKeypoint.new(1, sparkColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)),
+	})
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.58),
+		NumberSequenceKeypoint.new(0.55, 0.32),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.LightEmission = 0.9
+	emitter.Parent = host
+
+	emitter:Emit(48)
+
+	task.delay(1.4, function()
+		if host.Parent then
+			host:Destroy()
+		end
+	end)
+end
+
+local function playBuildAnimation(station: Model, newLevel: number, isOwner: boolean)
+	local anchor = station:FindFirstChild("OriginAnchor")
+	local originCf = if anchor and anchor:IsA("BasePart")
+		then anchor.CFrame
+		elseif station.PrimaryPart then station.PrimaryPart.CFrame
+		else nil
+	if not originCf then
+		return
+	end
+
+	-- 0.0s - 1.4s: Dense smoke cloud + old treadmill shakes and shrinks to zero
+	spawnSmokePuffs(originCf)
+
+	local oldModel = station:FindFirstChild("TreadmillModel")
+	if oldModel and oldModel:IsA("Model") then
+		local shrinkElapsed = 0
+		local shrinkDuration = 1.32
+		local basePivot = oldModel:GetPivot()
+
+		local shrinkConn: RBXScriptConnection? = nil
+		shrinkConn = RunService.RenderStepped:Connect(function(dt: number)
+			shrinkElapsed += dt
+			if not oldModel.Parent or shrinkElapsed >= shrinkDuration then
+				if shrinkConn then
+					shrinkConn:Disconnect()
+					shrinkConn = nil
+				end
+				return
+			end
+
+			local alpha = math.clamp(shrinkElapsed / shrinkDuration, 0, 1)
+			local eased = alpha * alpha
+			local scale = math.max(0.05, 1.0 - eased * 0.95)
+			local shakeAmp = 0.18 * (1 - alpha * 0.5)
+			local jitter = Vector3.new(
+				rng:NextNumber(-shakeAmp, shakeAmp),
+				rng:NextNumber(0, shakeAmp * 0.4),
+				rng:NextNumber(-shakeAmp, shakeAmp)
+			)
+
+			pcall(function()
+				oldModel:ScaleTo(scale)
+				oldModel:PivotTo(basePivot * CFrame.new(jitter))
+			end)
+		end)
+	end
+
+	-- 1.4s - 2.0s: New treadmill emerges from 0.15x -> 1.0x with springy Back/Elastic grow
+	task.delay(1.38, function()
+		if not station.Parent then
+			return
+		end
+
+		-- Wait briefly for the newly built server TreadmillModel to replicate
+		local newModel: Model? = nil
+		local waitStart = os.clock()
+		while os.clock() - waitStart < 0.8 do
+			local candidate = station:FindFirstChild("TreadmillModel")
+			if candidate and candidate:IsA("Model") and candidate:GetAttribute("TrainingLevel") == newLevel then
+				newModel = candidate
+				break
+			end
+			task.wait(0.03)
+		end
+
+		local cfg = TrainingConfig.Get(newLevel)
+
+		if newModel and newModel.Parent then
+			pcall(function()
+				newModel:ScaleTo(0.15)
+			end)
+
+			local growElapsed = 0
+			local growDuration = 0.62
+			local growConn: RBXScriptConnection? = nil
+			growConn = RunService.RenderStepped:Connect(function(dt: number)
+				growElapsed += dt
+				if not newModel or not newModel.Parent then
+					if growConn then
+						growConn:Disconnect()
+						growConn = nil
+					end
+					return
+				end
+
+				local alpha = math.clamp(growElapsed / growDuration, 0, 1)
+				-- Springy Back-Out curve for juicy emergence from small to full size
+				local eased = TweenService:GetValue(alpha, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+				local scale = math.max(0.08, 0.15 + (1.0 - 0.15) * eased)
+
+				pcall(function()
+					newModel:ScaleTo(scale)
+				end)
+
+				if alpha >= 1 then
+					if growConn then
+						growConn:Disconnect()
+						growConn = nil
+					end
+					pcall(function()
+						newModel:ScaleTo(1.0)
+					end)
+					emitFinishSparks(originCf, cfg.SparkColor)
+					if isOwner then
+						CandyNotify.Show(
+							string.format(
+								'🏋️ Upgraded to <font color="#FFD43B">Level %d</font>! (<font color="#52FF7A">+%d Base Strength</font>) 🔥',
+								cfg.Level,
+								cfg.BaseGain
+							)
+						)
+					end
+				end
+			end)
+		else
+			-- Fallback if replication took too long
+			emitFinishSparks(originCf, cfg.SparkColor)
+			if isOwner then
+				CandyNotify.Show(
+					string.format(
+						'🏋️ Upgraded to <font color="#FFD43B">Level %d</font>! (<font color="#52FF7A">+%d Base Strength</font>) 🔥',
+						cfg.Level,
+						cfg.BaseGain
+					)
+				)
+			end
+		end
+	end)
+end
+
+-- SurfaceGui Sign UI -----------------------------------------------------------
+
+type SignUI = {
+	Gui: SurfaceGui,
+	LevelLabel: TextLabel,
+	ButtonsRow: Frame,
+	CashBtn: TextButton,
+	CashLabel: TextLabel,
+	RobuxBtn: TextButton,
+	RobuxLabel: TextLabel,
+	Shaking: boolean,
+}
+
+local function addStroke(parent: Instance, thickness: number, color: Color3?, borderMode: boolean?): UIStroke
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color or COLOR_STROKE
+	stroke.Thickness = thickness
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	if borderMode then
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	end
+	stroke.Parent = parent
+	return stroke
+end
+
+local function addCorner(parent: Instance, radius: UDim): UICorner
+	local c = Instance.new("UICorner")
+	c.CornerRadius = radius
+	c.Parent = parent
+	return c
+end
+
+local function buildSignSurfaceGui(playerGui: PlayerGui): SignUI
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "TrainingUpgradeSignGui"
+	gui.Face = Enum.NormalId.Front
+	gui.Active = true
+	gui.Enabled = false
+	gui.LightInfluence = 0
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 85
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(600, 380)
+	gui.ResetOnSpawn = false
+	gui.ClipsDescendants = true
+	gui.Parent = playerGui
+
+	local root = Instance.new("Frame")
+	root.Name = "Card"
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
+	root.Position = UDim2.fromScale(0.5, 0.5)
+	root.Size = UDim2.new(1, -18, 1, -18)
+	root.BackgroundColor3 = COLOR_NAVY_BG
+	root.BorderSizePixel = 0
+	root.Parent = gui
+	addCorner(root, UDim.new(0, 26))
+	addStroke(root, 10, COLOR_NAVY_BORDER, true)
+
+	-- Decorative corner studs (wypustki)
+	local nubPositions = {
+		UDim2.new(0, 14, 0, 14),
+		UDim2.new(1, -28, 0, 14),
+		UDim2.new(0, 14, 1, -28),
+		UDim2.new(1, -28, 1, -28),
+	}
+	for idx, pos in nubPositions do
+		local nub = Instance.new("Frame")
+		nub.Name = "Nub_" .. tostring(idx)
+		nub.Position = pos
+		nub.Size = UDim2.fromOffset(14, 14)
+		nub.BackgroundColor3 = COLOR_NUB
+		nub.BorderSizePixel = 0
+		nub.Parent = root
+		addCorner(nub, UDim.new(1, 0))
+		addStroke(nub, 2.5, COLOR_NAVY_BORDER, true)
+	end
+
+	-- Top title: "Upgrade"
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.AnchorPoint = Vector2.new(0.5, 0)
+	title.Position = UDim2.new(0.5, 0, 0, 20)
+	title.Size = UDim2.new(0.9, 0, 0, 88)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.FredokaOne
+	title.Text = "Upgrade"
+	title.TextColor3 = Color3.new(1, 1, 1)
+	title.TextScaled = true
+	title.Parent = root
+	addStroke(title, 6, COLOR_STROKE, false)
+
+	-- Subtitle: "Level 1 > Level 2" or "MAX LEVEL! ★"
+	local levelLabel = Instance.new("TextLabel")
+	levelLabel.Name = "LevelLabel"
+	levelLabel.AnchorPoint = Vector2.new(0.5, 0)
+	levelLabel.Position = UDim2.new(0.5, 0, 0, 114)
+	levelLabel.Size = UDim2.new(0.9, 0, 0, 68)
+	levelLabel.BackgroundTransparency = 1
+	levelLabel.Font = Enum.Font.FredokaOne
+	levelLabel.Text = "Level 1 > Level 2"
+	levelLabel.TextColor3 = COLOR_LEVEL_GREEN
+	levelLabel.TextScaled = true
+	levelLabel.Parent = root
+	addStroke(levelLabel, 5, COLOR_STROKE, false)
+
+	-- Bottom buttons container
+	local buttonsRow = Instance.new("Frame")
+	buttonsRow.Name = "ButtonsRow"
+	buttonsRow.AnchorPoint = Vector2.new(0.5, 1)
+	buttonsRow.Position = UDim2.new(0.5, 0, 1, -26)
+	buttonsRow.Size = UDim2.new(0.9, 0, 0, 126)
+	buttonsRow.BackgroundTransparency = 1
+	buttonsRow.BorderSizePixel = 0
+	buttonsRow.Parent = root
+
+	-- Left (~63% width): Cash button
+	local cashBtn = Instance.new("TextButton")
+	cashBtn.Name = "CashButton"
+	cashBtn.AnchorPoint = Vector2.new(0, 0.5)
+	cashBtn.Position = UDim2.fromScale(0, 0.5)
+	cashBtn.Size = UDim2.fromScale(0.63, 1)
+	cashBtn.BackgroundColor3 = COLOR_CASH_CANT
+	cashBtn.BorderSizePixel = 0
+	cashBtn.AutoButtonColor = false
+	cashBtn.Text = ""
+	cashBtn.Parent = buttonsRow
+	addCorner(cashBtn, UDim.new(0, 22))
+	addStroke(cashBtn, 7, COLOR_STROKE, true)
+
+	local cashLabel = Instance.new("TextLabel")
+	cashLabel.Name = "PriceText"
+	cashLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	cashLabel.Position = UDim2.fromScale(0.5, 0.5)
+	cashLabel.Size = UDim2.new(0.88, 0, 0.72, 0)
+	cashLabel.BackgroundTransparency = 1
+	cashLabel.Font = Enum.Font.FredokaOne
+	cashLabel.Text = "$1K"
+	cashLabel.TextColor3 = Color3.new(1, 1, 1)
+	cashLabel.TextScaled = true
+	cashLabel.Parent = cashBtn
+	addStroke(cashLabel, 5, COLOR_STROKE, false)
+
+	-- Right (~33% width): Robux button
+	local robuxBtn = Instance.new("TextButton")
+	robuxBtn.Name = "RobuxButton"
+	robuxBtn.AnchorPoint = Vector2.new(1, 0.5)
+	robuxBtn.Position = UDim2.fromScale(1, 0.5)
+	robuxBtn.Size = UDim2.fromScale(0.33, 1)
+	robuxBtn.BackgroundColor3 = COLOR_ROBUX
+	robuxBtn.BorderSizePixel = 0
+	robuxBtn.AutoButtonColor = false
+	robuxBtn.Text = ""
+	robuxBtn.Parent = buttonsRow
+	addCorner(robuxBtn, UDim.new(0, 22))
+	addStroke(robuxBtn, 7, COLOR_STROKE, true)
+
+	local robuxLabel = Instance.new("TextLabel")
+	robuxLabel.Name = "RobuxText"
+	robuxLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	robuxLabel.Position = UDim2.fromScale(0.5, 0.5)
+	robuxLabel.Size = UDim2.new(0.88, 0, 0.66, 0)
+	robuxLabel.BackgroundTransparency = 1
+	robuxLabel.Font = Enum.Font.FredokaOne
+	robuxLabel.Text = "R$ 29"
+	robuxLabel.TextColor3 = Color3.new(1, 1, 1)
+	robuxLabel.TextScaled = true
+	robuxLabel.Parent = robuxBtn
+	addStroke(robuxLabel, 4.5, COLOR_STROKE, false)
+
+	return {
+		Gui = gui,
+		LevelLabel = levelLabel,
+		ButtonsRow = buttonsRow,
+		CashBtn = cashBtn,
+		CashLabel = cashLabel,
+		RobuxBtn = robuxBtn,
+		RobuxLabel = robuxLabel,
+		Shaking = false,
+	}
+end
+
+local function shakeButton(ui: SignUI)
+	if ui.Shaking then
+		return
+	end
+	ui.Shaking = true
+	local btn = ui.CashBtn
+	local basePos = UDim2.fromScale(0, 0.5)
+	local offsets = { -10, 10, -7, 7, -4, 0 }
+	task.spawn(function()
+		for _, dx in offsets do
+			if not btn.Parent then
+				break
+			end
+			btn.Position = UDim2.new(basePos.X.Scale, dx, basePos.Y.Scale, 0)
+			task.wait(0.035)
+		end
+		if btn.Parent then
+			btn.Position = basePos
+		end
+		ui.Shaking = false
+	end)
+end
+
+function TrainingUpgrade.Init()
+	local localPlayer = Players.LocalPlayer
+	local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local upgradeRemote = remotes:WaitForChild("UpgradeTraining") :: RemoteEvent
+	local upgradedRemote = remotes:WaitForChild("TrainingUpgraded") :: RemoteEvent
+
+	local ui = buildSignSurfaceGui(playerGui)
+	local ownedStation: Model? = nil
+	local cashValue: NumberValue? = nil
+
+	local function getCurrentCash(): number
+		return if cashValue then cashValue.Value else 0
+	end
+
+	local function getCurrentLevel(): number
+		local raw = localPlayer:GetAttribute("TrainingLevel")
+		if type(raw) == "number" then
+			return math.clamp(math.floor(raw), 1, TrainingConfig.MAX_LEVEL)
+		end
+		if ownedStation then
+			local sRaw = ownedStation:GetAttribute("TrainingLevel")
+			if type(sRaw) == "number" then
+				return math.clamp(math.floor(sRaw), 1, TrainingConfig.MAX_LEVEL)
+			end
+		end
+		return 1
+	end
+
+	local function refreshSign()
+		if not ownedStation or not ownedStation.Parent then
+			ui.Gui.Adornee = nil
+			ui.Gui.Enabled = false
+			return
+		end
+
+		local sign = ownedStation:FindFirstChild("UpgradeSign")
+		local boardFace = sign and sign:FindFirstChild("BoardFace")
+		if not (boardFace and boardFace:IsA("BasePart")) then
+			ui.Gui.Adornee = nil
+			ui.Gui.Enabled = false
+			return
+		end
+
+		ui.Gui.Adornee = boardFace
+		ui.Gui.Enabled = true
+
+		local level = getCurrentLevel()
+		local nextCfg = TrainingConfig.GetNext(level)
+
+		if not nextCfg then
+			ui.LevelLabel.Text = "MAX LEVEL! ★"
+			ui.LevelLabel.TextColor3 = COLOR_GOLD
+			ui.LevelLabel.Position = UDim2.new(0.5, 0, 0, 160)
+			ui.ButtonsRow.Visible = false
+			return
+		end
+
+		ui.LevelLabel.Text = string.format("Level %d > Level %d", level, nextCfg.Level)
+		ui.LevelLabel.TextColor3 = COLOR_LEVEL_GREEN
+		ui.LevelLabel.Position = UDim2.new(0.5, 0, 0, 114)
+		ui.ButtonsRow.Visible = true
+
+		ui.CashLabel.Text = TrainingConfig.FormatCash(nextCfg.Price)
+		ui.RobuxLabel.Text = string.format("R$ %d", nextCfg.RobuxPrice)
+
+		local canAfford = getCurrentCash() >= nextCfg.Price
+		ui.CashBtn.BackgroundColor3 = if canAfford then COLOR_CASH_AFFORD else COLOR_CASH_CANT
+	end
+
+	-- Click handlers on SurfaceGui buttons
+	ui.CashBtn.Activated:Connect(function()
+		if not ownedStation or ownedStation:GetAttribute("IsUpgrading") == true then
+			return
+		end
+		local level = getCurrentLevel()
+		local nextCfg = TrainingConfig.GetNext(level)
+		if not nextCfg then
+			return
+		end
+		local cash = getCurrentCash()
+		if cash < nextCfg.Price then
+			local missing = math.max(1, math.ceil(nextCfg.Price - cash))
+			shakeButton(ui)
+			CandyNotify.Show(
+				string.format('💸 Need <font color="#FF5A68">%s</font> more Cash!', TrainingConfig.FormatCash(missing))
+			)
+			return
+		end
+		upgradeRemote:FireServer()
+	end)
+
+	ui.RobuxBtn.Activated:Connect(function()
+		CandyNotify.Show("💎 Robux Skip coming soon!")
+	end)
+
+	-- Track Cash changes
+	task.spawn(function()
+		local leaderstats = localPlayer:WaitForChild("leaderstats", 30)
+		if not leaderstats then
+			return
+		end
+		local cash = leaderstats:WaitForChild("Cash", 30)
+		if cash and cash:IsA("NumberValue") then
+			cashValue = cash
+			cash.Changed:Connect(refreshSign)
+			refreshSign()
+		end
+	end)
+
+	localPlayer:GetAttributeChangedSignal("TrainingLevel"):Connect(refreshSign)
+
+	-- Track owned TrainingStation
+	local function bindStation(station: Instance)
+		if not station:IsA("Model") then
+			return
+		end
+		local function checkOwner()
+			if station:GetAttribute("OwnerUserId") == localPlayer.UserId then
+				ownedStation = station
+				refreshSign()
+			elseif ownedStation == station then
+				ownedStation = nil
+				refreshSign()
+			end
+		end
+		station:GetAttributeChangedSignal("OwnerUserId"):Connect(checkOwner)
+		station:GetAttributeChangedSignal("TrainingLevel"):Connect(refreshSign)
+		station:GetAttributeChangedSignal("IsUpgrading"):Connect(refreshSign)
+		checkOwner()
+	end
+
+	task.spawn(function()
+		local stationsFolder = workspace:WaitForChild("TrainingStations")
+		stationsFolder.ChildAdded:Connect(bindStation)
+		for _, child in stationsFolder:GetChildren() do
+			bindStation(child)
+		end
+	end)
+
+	-- Play 2.0s smoke + build + grow animation for all clients
+	upgradedRemote.OnClientEvent:Connect(function(upgradedPlayer: any, station: any, _oldLevel: any, newLevel: any)
+		if typeof(station) ~= "Instance" or not station:IsA("Model") then
+			return
+		end
+		if type(newLevel) ~= "number" then
+			return
+		end
+		local isOwner = upgradedPlayer == localPlayer
+		if isOwner then
+			refreshSign()
+		end
+		playBuildAnimation(station, newLevel, isOwner)
+	end)
+end
+
+return TrainingUpgrade
