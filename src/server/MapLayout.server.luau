@@ -5,7 +5,7 @@
 --   Boundary / zone lines: Y = 0.15 (SafeLine, SafeZoneStrip, EntranceStrip, EdgeGlow, Void rings, TrainingPads)
 --   Plot bases (1..6):     Y = 0.30
 --   SpawnLocation:         Y = 0.40
---   Shop glows:            Y = 0.45 (outer ring) / Y = 0.60 (inner glow)
+--   Shop glows:            Y = 0.20 (flat neon circles under shops & GroupReward)
 -- The whole map is rebuilt on every server start. Everything is Anchored.
 
 local CollectionService = game:GetService("CollectionService")
@@ -115,22 +115,52 @@ local function solidProp(parent: Instance, name: string, size: Vector3, cf: CFra
 	return p
 end
 
-local function addSignText(part: Part, face: Enum.NormalId, text: string, textColor: Color3)
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "SignGui"
-	gui.Face = face
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
-	gui.Parent = part
+local function addCorner(parent: Instance, radius: UDim): UICorner
+	local c = Instance.new("UICorner")
+	c.CornerRadius = radius
+	c.Parent = parent
+	return c
+end
 
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Text = text
-	label.TextColor3 = textColor
-	label.TextScaled = true
-	label.Font = Enum.Font.GothamBlack
-	label.Parent = gui
+local function makeFloatingBillboard(adornee: BasePart, name: string, offsetY: number, size: UDim2, maxDist: number?): BillboardGui
+	local bb = Instance.new("BillboardGui")
+	bb.Name = name
+	bb.Adornee = adornee
+	bb.Size = size
+	bb.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = maxDist or 180
+	bb.ResetOnSpawn = false
+	bb.Parent = adornee
+	return bb
+end
+
+local function addOutlinedText(
+	parent: Instance,
+	text: string,
+	color: Color3,
+	font: Enum.Font,
+	size: UDim2,
+	pos: UDim2,
+	strokeThickness: number?
+): TextLabel
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = size
+	lbl.Position = pos
+	lbl.BackgroundTransparency = 1
+	lbl.Font = font
+	lbl.Text = text
+	lbl.TextColor3 = color
+	lbl.TextScaled = true
+	lbl.Parent = parent
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = rgb(14, 18, 26)
+	stroke.Thickness = strokeThickness or 4
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	stroke.Parent = lbl
+
+	return lbl
 end
 
 local function newFolder(name: string, parent: Instance): Folder
@@ -158,34 +188,36 @@ local function registerObstacle(obstaclesFolder: Folder, worldPos: Vector3, radi
 	marker.Parent = obstaclesFolder
 end
 
--- Bright flat glowing circle lying on the ground (outer top Y = 0.45, inner top Y = 0.60, zero Z-fighting).
-local function glowCircle(parent: Instance, groundCf: CFrame, diameter: number, color: Color3)
-	local outerH = 0.45
+-- Flat glowing neon circle lying on the ground at Y = 0.2 (CanCollide = false, zero Z-fighting).
+local function buildGroundGlowCircle(parent: Instance, groundCf: CFrame, diameter: number, color: Color3)
+	-- Outer ring: bottom Y = 0.04, top Y = 0.20
+	local outerH = 0.16
 	local outer = makePart(
 		parent,
 		"GlowCircleOuter",
-		Vector3.new(outerH, diameter + 1.8, diameter + 1.8),
-		groundCf * CFrame.new(0, outerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		Vector3.new(outerH, diameter + 1.4, diameter + 1.4),
+		groundCf * CFrame.new(0, 0.04 + outerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
 		color,
 		M.Neon
 	)
 	outer.Shape = Enum.PartType.Cylinder
-	outer.Transparency = 0.1
+	outer.Transparency = 0.12
 	outer.CanCollide = false
 	outer.CanQuery = false
 	outer.CanTouch = false
 
-	local innerH = 0.6
+	-- Inner disc: bottom Y = 0.08, top Y = 0.22 (slightly offset from outer to prevent Z-fighting)
+	local innerH = 0.14
 	local inner = makePart(
 		parent,
 		"GlowCircle",
 		Vector3.new(innerH, diameter - 1.2, diameter - 1.2),
-		groundCf * CFrame.new(0, innerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		groundCf * CFrame.new(0, 0.08 + innerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
 		color:Lerp(Color3.new(1, 1, 1), 0.35),
 		M.Neon
 	)
 	inner.Shape = Enum.PartType.Cylinder
-	inner.Transparency = 0.22
+	inner.Transparency = 0.24
 	inner.CanCollide = false
 	inner.CanQuery = false
 	inner.CanTouch = false
@@ -634,90 +666,523 @@ end
 
 -- SpawnZone ------------------------------------------------------------------------
 
-local SHOP_SCALE = 1.35
+-- 1. FuseMachine: blocky sci-fi machine with glowing "?" screen, top pipes, neon visor, side strip & control console
+local function buildFuseMachine(parent: Instance, pos: Vector3, faceDir: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "FuseMachine"
+	-- Local -Z = front (toward courtyard), Local +X = viewer's left, Local -X = viewer's right
+	local o = CFrame.lookAt(pos, pos + faceDir)
 
-local function buildStall(parent: Instance, name: string, pos: Vector3, faceDir: Vector3, signText: string, stripeA: Color3, stripeB: Color3, glow: Color3, signColor: Color3, speedy: boolean)
+	local darkBase = rgb(40, 44, 56)
+	local darkBody = rgb(58, 64, 80)
+	local darkPipe = rgb(46, 52, 66)
+	local midTrim = rgb(78, 86, 106)
+	local frontBlue = rgb(88, 198, 255)
+	local bezelBlue = rgb(34, 82, 146)
+	local neonBlue = rgb(62, 214, 255)
+	local screenColor = rgb(218, 248, 255)
+
+	-- Heavy stepped base & main dark-grey body
+	local base = makePart(model, "Base", Vector3.new(11.6, 1.2, 8.8), o * CFrame.new(0, 0.6, 0.2), darkBase, M.SmoothPlastic)
+	makePart(model, "Body", Vector3.new(10.6, 9.6, 7.6), o * CFrame.new(0, 6.0, 0.4), darkBody, M.SmoothPlastic)
+	makePart(model, "TopCap", Vector3.new(11.0, 0.8, 8.0), o * CFrame.new(0, 11.2, 0.4), midTrim, M.SmoothPlastic)
+	makePart(model, "FootFrontLeft", Vector3.new(2.2, 0.9, 1.8), o * CFrame.new(4.8, 0.45, -3.7), darkBase, M.SmoothPlastic)
+	makePart(model, "FootFrontRight", Vector3.new(2.2, 0.9, 1.8), o * CFrame.new(-4.8, 0.45, -3.7), darkBase, M.SmoothPlastic)
+
+	-- Thick light-blue front block
+	makePart(model, "FrontBlock", Vector3.new(9.6, 8.6, 2.2), o * CFrame.new(0, 5.8, -4.2), frontBlue, M.SmoothPlastic)
+	makePart(model, "FrontLipBottom", Vector3.new(10.0, 0.7, 2.5), o * CFrame.new(0, 1.35, -4.25), midTrim, M.SmoothPlastic)
+
+	-- Glowing blue visor / lamp overhanging the top front
+	makePart(model, "VisorHood", Vector3.new(9.8, 0.7, 2.8), o * CFrame.new(0, 11.15, -4.1), darkBody, M.SmoothPlastic)
+	local visorLamp = makePart(model, "VisorLamp", Vector3.new(8.8, 0.65, 2.2), o * CFrame.new(0, 10.5, -4.15), neonBlue, M.Neon)
+	visorLamp.CanCollide = false
+
+	-- Curved dark-grey sci-fi pipes arching over the top (two parallel conduits)
+	for _, px in { -2.8, 2.8 } do
+		makePart(model, "PipeRear", Vector3.new(1.1, 2.2, 1.1), o * CFrame.new(px, 12.6, 2.2), darkPipe, M.SmoothPlastic)
+		makePart(model, "PipeElbowRear", Vector3.new(1.15, 1.4, 1.15), o * CFrame.new(px, 13.7, 1.55) * CFrame.Angles(math.rad(45), 0, 0), darkPipe, M.SmoothPlastic)
+		makePart(model, "PipeBridge", Vector3.new(1.1, 1.1, 4.6), o * CFrame.new(px, 14.05, -0.9), darkPipe, M.SmoothPlastic)
+		makePart(model, "PipeElbowFront", Vector3.new(1.15, 1.4, 1.15), o * CFrame.new(px, 13.45, -3.35) * CFrame.Angles(math.rad(-45), 0, 0), darkPipe, M.SmoothPlastic)
+		makePart(model, "PipeNozzle", Vector3.new(1.25, 1.8, 1.25), o * CFrame.new(px, 12.2, -3.95), darkPipe, M.SmoothPlastic)
+		makePart(model, "PipeCollar", Vector3.new(1.5, 0.45, 1.5), o * CFrame.new(px, 11.75, -3.95), midTrim, M.SmoothPlastic)
+	end
+
+	-- Large glowing light-cyan/white front screen with bold dark-blue "?" SurfaceGui
+	makePart(model, "ScreenBezel", Vector3.new(7.4, 6.4, 0.3), o * CFrame.new(0, 5.9, -5.35), bezelBlue, M.SmoothPlastic)
+	local screen = makePart(model, "Screen", Vector3.new(6.6, 5.6, 0.25), o * CFrame.new(0, 5.9, -5.56), screenColor, M.Neon)
+
+	local screenGui = Instance.new("SurfaceGui")
+	screenGui.Name = "QuestionScreenGui"
+	screenGui.Face = Enum.NormalId.Front
+	screenGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	screenGui.CanvasSize = Vector2.new(400, 340)
+	screenGui.LightInfluence = 0
+	screenGui.Parent = screen
+
+	local qLabel = Instance.new("TextLabel")
+	qLabel.Size = UDim2.fromScale(1, 1)
+	qLabel.BackgroundTransparency = 1
+	qLabel.Font = Enum.Font.FredokaOne
+	qLabel.Text = "?"
+	qLabel.TextColor3 = rgb(20, 58, 136)
+	qLabel.TextScaled = true
+	qLabel.Parent = screenGui
+
+	local qStroke = Instance.new("UIStroke")
+	qStroke.Color = rgb(10, 32, 86)
+	qStroke.Thickness = 6
+	qStroke.LineJoinMode = Enum.LineJoinMode.Round
+	qStroke.Parent = qLabel
+
+	-- Right side (viewer's right = local -X): vertical glowing blue neon strip
+	makePart(model, "SideStripHousing", Vector3.new(0.55, 8.4, 1.4), o * CFrame.new(-5.55, 6.0, -0.6), darkBase, M.SmoothPlastic)
+	local sideStrip = makePart(model, "SideNeonStrip", Vector3.new(0.3, 7.6, 0.7), o * CFrame.new(-5.88, 6.0, -0.6), neonBlue, M.Neon)
+	sideStrip.CanCollide = false
+
+	-- Left side (viewer's left = local +X): small attached control panel with two thin antennas & colorful buttons/stars
+	makePart(model, "ControlBase", Vector3.new(2.8, 4.4, 4.2), o * CFrame.new(6.65, 2.2, -0.8), darkBody, M.SmoothPlastic)
+	makePart(model, "ControlTrim", Vector3.new(3.0, 0.5, 4.4), o * CFrame.new(6.65, 4.65, -0.8), midTrim, M.SmoothPlastic)
+	makePart(model, "ControlFace", Vector3.new(2.2, 2.8, 0.25), o * CFrame.new(6.65, 2.75, -2.98), darkBase, M.SmoothPlastic)
+
+	-- Two thin antennas with small glowing tips
+	makePart(model, "AntennaTall", Vector3.new(0.18, 3.6, 0.18), o * CFrame.new(6.15, 6.7, -0.2), darkPipe, M.SmoothPlastic)
+	local tipTall = makePart(model, "AntennaTipTall", Vector3.new(0.45, 0.45, 0.45), o * CFrame.new(6.15, 8.6, -0.2), neonBlue, M.Neon)
+	tipTall.Shape = Enum.PartType.Ball
+	tipTall.CanCollide = false
+
+	makePart(model, "AntennaShort", Vector3.new(0.18, 2.4, 0.18), o * CFrame.new(7.15, 6.1, -1.2), darkPipe, M.SmoothPlastic)
+	local tipShort = makePart(model, "AntennaTipShort", Vector3.new(0.42, 0.42, 0.42), o * CFrame.new(7.15, 7.4, -1.2), rgb(255, 224, 68), M.Neon)
+	tipShort.Shape = Enum.PartType.Ball
+	tipShort.CanCollide = false
+
+	-- Colorful buttons & star indicators on the control panel front face
+	local buttonSpecs = {
+		{ x = 6.05, y = 3.55, c = rgb(255, 76, 88) },
+		{ x = 6.65, y = 3.55, c = rgb(255, 218, 56) },
+		{ x = 7.25, y = 3.55, c = rgb(72, 242, 114) },
+		{ x = 6.25, y = 2.65, c = rgb(72, 218, 255) },
+		{ x = 7.05, y = 2.65, c = rgb(255, 118, 218) },
+	}
+	for idx, btn in buttonSpecs do
+		local b = makePart(
+			model,
+			"ControlBtn_" .. idx,
+			Vector3.new(0.42, 0.42, 0.2),
+			o * CFrame.new(btn.x, btn.y, -3.16) * CFrame.Angles(0, 0, if idx > 3 then math.rad(45) else 0),
+			btn.c,
+			M.Neon
+		)
+		b.CanCollide = false
+	end
+
+	-- Floating BillboardGui above the machine: "Fuse Machine" / "0/3"
+	local anchor = makePart(model, "LabelAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 14.8, -1.0), darkBase, M.SmoothPlastic)
+	anchor.Transparency = 1
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+
+	local bb = makeFloatingBillboard(anchor, "FuseBillboard", 2.4, UDim2.fromScale(13, 4.4))
+	addOutlinedText(bb, "Fuse Machine", rgb(110, 224, 255), Enum.Font.FredokaOne, UDim2.fromScale(1, 0.58), UDim2.fromScale(0, 0), 4)
+	addOutlinedText(bb, "0/3", rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.fromScale(1, 0.42), UDim2.fromScale(0, 0.56), 4)
+
+	model.PrimaryPart = base
+	model.Parent = parent
+end
+
+-- 2 & 3. Wooden market stall (SellShop / UpgradeShop): 4 posts, horizontal counter, slanted striped awning, ground glow & BillboardGui
+local function buildMarketStall(
+	parent: Instance,
+	name: string,
+	pos: Vector3,
+	faceDir: Vector3,
+	titleText: string,
+	titleColor: Color3,
+	stripeA: Color3,
+	stripeB: Color3,
+	glowColor: Color3
+)
 	local model = Instance.new("Model")
 	model.Name = name
-	local o = CFrame.lookAt(pos, pos + faceDir) -- front (-Z local) faces the courtyard centre
-	local s = SHOP_SCALE
-	local wood = rgb(186, 126, 74)
+	local o = CFrame.lookAt(pos, pos + faceDir) -- local -Z = front toward courtyard
 
-	local counter = makePart(model, "Counter", Vector3.new(10, 3.4, 3) * s, o * CFrame.new(0, 1.7 * s, 0), wood, M.SmoothPlastic)
-	makePart(model, "BackWall", Vector3.new(10, 8, 0.8) * s, o * CFrame.new(0, 4 * s, 2.2 * s), wood, M.SmoothPlastic)
-	makePart(model, "PostLeft", Vector3.new(0.9, 9, 0.9) * s, o * CFrame.new(-4.7 * s, 4.5 * s, -1.8 * s), wood, M.SmoothPlastic)
-	makePart(model, "PostRight", Vector3.new(0.9, 9, 0.9) * s, o * CFrame.new(4.7 * s, 4.5 * s, -1.8 * s), wood, M.SmoothPlastic)
+	local woodMain = rgb(186, 126, 70)
+	local woodDark = rgb(146, 94, 48)
+	local woodLight = rgb(212, 152, 92)
 
-	-- striped awning (tilted roof + hanging valance)
-	local stripeW = (12 * s) / 8
-	for i = 0, 7 do
+	-- 4 wooden corner posts (seated solidly at Y = 0)
+	local postCoords = {
+		{ "PostFrontLeft", 5.2, -2.1 },
+		{ "PostFrontRight", -5.2, -2.1 },
+		{ "PostBackLeft", 5.2, 2.3 },
+		{ "PostBackRight", -5.2, 2.3 },
+	}
+	for _, pc in postCoords do
+		makePart(model, pc[1] :: string, Vector3.new(0.85, 8.8, 0.85), o * CFrame.new(pc[2] :: number, 4.4, pc[3] :: number), woodDark, M.SmoothPlastic)
+	end
+
+	-- Horizontal counter + overhanging tabletop + side/back planks
+	local counter = makePart(model, "Counter", Vector3.new(10.8, 3.1, 2.8), o * CFrame.new(0, 1.55, -1.2), woodMain, M.SmoothPlastic)
+	makePart(model, "CounterTop", Vector3.new(11.6, 0.45, 3.5), o * CFrame.new(0, 3.325, -1.35), woodLight, M.SmoothPlastic)
+	makePart(model, "CounterTrim", Vector3.new(11.1, 0.35, 0.3), o * CFrame.new(0, 2.55, -2.68), woodDark, M.SmoothPlastic)
+	makePart(model, "BackRail", Vector3.new(10.4, 2.2, 0.45), o * CFrame.new(0, 1.1, 2.3), woodMain, M.SmoothPlastic)
+	makePart(model, "TopCrossFront", Vector3.new(11.2, 0.55, 0.55), o * CFrame.new(0, 8.55, -2.1), woodDark, M.SmoothPlastic)
+	makePart(model, "TopCrossBack", Vector3.new(11.2, 0.55, 0.55), o * CFrame.new(0, 9.25, 2.3), woodDark, M.SmoothPlastic)
+
+	-- Slanted bold striped awning (8 separate SmoothPlastic blocks) + front hanging valance
+	local awningWidth = 13.2
+	local stripes = 8
+	local stripeW = awningWidth / stripes
+	for i = 0, stripes - 1 do
 		local color = if i % 2 == 0 then stripeA else stripeB
-		local x = -6 * s + stripeW / 2 + i * stripeW
-		makePart(model, "Awning", Vector3.new(stripeW, 0.5 * s, 6.4 * s), o * CFrame.new(x, 9.2 * s, -0.7 * s) * CFrame.Angles(-0.12, 0, 0), color, M.SmoothPlastic)
-		makePart(model, "Valance", Vector3.new(stripeW, 1.2 * s, 0.3 * s), o * CFrame.new(x, 8.3 * s, -3.95 * s), color, M.SmoothPlastic)
+		local lx = -awningWidth / 2 + stripeW / 2 + i * stripeW
+		makePart(
+			model,
+			"AwningStripe_" .. (i + 1),
+			Vector3.new(stripeW, 0.55, 7.6),
+			o * CFrame.new(lx, 9.45, -0.3) * CFrame.Angles(math.rad(-11), 0, 0),
+			color,
+			M.SmoothPlastic
+		)
+		makePart(
+			model,
+			"AwningValance_" .. (i + 1),
+			Vector3.new(stripeW, 1.25, 0.32),
+			o * CFrame.new(lx, 8.2, -4.1),
+			color,
+			M.SmoothPlastic
+		)
 	end
 
-	local sign = makePart(model, "Sign", Vector3.new(11, 3, 0.6) * s, o * CFrame.new(0, 11.7 * s, -0.7 * s), rgb(34, 36, 48), M.SmoothPlastic)
-	addSignText(sign, Enum.NormalId.Front, signText, signColor)
-	makePart(model, "SignSupportLeft", Vector3.new(0.5, 1.6, 0.5) * s, o * CFrame.new(-4.5 * s, 10.3 * s, -0.7 * s), wood, M.SmoothPlastic)
-	makePart(model, "SignSupportRight", Vector3.new(0.5, 1.6, 0.5) * s, o * CFrame.new(4.5 * s, 10.3 * s, -0.7 * s), wood, M.SmoothPlastic)
+	-- Flat glowing neon circle on the ground at Y = 0.2 (CanCollide = false)
+	buildGroundGlowCircle(model, o * CFrame.new(0, 0, -2.6), 14.2, glowColor)
 
-	if speedy then -- lightning bolt + boots on the counter
-		local bolt = rgb(255, 235, 60)
-		makePart(model, "BoltTop", Vector3.new(0.8, 3, 0.3) * s, o * CFrame.new(-0.4 * s, 5.6 * s, 1.7 * s) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
-		makePart(model, "BoltBottom", Vector3.new(0.8, 3, 0.3) * s, o * CFrame.new(0.5 * s, 4.0 * s, 1.7 * s) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
-		makePart(model, "BootLeft", Vector3.new(1.4, 1, 2.2) * s, o * CFrame.new(-2.2 * s, 3.9 * s, -0.3 * s), rgb(72, 162, 255), M.SmoothPlastic)
-		makePart(model, "BootRight", Vector3.new(1.4, 1, 2.2) * s, o * CFrame.new(2.2 * s, 3.9 * s, -0.3 * s), rgb(72, 162, 255), M.SmoothPlastic)
-	else -- display pickaxe
-		makePart(model, "PickHandle", Vector3.new(0.5, 0.5, 4) * s, o * CFrame.new(0, 4.4 * s, -0.3 * s) * CFrame.Angles(0, 0.4, 0), rgb(174, 118, 66), M.SmoothPlastic)
-		makePart(model, "PickHead", Vector3.new(3.4, 0.7, 0.7) * s, o * CFrame.new(0, 4.4 * s, -2.1 * s) * CFrame.Angles(0, 0.4, 0), rgb(195, 210, 228), M.SmoothPlastic)
-	end
+	-- Floating BillboardGui above the stall
+	local anchor = makePart(model, "LabelAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 11.2, -0.8), woodMain, M.SmoothPlastic)
+	anchor.Transparency = 1
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
 
-	glowCircle(model, o * CFrame.new(0, 0, -10.5), 13.5, glow)
+	local bbWidth = if #titleText > 8 then 16 else 10
+	local bb = makeFloatingBillboard(anchor, "ShopBillboard", 1.8, UDim2.fromScale(bbWidth, 3.2))
+	addOutlinedText(bb, titleText, titleColor, Enum.Font.FredokaOne, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 5)
+
 	model.PrimaryPart = counter
 	model.Parent = parent
 end
 
-local function buildMachine(parent: Instance, name: string, pos: Vector3, faceDir: Vector3, signText: string, accent: Color3, icon: string)
+-- 4. GroupReward: green ground glow, candy red-and-gold treasure chest, BillboardGui, and tall green SurfaceGui board behind it
+local function buildGroupReward(parent: Instance, pos: Vector3, faceDir: Vector3)
 	local model = Instance.new("Model")
-	model.Name = name
-	local o = CFrame.lookAt(pos, pos + faceDir)
-	local s = SHOP_SCALE
-	local bodyColor = rgb(94, 104, 126)
+	model.Name = "GroupReward"
+	local o = CFrame.lookAt(pos, pos + faceDir) -- local -Z = front toward courtyard
 
-	local body = makePart(model, "Body", Vector3.new(8, 7, 6) * s, o * CFrame.new(0, 3.5 * s, 0), bodyColor, M.SmoothPlastic)
-	makePart(model, "Top", Vector3.new(9, 1, 7) * s, o * CFrame.new(0, 7.5 * s, 0), accent, M.SmoothPlastic)
-	makePart(model, "Panel", Vector3.new(6, 4.6, 0.4) * s, o * CFrame.new(0, 3.9 * s, -3.1 * s), rgb(34, 38, 50), M.SmoothPlastic)
-	makePart(model, "FootLeft", Vector3.new(1.4, 0.6, 6.6) * s, o * CFrame.new(-3.4 * s, 0.3 * s, 0), rgb(56, 62, 76), M.SmoothPlastic)
-	makePart(model, "FootRight", Vector3.new(1.4, 0.6, 6.6) * s, o * CFrame.new(3.4 * s, 0.3 * s, 0), rgb(56, 62, 76), M.SmoothPlastic)
+	local greenGlow = rgb(78, 248, 102)
+	local chestRed = rgb(228, 48, 58)
+	local chestRedLid = rgb(242, 62, 72)
+	local gold = rgb(255, 206, 46)
+	local goldDark = rgb(224, 168, 26)
+	local keyholeDark = rgb(28, 22, 26)
 
-	if icon == "gear" then
-		local center = o * CFrame.new(0, 3.9 * s, -3.5 * s)
-		local disc = makePart(model, "GearDisc", Vector3.new(0.5, 2.6, 2.6) * s, center * CFrame.Angles(0, math.pi / 2, 0), accent, M.Neon)
-		disc.Shape = Enum.PartType.Cylinder
-		for i = 0, 7 do
-			local a = i * math.pi / 4
-			makePart(model, "GearTooth", Vector3.new(0.8, 0.8, 0.5) * s, center * CFrame.new(math.cos(a) * 1.6 * s, math.sin(a) * 1.6 * s, 0) * CFrame.Angles(0, 0, a), accent, M.Neon)
+	-- Flat light-green glowing circle on the ground at Y = 0.2 (CanCollide = false)
+	buildGroundGlowCircle(model, o, 11.0, greenGlow)
+
+	-- Candy blocky treasure chest seated cleanly on Y = 0.24 (above glow circle top 0.22)
+	local cy = 0.24
+	local chestBody = makePart(model, "ChestBody", Vector3.new(4.8, 2.3, 3.3), o * CFrame.new(0, cy + 1.15, 0), chestRed, M.SmoothPlastic)
+	makePart(model, "ChestBaseTrim", Vector3.new(5.2, 0.45, 3.7), o * CFrame.new(0, cy + 0.225, 0), gold, M.SmoothPlastic)
+	makePart(model, "ChestMidTrim", Vector3.new(5.2, 0.4, 3.7), o * CFrame.new(0, cy + 2.3, 0), gold, M.SmoothPlastic)
+
+	-- Corner gold vertical trims
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			makePart(model, "ChestCorner", Vector3.new(0.45, 2.3, 0.45), o * CFrame.new(sx * 2.38, cy + 1.15, sz * 1.63), gold, M.SmoothPlastic)
 		end
-		local hole = makePart(model, "GearHole", Vector3.new(0.6, 1, 1) * s, center * CFrame.new(0, 0, -0.05 * s) * CFrame.Angles(0, math.pi / 2, 0), rgb(34, 38, 50), M.SmoothPlastic)
-		hole.Shape = Enum.PartType.Cylinder
-		makePart(model, "Chimney", Vector3.new(1.4, 3, 1.4) * s, o * CFrame.new(2.6 * s, 9.5 * s, 1.5 * s), rgb(76, 84, 102), M.SmoothPlastic)
-	else -- coin
-		local coin = makePart(model, "Coin", Vector3.new(0.5, 3.2, 3.2) * s, o * CFrame.new(0, 3.9 * s, -3.45 * s) * CFrame.Angles(0, math.pi / 2, 0), rgb(255, 212, 48), M.Neon)
-		coin.Shape = Enum.PartType.Cylinder
-		local plate = makePart(model, "CoinPlate", Vector3.new(2.2, 2.2, 0.2) * s, o * CFrame.new(0, 3.9 * s, -3.75 * s), rgb(255, 224, 78), M.SmoothPlastic)
-		addSignText(plate, Enum.NormalId.Front, "$", rgb(135, 86, 0))
-		makePart(model, "Hopper", Vector3.new(4.6, 1.2, 4.6) * s, o * CFrame.new(0, 8.6 * s, 0), rgb(76, 84, 102), M.SmoothPlastic)
-		makePart(model, "HopperRim", Vector3.new(5.4, 0.5, 5.4) * s, o * CFrame.new(0, 9.4 * s, 0), accent, M.Neon)
 	end
 
-	local sign = makePart(model, "Sign", Vector3.new(11, 2.6, 0.5) * s, o * CFrame.new(0, 11.3 * s, 0), rgb(34, 36, 48), M.SmoothPlastic)
-	addSignText(sign, Enum.NormalId.Front, signText, accent)
-	makePart(model, "SignSupportLeft", Vector3.new(0.5, 2.6, 0.5) * s, o * CFrame.new(-4.5 * s, 9.3 * s, 0), bodyColor, M.SmoothPlastic)
-	makePart(model, "SignSupportRight", Vector3.new(0.5, 2.6, 0.5) * s, o * CFrame.new(4.5 * s, 9.3 * s, 0), bodyColor, M.SmoothPlastic)
+	-- Stepped red-and-gold chest lid
+	makePart(model, "ChestLidMain", Vector3.new(4.9, 1.0, 3.4), o * CFrame.new(0, cy + 3.0, 0), chestRedLid, M.SmoothPlastic)
+	makePart(model, "ChestLidCrown", Vector3.new(4.5, 0.55, 2.5), o * CFrame.new(0, cy + 3.775, 0), chestRedLid, M.SmoothPlastic)
+	for _, bx in { -1.6, 1.6 } do
+		makePart(model, "LidStrap", Vector3.new(0.55, 1.1, 3.6), o * CFrame.new(bx, cy + 3.02, 0), gold, M.SmoothPlastic)
+		makePart(model, "LidStrapTop", Vector3.new(0.55, 0.65, 2.7), o * CFrame.new(bx, cy + 3.8, 0), gold, M.SmoothPlastic)
+	end
 
-	glowCircle(model, o * CFrame.new(0, 0, -10.5), 13.5, accent)
-	model.PrimaryPart = body
+	-- Front padlock & keyhole (offset forward cleanly to avoid Z-fighting)
+	makePart(model, "LockPlate", Vector3.new(1.15, 1.4, 0.28), o * CFrame.new(0, cy + 2.15, -1.9), goldDark, M.SmoothPlastic)
+	makePart(model, "LockBody", Vector3.new(0.85, 0.9, 0.3), o * CFrame.new(0, cy + 1.95, -2.1), gold, M.SmoothPlastic)
+	makePart(model, "KeyholeTop", Vector3.new(0.24, 0.24, 0.12), o * CFrame.new(0, cy + 2.05, -2.28), keyholeDark, M.SmoothPlastic)
+	makePart(model, "KeyholeSlot", Vector3.new(0.14, 0.34, 0.12), o * CFrame.new(0, cy + 1.82, -2.28), keyholeDark, M.SmoothPlastic)
+
+	-- Floating BillboardGui above the chest: "FREE!" + "Group Reward"
+	local bbAnchor = makePart(model, "ChestLabelAnchor", Vector3.new(0.4, 0.4, 0.4), o * CFrame.new(0, cy + 5.2, 0), gold, M.SmoothPlastic)
+	bbAnchor.Transparency = 1
+	bbAnchor.CanCollide = false
+	bbAnchor.CanQuery = false
+	bbAnchor.CanTouch = false
+
+	local bb = makeFloatingBillboard(bbAnchor, "GroupRewardBillboard", 1.8, UDim2.fromScale(10.5, 4.0))
+	addOutlinedText(bb, "FREE!", rgb(82, 255, 102), Enum.Font.FredokaOne, UDim2.fromScale(1, 0.62), UDim2.fromScale(0, 0), 5)
+	addOutlinedText(bb, "Group Reward", rgb(255, 236, 130), Enum.Font.FredokaOne, UDim2.fromScale(1, 0.38), UDim2.fromScale(0, 0.60), 4)
+
+	-- Tall dark-green board in a thicker green frame directly behind the chest (backed near the cliff)
+	local boardZ = 7.5
+	local boardW = 10.6
+	local boardH = 13.6
+	local boardCenterY = 7.4
+	local frameT = 0.85
+	local frameColor = rgb(52, 188, 78)
+	local boardBg = rgb(20, 74, 38)
+
+	-- Legs / pedestal
+	makePart(model, "BoardFootLeft", Vector3.new(1.4, 1.0, 2.0), o * CFrame.new(4.2, 0.5, boardZ), frameColor, M.SmoothPlastic)
+	makePart(model, "BoardFootRight", Vector3.new(1.4, 1.0, 2.0), o * CFrame.new(-4.2, 0.5, boardZ), frameColor, M.SmoothPlastic)
+
+	-- Outer green frame (4 non-overlapping bars)
+	makePart(model, "FrameTop", Vector3.new(boardW + frameT * 2, frameT, 1.3), o * CFrame.new(0, boardCenterY + boardH / 2 + frameT / 2, boardZ), frameColor, M.SmoothPlastic)
+	makePart(model, "FrameBottom", Vector3.new(boardW + frameT * 2, frameT, 1.3), o * CFrame.new(0, boardCenterY - boardH / 2 - frameT / 2, boardZ), frameColor, M.SmoothPlastic)
+	makePart(model, "FrameLeft", Vector3.new(frameT, boardH, 1.3), o * CFrame.new(boardW / 2 + frameT / 2, boardCenterY, boardZ), frameColor, M.SmoothPlastic)
+	makePart(model, "FrameRight", Vector3.new(frameT, boardH, 1.3), o * CFrame.new(-boardW / 2 - frameT / 2, boardCenterY, boardZ), frameColor, M.SmoothPlastic)
+
+	-- Dark green inner panel with SurfaceGui
+	local boardPanel = makePart(model, "BoardPanel", Vector3.new(boardW, boardH, 0.8), o * CFrame.new(0, boardCenterY, boardZ + 0.05), boardBg, M.SmoothPlastic)
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "GroupRewardBoardGui"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(540, 700)
+	gui.LightInfluence = 0.1
+	gui.Parent = boardPanel
+
+	-- Top light-green header banner
+	local headerBg = Instance.new("Frame")
+	headerBg.Size = UDim2.new(0.88, 0, 0.16, 0)
+	headerBg.Position = UDim2.new(0.06, 0, 0.05, 0)
+	headerBg.BackgroundColor3 = rgb(84, 232, 108)
+	headerBg.BorderSizePixel = 0
+	headerBg.Parent = gui
+	addCorner(headerBg, UDim.new(0, 18))
+
+	local headerStroke = Instance.new("UIStroke")
+	headerStroke.Color = rgb(24, 96, 42)
+	headerStroke.Thickness = 5
+	headerStroke.Parent = headerBg
+
+	addOutlinedText(headerBg, "GROUP REWARD", rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.new(0.92, 0, 0.78, 0), UDim2.new(0.04, 0, 0.11, 0), 4)
+
+	-- Center white labels
+	addOutlinedText(gui, "Join our Group!", rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.new(0.88, 0, 0.12, 0), UDim2.new(0.06, 0, 0.27, 0), 4)
+	addOutlinedText(gui, "Claim Free Reward", rgb(232, 255, 236), Enum.Font.GothamBlack, UDim2.new(0.86, 0, 0.09, 0), UDim2.new(0.07, 0, 0.40, 0), 3)
+
+	-- Decorative banknote illustration built purely from UI Frames (zero external assets)
+	local billOuter = Instance.new("Frame")
+	billOuter.Name = "Banknote"
+	billOuter.Size = UDim2.new(0.76, 0, 0.34, 0)
+	billOuter.Position = UDim2.new(0.12, 0, 0.55, 0)
+	billOuter.BackgroundColor3 = rgb(58, 198, 86)
+	billOuter.BorderSizePixel = 0
+	billOuter.Parent = gui
+	addCorner(billOuter, UDim.new(0, 22))
+
+	local billStroke = Instance.new("UIStroke")
+	billStroke.Color = rgb(22, 104, 42)
+	billStroke.Thickness = 6
+	billStroke.Parent = billOuter
+
+	local billInner = Instance.new("Frame")
+	billInner.Size = UDim2.new(0.88, 0, 0.80, 0)
+	billInner.Position = UDim2.new(0.06, 0, 0.10, 0)
+	billInner.BackgroundColor3 = rgb(118, 236, 134)
+	billInner.BorderSizePixel = 0
+	billInner.Parent = billOuter
+	addCorner(billInner, UDim.new(0, 16))
+
+	-- 4 decorative corner dots on the banknote
+	local dotCoords = {
+		{ 0.05, 0.08 },
+		{ 0.85, 0.08 },
+		{ 0.05, 0.72 },
+		{ 0.85, 0.72 },
+	}
+	for idx, dc in dotCoords do
+		local dot = Instance.new("Frame")
+		dot.Name = "CornerDot_" .. idx
+		dot.Size = UDim2.new(0.10, 0, 0.20, 0)
+		dot.Position = UDim2.new(dc[1], 0, dc[2], 0)
+		dot.BackgroundColor3 = rgb(58, 198, 86)
+		dot.BorderSizePixel = 0
+		dot.Parent = billInner
+		addCorner(dot, UDim.new(1, 0))
+	end
+
+	-- Center medallion with "$"
+	local medallion = Instance.new("Frame")
+	medallion.Size = UDim2.new(0.36, 0, 0.72, 0)
+	medallion.Position = UDim2.new(0.32, 0, 0.14, 0)
+	medallion.BackgroundColor3 = rgb(44, 174, 72)
+	medallion.BorderSizePixel = 0
+	medallion.Parent = billInner
+	addCorner(medallion, UDim.new(1, 0))
+
+	local medStroke = Instance.new("UIStroke")
+	medStroke.Color = rgb(224, 255, 228)
+	medStroke.Thickness = 4
+	medStroke.Parent = medallion
+
+	addOutlinedText(medallion, "$", rgb(255, 238, 108), Enum.Font.FredokaOne, UDim2.new(0.8, 0, 0.85, 0), UDim2.new(0.1, 0, 0.07, 0), 4)
+
+	model.PrimaryPart = chestBody
+	model.Parent = parent
+end
+
+-- 5. MostMoneyLeaderboard: large cyan-framed leaderboard with high-res SurfaceGui and 7 placeholder rows
+local function buildMostMoneyLeaderboard(parent: Instance, pos: Vector3, faceDir: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "MostMoneyLeaderboard"
+	local o = CFrame.lookAt(pos, pos + faceDir) -- local -Z = front toward courtyard
+
+	local frameCyan = rgb(62, 194, 255)
+	local frameDark = rgb(32, 118, 182)
+	local neonCyan = rgb(118, 242, 255)
+	local panelBg = rgb(20, 32, 54)
+
+	local boardW = 12.0
+	local boardH = 16.0
+	local frameT = 0.85
+	local centerY = 9.4
+
+	-- Sturdy base pedestal legs
+	makePart(model, "PedestalLeft", Vector3.new(2.0, 1.4, 2.4), o * CFrame.new(4.4, 0.7, 0), frameDark, M.SmoothPlastic)
+	makePart(model, "PedestalRight", Vector3.new(2.0, 1.4, 2.4), o * CFrame.new(-4.4, 0.7, 0), frameDark, M.SmoothPlastic)
+	makePart(model, "PedestalBeam", Vector3.new(11.6, 0.7, 1.8), o * CFrame.new(0, 0.35, 0), frameCyan, M.SmoothPlastic)
+
+	-- Thick light-blue/cyan outer frame (4 non-overlapping bars)
+	makePart(model, "FrameTop", Vector3.new(boardW + frameT * 2, frameT, 1.5), o * CFrame.new(0, centerY + boardH / 2 + frameT / 2, 0), frameCyan, M.SmoothPlastic)
+	makePart(model, "FrameBottom", Vector3.new(boardW + frameT * 2, frameT, 1.5), o * CFrame.new(0, centerY - boardH / 2 - frameT / 2, 0), frameCyan, M.SmoothPlastic)
+	makePart(model, "FrameLeft", Vector3.new(frameT, boardH, 1.5), o * CFrame.new(boardW / 2 + frameT / 2, centerY, 0), frameCyan, M.SmoothPlastic)
+	makePart(model, "FrameRight", Vector3.new(frameT, boardH, 1.5), o * CFrame.new(-boardW / 2 - frameT / 2, centerY, 0), frameCyan, M.SmoothPlastic)
+
+	-- Subtle neon accent strips along the front perimeter of the frame (offset forward cleanly)
+	local neonTop = makePart(model, "NeonTop", Vector3.new(boardW + frameT * 2 - 0.3, 0.22, 0.16), o * CFrame.new(0, centerY + boardH / 2 + frameT / 2, -0.82), neonCyan, M.Neon)
+	local neonBottom = makePart(model, "NeonBottom", Vector3.new(boardW + frameT * 2 - 0.3, 0.22, 0.16), o * CFrame.new(0, centerY - boardH / 2 - frameT / 2, -0.82), neonCyan, M.Neon)
+	local neonLeft = makePart(model, "NeonLeft", Vector3.new(0.22, boardH + 0.2, 0.16), o * CFrame.new(boardW / 2 + frameT / 2, centerY, -0.82), neonCyan, M.Neon)
+	local neonRight = makePart(model, "NeonRight", Vector3.new(0.22, boardH + 0.2, 0.16), o * CFrame.new(-boardW / 2 - frameT / 2, centerY, -0.82), neonCyan, M.Neon)
+	neonTop.CanCollide = false
+	neonBottom.CanCollide = false
+	neonLeft.CanCollide = false
+	neonRight.CanCollide = false
+
+	-- Backing board with high-resolution SurfaceGui (600x800)
+	local panel = makePart(model, "BoardPanel", Vector3.new(boardW, boardH, 0.9), o * CFrame.new(0, centerY, 0.1), panelBg, M.SmoothPlastic)
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "LeaderboardGui"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(600, 800)
+	gui.LightInfluence = 0.08
+	gui.Parent = panel
+
+	-- Header: "MOST MONEY/S"
+	addOutlinedText(gui, "MOST MONEY/S", rgb(255, 224, 48), Enum.Font.FredokaOne, UDim2.new(0.92, 0, 0.12, 0), UDim2.new(0.04, 0, 0.025, 0), 6)
+
+	-- 7 aesthetic white rounded placeholder rows managed by UIListLayout
+	local listHolder = Instance.new("Frame")
+	listHolder.Name = "Rows"
+	listHolder.Size = UDim2.new(0.92, 0, 0.81, 0)
+	listHolder.Position = UDim2.new(0.04, 0, 0.16, 0)
+	listHolder.BackgroundTransparency = 1
+	listHolder.Parent = gui
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 12)
+	layout.Parent = listHolder
+
+	local rankColors = {
+		rgb(255, 198, 36), -- #1 Gold
+		rgb(168, 180, 200), -- #2 Silver
+		rgb(218, 128, 62), -- #3 Bronze
+		rgb(66, 168, 255), -- #4..#7 Sky Blue
+		rgb(66, 168, 255),
+		rgb(66, 168, 255),
+		rgb(66, 168, 255),
+	}
+
+	for rank = 1, 7 do
+		local row = Instance.new("Frame")
+		row.Name = "Row_" .. rank
+		row.LayoutOrder = rank
+		row.Size = UDim2.new(1, 0, 0, 80)
+		row.BackgroundColor3 = rgb(248, 250, 255)
+		row.BorderSizePixel = 0
+		row.Parent = listHolder
+		addCorner(row, UDim.new(0, 16))
+
+		local rowStroke = Instance.new("UIStroke")
+		rowStroke.Color = rgb(198, 214, 236)
+		rowStroke.Thickness = 3
+		rowStroke.Parent = row
+
+		-- Left rank badge (#1..#7)
+		local badge = Instance.new("Frame")
+		badge.Name = "RankBadge"
+		badge.Size = UDim2.new(0, 74, 0, 58)
+		badge.Position = UDim2.new(0, 12, 0.5, -29)
+		badge.BackgroundColor3 = rankColors[rank]
+		badge.BorderSizePixel = 0
+		badge.Parent = row
+		addCorner(badge, UDim.new(0, 12))
+
+		addOutlinedText(badge, "#" .. rank, rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.fromScale(0.9, 0.85), UDim2.fromScale(0.05, 0.08), 3)
+
+		-- Center placeholder player name
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Name = "PlayerName"
+		nameLbl.Size = UDim2.new(0, 260, 1, 0)
+		nameLbl.Position = UDim2.new(0, 102, 0, 0)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Font = Enum.Font.GothamBold
+		nameLbl.Text = "---"
+		nameLbl.TextColor3 = rgb(120, 132, 154)
+		nameLbl.TextSize = 32
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.Parent = row
+
+		-- Right light-green Money/s plaque
+		local valueBadge = Instance.new("Frame")
+		valueBadge.Name = "ValueBadge"
+		valueBadge.Size = UDim2.new(0, 156, 0, 60)
+		valueBadge.Position = UDim2.new(1, -168, 0.5, -30)
+		valueBadge.BackgroundColor3 = rgb(78, 226, 114)
+		valueBadge.BorderSizePixel = 0
+		valueBadge.Parent = row
+		addCorner(valueBadge, UDim.new(0, 12))
+
+		local valueStroke = Instance.new("UIStroke")
+		valueStroke.Color = rgb(36, 146, 66)
+		valueStroke.Thickness = 3
+		valueStroke.Parent = valueBadge
+
+		local subLbl = Instance.new("TextLabel")
+		subLbl.Size = UDim2.new(0.92, 0, 0.34, 0)
+		subLbl.Position = UDim2.new(0.04, 0, 0.05, 0)
+		subLbl.BackgroundTransparency = 1
+		subLbl.Font = Enum.Font.GothamBold
+		subLbl.Text = "Money/s"
+		subLbl.TextColor3 = rgb(22, 86, 40)
+		subLbl.TextScaled = true
+		subLbl.Parent = valueBadge
+
+		addOutlinedText(valueBadge, "$0", rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.new(0.92, 0, 0.58, 0), UDim2.new(0.04, 0, 0.38, 0), 3)
+	end
+
+	model.PrimaryPart = panel
 	model.Parent = parent
 end
 
@@ -867,13 +1332,35 @@ local function buildSpawnZone()
 
 	buildSafeBorder(folder)
 
-	-- Larger (+35%) stalls & machines closer to the Zone 1 entrance, facing +Z (courtyard centre)
-	-- left of passage: Pickaxe Shop + Crafting Machine; right of passage: Speed Shop + Sell Machine
-	local shopZ = -COURT_HALF_Z + 6.5
-	buildStall(folder, "PickaxeShop", Vector3.new(-81, 0, shopZ), Vector3.new(0, 0, 1), "PICKAXE SHOP", rgb(255, 72, 82), rgb(255, 255, 255), rgb(255, 96, 96), rgb(255, 226, 68), false)
-	buildMachine(folder, "CraftingMachine", Vector3.new(-101, 0, shopZ), Vector3.new(0, 0, 1), "CRAFTING MACHINE", rgb(255, 168, 48), "gear")
-	buildStall(folder, "SpeedShop", Vector3.new(81, 0, shopZ), Vector3.new(0, 0, 1), "SPEED SHOP", rgb(255, 218, 48), rgb(255, 255, 255), rgb(255, 238, 86), rgb(118, 212, 255), true)
-	buildMachine(folder, "SellMachine", Vector3.new(101, 0, shopZ), Vector3.new(0, 0, 1), "SELL MACHINE", rgb(86, 240, 126), "coin")
+	-- Shops, machines, group reward & leaderboard flanking the SAFE ZONE entrance, all facing +Z (courtyard centre)
+	local faceCourtyard = Vector3.new(0, 0, 1)
+	-- Left side of entrance (left cliff -> gate): FuseMachine, SellShop
+	buildFuseMachine(folder, Vector3.new(-98.5, 0, -81.5), faceCourtyard)
+	buildMarketStall(
+		folder,
+		"SellShop",
+		Vector3.new(-74, 0, -80),
+		faceCourtyard,
+		"SELL",
+		rgb(255, 58, 68),
+		rgb(242, 56, 66),
+		rgb(255, 255, 255),
+		rgb(42, 238, 224)
+	)
+	-- Right side of entrance (gate -> right cliff): UpgradeShop, GroupReward, MostMoneyLeaderboard
+	buildMarketStall(
+		folder,
+		"UpgradeShop",
+		Vector3.new(71, 0, -80),
+		faceCourtyard,
+		"PICKAXE & SPEED",
+		rgb(255, 228, 56),
+		rgb(255, 214, 42),
+		rgb(255, 255, 255),
+		rgb(255, 224, 52)
+	)
+	buildGroupReward(folder, Vector3.new(89.5, 0, -79.5), faceCourtyard)
+	buildMostMoneyLeaderboard(folder, Vector3.new(105.5, 0, -86.0), faceCourtyard)
 end
 
 -- PlotSpawns & TrainingStations ---------------------------------------------------
