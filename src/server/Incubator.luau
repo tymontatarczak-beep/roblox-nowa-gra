@@ -1,25 +1,38 @@
 --!strict
 -- Server-authoritative Incubator Pads manager:
--- Handles core placement on Plot_1..Plot_6/IncubatorPads/Pad_1..Pad_6, server-side incubation timers,
--- State transitions ("Empty" -> "Incubating" -> "Ready"), and full plot cleanup on PlayerRemoving.
+-- 1) Core placement on Plot_1..Plot_6/IncubatorPads/Pad_1..Pad_6 (Core items only — never Goobers).
+-- 2) Heartbeat-driven RemainingTime countdown with x30 speed boost during Meteor Shower (Phase == "Shower").
+-- 3) State transitions ("Empty" -> "Incubating" -> "Ready") + HatchPrompt handling ("Hatch")
+--    that adds the hatched Goober to inventory, resets the pad, and broadcasts PlayHatchAnimation.
+-- 4) Full plot cleanup on PlayerRemoving or plot release.
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local Remotes = require(script.Parent.Remotes)
 
 local IDLE_RING_COLOR = Color3.fromRGB(215, 224, 238)
 local IDLE_RING_TRANSPARENCY = 0.15
 local MAX_INTERACT_DIST = 18
-local TICK_INTERVAL = 0.25
+local ATTRIBUTE_SYNC_INTERVAL = 0.1
+local SHOWER_SPEED_MULT = 30
+
+type ActivePadState = {
+	Remaining: number,
+	Duration: number,
+	LastSyncTime: number,
+}
 
 local Incubator = {}
 
-local selectedCoreByPlayer: { [Player]: string? } = {}
-local activePads: { [Model]: number } = {} -- pad -> serverEndTime
+local selectedItemByPlayer: { [Player]: string? } = {}
+local activePads: { [Model]: ActivePadState } = {}
 local lastNoticeByPlayer: { [Player]: number } = {}
+local nextPlacementToken = 0
 local initialized = false
 
 local function setPadRing(pad: Model, color: Color3, transparency: number)
@@ -30,12 +43,35 @@ local function setPadRing(pad: Model, color: Color3, transparency: number)
 	end
 end
 
-local function setPadPromptEnabled(pad: Model, enabled: boolean)
-	local deck = pad.PrimaryPart or pad:FindFirstChild("PadDeck")
-	local prompt = deck and deck:FindFirstChild("IncubatePrompt")
-	if prompt and prompt:IsA("ProximityPrompt") then
-		prompt.Enabled = enabled
+local function ensureHatchPrompt(deck: BasePart): ProximityPrompt
+	local existing = deck:FindFirstChild("HatchPrompt")
+	if existing and existing:IsA("ProximityPrompt") then
+		return existing
 	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "HatchPrompt"
+	prompt.ActionText = "Hatch"
+	prompt.ObjectText = ""
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = false
+	prompt.Parent = deck
+	return prompt
+end
+
+local function setPadPrompts(pad: Model, incubateEnabled: boolean, hatchEnabled: boolean)
+	local deck = pad.PrimaryPart or pad:FindFirstChild("PadDeck")
+	if not (deck and deck:IsA("BasePart")) then
+		return
+	end
+	local incPrompt = deck:FindFirstChild("IncubatePrompt")
+	if incPrompt and incPrompt:IsA("ProximityPrompt") then
+		incPrompt.Enabled = incubateEnabled
+	end
+	local hatchPrompt = ensureHatchPrompt(deck)
+	hatchPrompt.Enabled = hatchEnabled
 end
 
 local function resetPad(pad: Model)
@@ -48,8 +84,10 @@ local function resetPad(pad: Model)
 	pad:SetAttribute("CoreSizeLevel", nil)
 	pad:SetAttribute("StartTime", nil)
 	pad:SetAttribute("Duration", nil)
+	pad:SetAttribute("RemainingTime", nil)
+	pad:SetAttribute("IncubationToken", nil)
 	setPadRing(pad, IDLE_RING_COLOR, IDLE_RING_TRANSPARENCY)
-	setPadPromptEnabled(pad, true)
+	setPadPrompts(pad, true, false)
 end
 
 local function resetPlotPads(plot: Model)
@@ -73,51 +111,59 @@ local function sendNoticeThrottled(noticeRemote: RemoteEvent, player: Player, me
 	noticeRemote:FireClient(player, message)
 end
 
-local function handlePromptTriggered(prompt: ProximityPrompt, player: Player, noticeRemote: RemoteEvent)
-	if prompt.Name ~= "IncubatePrompt" then
-		return
-	end
-
+local function validatePadOwnerAndDistance(prompt: ProximityPrompt, player: Player): (BasePart?, Model?, Model?)
 	local deck = prompt.Parent
 	local pad = deck and deck.Parent
 	local padsFolder = pad and pad.Parent
 	local plot = padsFolder and padsFolder.Parent
 	if not (deck and deck:IsA("BasePart") and pad and pad:IsA("Model") and padsFolder and padsFolder.Name == "IncubatorPads" and plot and plot:IsA("Model")) then
-		return
+		return nil, nil, nil
 	end
 
-	-- Only the base owner may place cores on their pads
+	-- Only the base owner may interact with their pads
 	if plot:GetAttribute("OwnerUserId") ~= player.UserId then
-		return
+		return nil, nil, nil
 	end
 
-	-- Must be empty
-	if pad:GetAttribute("State") ~= "Empty" then
-		return
-	end
-
-	-- Basic distance & alive check
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not (hrp and hrp:IsA("BasePart") and humanoid and humanoid.Health > 0) then
-		return
+		return nil, nil, nil
 	end
 	if (hrp.Position - deck.Position).Magnitude > MAX_INTERACT_DIST then
+		return nil, nil, nil
+	end
+
+	return deck, pad, plot
+end
+
+local function handleIncubateTriggered(prompt: ProximityPrompt, player: Player, noticeRemote: RemoteEvent)
+	local _deck, pad = validatePadOwnerAndDistance(prompt, player)
+	if not pad then
 		return
 	end
 
-	-- Use currently selected hotbar core if valid, otherwise fall back to first core in inventory
+	if pad:GetAttribute("State") ~= "Empty" then
+		return
+	end
+
+	-- Only allow Core items to be placed on incubator pads (never Goobers)
 	local chosenCore: CoreInventory.CoreItem? = nil
-	local selectedId = selectedCoreByPlayer[player]
+	local selectedId = selectedItemByPlayer[player]
 	if type(selectedId) == "string" and selectedId ~= "" then
-		chosenCore = CoreInventory.RemoveById(player, selectedId)
+		local selectedItem = CoreInventory.GetById(player, selectedId)
+		if selectedItem and selectedItem.ItemKind == "Goober" then
+			sendNoticeThrottled(noticeRemote, player, "Only cores can be incubated!")
+			return
+		end
+		chosenCore = CoreInventory.RemoveCoreById(player, selectedId)
 		if chosenCore then
-			selectedCoreByPlayer[player] = nil
+			selectedItemByPlayer[player] = nil
 		end
 	end
 	if not chosenCore then
-		chosenCore = CoreInventory.RemoveFirst(player)
+		chosenCore = CoreInventory.RemoveFirstCore(player)
 	end
 
 	if not chosenCore then
@@ -127,6 +173,7 @@ local function handlePromptTriggered(prompt: ProximityPrompt, player: Player, no
 
 	local duration = MeteorConfig.CalculateIncubationTime(chosenCore.ZoneIndex, chosenCore.Rarity, chosenCore.SizeLevel)
 	local startTime = workspace:GetServerTimeNow()
+	nextPlacementToken += 1
 
 	pad:SetAttribute("CoreZone", chosenCore.ZoneIndex)
 	pad:SetAttribute("CoreMeteorId", chosenCore.MeteorId)
@@ -135,12 +182,69 @@ local function handlePromptTriggered(prompt: ProximityPrompt, player: Player, no
 	pad:SetAttribute("CoreSizeLevel", chosenCore.SizeLevel)
 	pad:SetAttribute("StartTime", startTime)
 	pad:SetAttribute("Duration", duration)
+	pad:SetAttribute("RemainingTime", duration)
+	pad:SetAttribute("IncubationToken", nextPlacementToken)
 	pad:SetAttribute("State", "Incubating")
 
-	setPadPromptEnabled(pad, false)
+	setPadPrompts(pad, false, false)
 	setPadRing(pad, MeteorConfig.GetRarityColor(chosenCore.Rarity), 0)
 
-	activePads[pad] = startTime + duration
+	activePads[pad] = {
+		Remaining = duration,
+		Duration = duration,
+		LastSyncTime = os.clock(),
+	}
+end
+
+local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, noticeRemote: RemoteEvent, hatchAnimRemote: RemoteEvent)
+	local deck, pad = validatePadOwnerAndDistance(prompt, player)
+	if not (deck and pad) then
+		return
+	end
+
+	if pad:GetAttribute("State") ~= "Ready" then
+		return
+	end
+
+	local rawZone = pad:GetAttribute("CoreZone")
+	local rawMeteorId = pad:GetAttribute("CoreMeteorId")
+	local rawCoreType = pad:GetAttribute("CoreType")
+	local rawRarity = pad:GetAttribute("CoreRarity")
+	local rawSizeLevel = pad:GetAttribute("CoreSizeLevel")
+
+	local zoneIndex = if type(rawZone) == "number" then rawZone else 1
+	local meteorId = if type(rawMeteorId) == "number" then rawMeteorId else 1
+	local meteorType = if type(rawCoreType) == "string" then rawCoreType else nil
+	local rarity: MeteorConfig.Rarity = if type(rawRarity) == "string" then (rawRarity :: any) else "Common"
+	local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
+
+	local addedGoober, err = CoreInventory.AddGoober(player, zoneIndex, meteorId, sizeLevel, meteorType, rarity)
+	if not addedGoober then
+		if err == "InventoryFull" then
+			sendNoticeThrottled(noticeRemote, player, "Inventory full! Free a slot to hatch!")
+		end
+		return
+	end
+
+	local padPos = deck.Position
+	-- PadDeck is a cylinder rotated 90 deg around Z, so top Y = deck.Position.Y + deck.Size.X * 0.5
+	local deckTopY = deck.Position.Y + deck.Size.X * 0.5
+
+	resetPad(pad)
+
+	hatchAnimRemote:FireAllClients(
+		player,
+		padPos,
+		deckTopY,
+		addedGoober.ZoneIndex,
+		addedGoober.MeteorId,
+		addedGoober.MeteorType,
+		addedGoober.Rarity,
+		addedGoober.Name or "Goober",
+		addedGoober.CashPerSec or 1,
+		sizeLevel,
+		addedGoober.Id
+	)
 end
 
 function Incubator.Init()
@@ -151,21 +255,26 @@ function Incubator.Init()
 
 	local selectCoreRemote = Remotes.Get("SelectCore")
 	local noticeRemote = Remotes.Get("Notice")
+	local hatchAnimRemote = Remotes.Get("PlayHatchAnimation")
 
-	selectCoreRemote.OnServerEvent:Connect(function(player: Player, coreId: any)
-		if type(coreId) == "string" and coreId ~= "" then
-			selectedCoreByPlayer[player] = coreId
+	selectCoreRemote.OnServerEvent:Connect(function(player: Player, itemId: any)
+		if type(itemId) == "string" and itemId ~= "" then
+			selectedItemByPlayer[player] = itemId
 		else
-			selectedCoreByPlayer[player] = nil
+			selectedItemByPlayer[player] = nil
 		end
 	end)
 
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
-		handlePromptTriggered(prompt, player, noticeRemote)
+		if prompt.Name == "IncubatePrompt" then
+			handleIncubateTriggered(prompt, player, noticeRemote)
+		elseif prompt.Name == "HatchPrompt" then
+			handleHatchTriggered(prompt, player, noticeRemote, hatchAnimRemote)
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
-		selectedCoreByPlayer[player] = nil
+		selectedItemByPlayer[player] = nil
 		lastNoticeByPlayer[player] = nil
 
 		local plotsFolder = workspace:FindFirstChild("PlotSpawns")
@@ -178,7 +287,7 @@ function Incubator.Init()
 		end
 	end)
 
-	-- Also watch PlotSpawns OwnerUserId changes so any released plot always resets cleanly
+	-- Watch PlotSpawns OwnerUserId changes so any released plot always resets cleanly
 	task.spawn(function()
 		while workspace:GetAttribute("MapReady") ~= true do
 			task.wait(0.1)
@@ -203,20 +312,44 @@ function Incubator.Init()
 		end
 	end)
 
-	-- Lightweight server incubation completion loop
+	-- Track ReplicatedStorage/GameState/Phase for x30 Meteor Shower incubation boost
+	local phaseValue: StringValue? = nil
+	local lastPhase = "Active"
 	task.spawn(function()
-		while true do
-			task.wait(TICK_INTERVAL)
-			local now = workspace:GetServerTimeNow()
-			for pad, endTime in activePads do
-				if not pad.Parent then
-					activePads[pad] = nil
-				elseif now >= endTime then
-					activePads[pad] = nil
-					if pad:GetAttribute("State") == "Incubating" then
-						pad:SetAttribute("State", "Ready")
-					end
-				end
+		local gameState = ReplicatedStorage:WaitForChild("GameState")
+		local phase = gameState:WaitForChild("Phase")
+		if phase:IsA("StringValue") then
+			phaseValue = phase
+			lastPhase = phase.Value
+		end
+	end)
+
+	-- Heartbeat-driven server incubation countdown (1x in Active, 30x during Shower)
+	RunService.Heartbeat:Connect(function(dt: number)
+		local currentPhase = if phaseValue then phaseValue.Value else "Active"
+		local phaseChanged = currentPhase ~= lastPhase
+		lastPhase = currentPhase
+
+		local speed = if currentPhase == "Shower" then SHOWER_SPEED_MULT else 1
+		local now = os.clock()
+		local clampedDt = math.min(dt, 0.25)
+
+		for pad, state in activePads do
+			if not pad.Parent or pad:GetAttribute("State") ~= "Incubating" then
+				activePads[pad] = nil
+				continue
+			end
+
+			state.Remaining = math.max(0, state.Remaining - clampedDt * speed)
+
+			if state.Remaining <= 0 then
+				activePads[pad] = nil
+				pad:SetAttribute("RemainingTime", 0)
+				pad:SetAttribute("State", "Ready")
+				setPadPrompts(pad, false, true)
+			elseif phaseChanged or (now - state.LastSyncTime >= ATTRIBUTE_SYNC_INTERVAL) then
+				state.LastSyncTime = now
+				pad:SetAttribute("RemainingTime", state.Remaining)
 			end
 		end
 	end)

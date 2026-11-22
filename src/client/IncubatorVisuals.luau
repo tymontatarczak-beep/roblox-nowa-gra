@@ -1,10 +1,11 @@
 --!strict
 -- Client-side visuals for all base Incubator Pads (Plot_1..Plot_6/IncubatorPads/Pad_1..Pad_6):
--- 1) Enforces owner-only ProximityPrompt visibility on empty pads.
--- 2) Spawns and smoothly animates the growing 3D Core (0.7x -> 1.8x..3.4x based on SizeLevel),
---    floating + slowly rotating above the pad with rarity-colored energy sparks.
--- 3) Displays a clean candy BillboardGui (no dark box, thick black outline) with MM:SS countdown
---    + rarity-colored progress bar, switching to gold-green "✨ READY!" with stronger aura at 00:00.
+-- 1) Enforces owner-only ProximityPrompt visibility for both IncubatePrompt ("Empty") and HatchPrompt ("Ready").
+-- 2) Spawns and smoothly animates the growing 3D Core (0.7x -> 1.8x..3.4x based on hidden SizeLevel),
+--    floating + rotating above the pad with rarity-colored energy sparks.
+-- 3) Tracks server RemainingTime + GameState/Phase for x30 Meteor Shower boost visuals:
+--    pulsing gold-purple "⚡ x30 SHOWER BOOST!" above timer, faster spin/growth, and boosted colorful sparks.
+-- 4) Switches to gold-green "✨ READY!" with stronger aura at 00:00.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,8 +15,11 @@ local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 
 local START_SCALE = 0.7
+local SHOWER_SPEED_MULT = 30
 local READY_TEXT_COLOR = Color3.fromRGB(195, 255, 92)
 local READY_STROKE_COLOR = Color3.fromRGB(16, 24, 12)
+local BOOST_GOLD = Color3.fromRGB(255, 224, 65)
+local BOOST_PURPLE = Color3.fromRGB(214, 108, 255)
 
 type PadVisual = {
 	Pad: Model,
@@ -24,12 +28,16 @@ type PadVisual = {
 	BaseHalfHeight: number,
 	StartScale: number,
 	EndScale: number,
-	StartTime: number,
+	Token: number,
 	Duration: number,
+	LastServerRemaining: number,
+	LastServerSyncClock: number,
 	RarityColor: Color3,
 	State: string,
 	PhaseOffset: number,
+	Angle: number,
 	Billboard: BillboardGui,
+	BoostLabel: TextLabel,
 	StatusLabel: TextLabel,
 	BarBg: Frame,
 	BarFill: Frame,
@@ -39,12 +47,14 @@ type PadVisual = {
 	LastScale: number,
 	LastRemainingSec: number,
 	AppliedReadyLook: boolean,
+	AppliedBoostLook: boolean,
 }
 
 local IncubatorVisuals = {}
 
 local watchedPads: { [Model]: boolean } = {}
 local activeVisuals: { [Model]: PadVisual } = {}
+local currentPhase = "Active"
 
 local function formatTime(seconds: number): string
 	local clamped = math.max(0, math.ceil(seconds))
@@ -70,6 +80,43 @@ local function addStroke(parent: Instance, thickness: number, color: Color3, app
 	return stroke
 end
 
+local function applyNormalSparks(vis: PadVisual)
+	vis.Sparks.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.4, vis.RarityColor),
+		ColorSequenceKeypoint.new(1, vis.RarityColor:Lerp(Color3.new(1, 1, 1), 0.3)),
+	})
+	vis.Sparks.Rate = 12
+	vis.Sparks.Speed = NumberRange.new(2.2, 4.2)
+	vis.Sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.24),
+		NumberSequenceKeypoint.new(0.6, 0.16),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	vis.Light.Color = vis.RarityColor
+	vis.Light.Brightness = 1.2
+	vis.Light.Range = 10
+end
+
+local function applyShowerBoostSparks(vis: PadVisual)
+	vis.Sparks.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.3, BOOST_GOLD),
+		ColorSequenceKeypoint.new(0.65, BOOST_PURPLE),
+		ColorSequenceKeypoint.new(1, vis.RarityColor),
+	})
+	vis.Sparks.Rate = 48
+	vis.Sparks.Speed = NumberRange.new(3.8, 7.2)
+	vis.Sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.38),
+		NumberSequenceKeypoint.new(0.55, 0.24),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	vis.Light.Color = BOOST_GOLD:Lerp(BOOST_PURPLE, 0.35)
+	vis.Light.Brightness = 2.2
+	vis.Light.Range = 14
+end
+
 local function destroyPadVisual(pad: Model)
 	local vis = activeVisuals[pad]
 	if not vis then
@@ -92,11 +139,12 @@ local function buildPadVisual(pad: Model, deck: BasePart): PadVisual?
 	local rawMeteorId = pad:GetAttribute("CoreMeteorId")
 	local rawRarity = pad:GetAttribute("CoreRarity")
 	local rawSizeLevel = pad:GetAttribute("CoreSizeLevel")
-	local rawStartTime = pad:GetAttribute("StartTime")
 	local rawDuration = pad:GetAttribute("Duration")
+	local rawRemaining = pad:GetAttribute("RemainingTime")
+	local rawToken = pad:GetAttribute("IncubationToken")
 	local rawState = pad:GetAttribute("State")
 
-	if type(rawZone) ~= "number" or type(rawMeteorId) ~= "number" or type(rawStartTime) ~= "number" or type(rawDuration) ~= "number" then
+	if type(rawZone) ~= "number" or type(rawMeteorId) ~= "number" or type(rawDuration) ~= "number" then
 		return nil
 	end
 
@@ -104,6 +152,9 @@ local function buildPadVisual(pad: Model, deck: BasePart): PadVisual?
 	local rarityColor = MeteorConfig.GetRarityColor(rarity)
 	local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 	local state = if type(rawState) == "string" then rawState else "Incubating"
+	local duration = math.max(1, rawDuration)
+	local remaining = if type(rawRemaining) == "number" then math.clamp(rawRemaining, 0, duration) else duration
+	local token = if type(rawToken) == "number" then rawToken else 0
 
 	local coreModel = CoreVisuals.BuildCore(rawZone, rawMeteorId, 1.0, true)
 	if not coreModel then
@@ -143,50 +194,51 @@ local function buildPadVisual(pad: Model, deck: BasePart): PadVisual?
 
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Name = "IncubatorEnergySparks"
-	sparks.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(0.4, rarityColor),
-		ColorSequenceKeypoint.new(1, rarityColor:Lerp(Color3.new(1, 1, 1), 0.3)),
-	})
 	sparks.LightEmission = 0.9
-	sparks.Rate = 12
 	sparks.Lifetime = NumberRange.new(0.85, 1.45)
-	sparks.Speed = NumberRange.new(2.2, 4.2)
 	sparks.EmissionDirection = Enum.NormalId.Right -- local +X == world +Y on rotated Cylinder
 	sparks.SpreadAngle = Vector2.new(38, 38)
 	sparks.Drag = 1.2
-	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.24),
-		NumberSequenceKeypoint.new(0.6, 0.16),
-		NumberSequenceKeypoint.new(1, 0),
-	})
 	sparks.Parent = att
 
 	local light = Instance.new("PointLight")
 	light.Name = "IncubatorLight"
-	light.Color = rarityColor
-	light.Range = 10
-	light.Brightness = 1.2
 	light.Parent = att
 
 	-- Candy BillboardGui (no dark background box, thick black outline)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "IncubatorStatusGui"
 	bb.Adornee = deck
-	bb.Size = UDim2.fromOffset(170, 58)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.6, 0)
+	bb.Size = UDim2.fromOffset(230, 88)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.8, 0)
 	bb.AlwaysOnTop = false
 	bb.MaxDistance = 120
 	bb.ResetOnSpawn = false
 	bb.Parent = deck
 
+	local boostLabel = Instance.new("TextLabel")
+	boostLabel.Name = "ShowerBoostText"
+	boostLabel.AnchorPoint = Vector2.new(0.5, 0)
+	boostLabel.Position = UDim2.new(0.5, 0, 0, 0)
+	boostLabel.Size = UDim2.new(1, 0, 0, 26)
+	boostLabel.BackgroundTransparency = 1
+	boostLabel.Font = Enum.Font.FredokaOne
+	boostLabel.Text = "⚡ x30 SHOWER BOOST!"
+	boostLabel.TextScaled = true
+	boostLabel.TextColor3 = BOOST_GOLD
+	boostLabel.Visible = false
+	boostLabel.ZIndex = 3
+	boostLabel.Parent = bb
+	addStroke(boostLabel, 3.6, Color3.fromRGB(14, 10, 24))
+
 	local statusLabel = Instance.new("TextLabel")
 	statusLabel.Name = "StatusText"
-	statusLabel.Position = UDim2.fromOffset(0, 0)
-	statusLabel.Size = UDim2.new(1, 0, 0, 34)
+	statusLabel.AnchorPoint = Vector2.new(0.5, 0)
+	statusLabel.Position = UDim2.new(0.5, 0, 0, 28)
+	statusLabel.Size = UDim2.new(0.86, 0, 0, 34)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Font = Enum.Font.FredokaOne
-	statusLabel.Text = formatTime(rawDuration)
+	statusLabel.Text = formatTime(remaining)
 	statusLabel.TextScaled = true
 	statusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 	statusLabel.ZIndex = 2
@@ -196,8 +248,8 @@ local function buildPadVisual(pad: Model, deck: BasePart): PadVisual?
 	local barBg = Instance.new("Frame")
 	barBg.Name = "ProgressBarBg"
 	barBg.AnchorPoint = Vector2.new(0.5, 0)
-	barBg.Position = UDim2.new(0.5, 0, 0, 38)
-	barBg.Size = UDim2.new(0.84, 0, 0, 14)
+	barBg.Position = UDim2.new(0.5, 0, 0, 66)
+	barBg.Size = UDim2.new(0.74, 0, 0, 14)
 	barBg.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
 	barBg.BackgroundTransparency = 0.25
 	barBg.BorderSizePixel = 0
@@ -226,19 +278,23 @@ local function buildPadVisual(pad: Model, deck: BasePart): PadVisual?
 	local padIndex = pad:GetAttribute("PadIndex")
 	local phase = (if type(padIndex) == "number" then padIndex else 1) * 1.13
 
-	return {
+	local vis: PadVisual = {
 		Pad = pad,
 		Deck = deck,
 		CoreModel = coreModel,
 		BaseHalfHeight = baseHalfHeight,
 		StartScale = START_SCALE,
 		EndScale = computeEndScale(sizeLevel),
-		StartTime = rawStartTime,
-		Duration = math.max(1, rawDuration),
+		Token = token,
+		Duration = duration,
+		LastServerRemaining = remaining,
+		LastServerSyncClock = os.clock(),
 		RarityColor = rarityColor,
 		State = state,
 		PhaseOffset = phase,
+		Angle = phase,
 		Billboard = bb,
+		BoostLabel = boostLabel,
 		StatusLabel = statusLabel,
 		BarBg = barBg,
 		BarFill = barFill,
@@ -248,30 +304,48 @@ local function buildPadVisual(pad: Model, deck: BasePart): PadVisual?
 		LastScale = -1,
 		LastRemainingSec = -1,
 		AppliedReadyLook = false,
+		AppliedBoostLook = false,
 	}
+
+	applyNormalSparks(vis)
+	return vis
 end
 
-local function updatePadPrompt(plot: Model, pad: Model, localUserId: number)
+local function updatePadPrompts(plot: Model, pad: Model, localUserId: number)
 	local deck = pad.PrimaryPart or pad:FindFirstChild("PadDeck")
-	local prompt = deck and deck:FindFirstChild("IncubatePrompt")
-	if not (prompt and prompt:IsA("ProximityPrompt")) then
+	if not (deck and deck:IsA("BasePart")) then
 		return
 	end
 	local ownerId = plot:GetAttribute("OwnerUserId")
 	local isOwn = ownerId == localUserId
-	local isEmpty = pad:GetAttribute("State") == "Empty"
-	prompt.Enabled = isOwn and isEmpty
+	local state = pad:GetAttribute("State")
+
+	local incPrompt = deck:FindFirstChild("IncubatePrompt")
+	if incPrompt and incPrompt:IsA("ProximityPrompt") then
+		incPrompt.Enabled = isOwn and state == "Empty"
+	end
+
+	local hatchPrompt = deck:FindFirstChild("HatchPrompt")
+	if hatchPrompt and hatchPrompt:IsA("ProximityPrompt") then
+		hatchPrompt.Enabled = isOwn and state == "Ready"
+	end
 end
 
 local function syncPadState(plot: Model, pad: Model, localUserId: number)
-	updatePadPrompt(plot, pad, localUserId)
+	updatePadPrompts(plot, pad, localUserId)
 
 	local state = pad:GetAttribute("State")
 	if state == "Incubating" or state == "Ready" then
 		local existing = activeVisuals[pad]
-		local startTime = pad:GetAttribute("StartTime")
-		if existing and existing.StartTime == startTime then
+		local rawToken = pad:GetAttribute("IncubationToken")
+		local token = if type(rawToken) == "number" then rawToken else 0
+		if existing and existing.Token == token then
 			existing.State = state
+			local rawRem = pad:GetAttribute("RemainingTime")
+			if type(rawRem) == "number" then
+				existing.LastServerRemaining = math.clamp(rawRem, 0, existing.Duration)
+				existing.LastServerSyncClock = os.clock()
+			end
 			return
 		end
 
@@ -299,11 +373,29 @@ local function watchPad(plot: Model, pad: Instance, localUserId: number)
 	end
 
 	pad:GetAttributeChangedSignal("State"):Connect(refresh)
-	pad:GetAttributeChangedSignal("StartTime"):Connect(refresh)
+	pad:GetAttributeChangedSignal("IncubationToken"):Connect(refresh)
 	pad:GetAttributeChangedSignal("CoreMeteorId"):Connect(refresh)
-	plot:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
-		updatePadPrompt(plot, pad, localUserId)
+	pad:GetAttributeChangedSignal("RemainingTime"):Connect(function()
+		local vis = activeVisuals[pad]
+		local rawRem = pad:GetAttribute("RemainingTime")
+		if vis and type(rawRem) == "number" then
+			vis.LastServerRemaining = math.clamp(rawRem, 0, vis.Duration)
+			vis.LastServerSyncClock = os.clock()
+		end
 	end)
+	plot:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
+		updatePadPrompts(plot, pad, localUserId)
+	end)
+
+	local deck = pad.PrimaryPart or pad:FindFirstChild("PadDeck")
+	if deck then
+		deck.ChildAdded:Connect(function(child)
+			if child.Name == "IncubatePrompt" or child.Name == "HatchPrompt" then
+				updatePadPrompts(plot, pad, localUserId)
+			end
+		end)
+	end
+
 	pad.AncestryChanged:Connect(function(_, parent)
 		if not parent then
 			destroyPadVisual(pad)
@@ -343,6 +435,18 @@ end
 function IncubatorVisuals.Init()
 	local localUserId = Players.LocalPlayer.UserId
 
+	-- Track ReplicatedStorage/GameState/Phase for x30 Meteor Shower visual feedback
+	task.spawn(function()
+		local gameState = ReplicatedStorage:WaitForChild("GameState")
+		local phaseObj = gameState:WaitForChild("Phase")
+		if phaseObj:IsA("StringValue") then
+			currentPhase = phaseObj.Value
+			phaseObj.Changed:Connect(function(newPhase: string)
+				currentPhase = newPhase
+			end)
+		end
+	end)
+
 	task.spawn(function()
 		while workspace:GetAttribute("MapReady") ~= true do
 			task.wait(0.1)
@@ -356,9 +460,11 @@ function IncubatorVisuals.Init()
 		end
 	end)
 
-	RunService.RenderStepped:Connect(function()
-		local serverNow = workspace:GetServerTimeNow()
+	RunService.RenderStepped:Connect(function(dt: number)
 		local animClock = os.clock()
+		local clampedDt = math.min(dt, 0.05)
+		local isShower = currentPhase == "Shower"
+		local speed = if isShower then SHOWER_SPEED_MULT else 1
 
 		for pad, vis in activeVisuals do
 			if not pad.Parent or not vis.CoreModel.Parent then
@@ -366,9 +472,10 @@ function IncubatorVisuals.Init()
 				continue
 			end
 
-			local elapsed = math.max(0, serverNow - vis.StartTime)
-			local progress = math.clamp(elapsed / vis.Duration, 0, 1)
-			local isReady = vis.State == "Ready" or progress >= 1
+			local sinceSync = math.max(0, animClock - vis.LastServerSyncClock)
+			local remaining = math.clamp(vis.LastServerRemaining - sinceSync * speed, 0, vis.Duration)
+			local progress = math.clamp(1 - (remaining / vis.Duration), 0, 1)
+			local isReady = vis.State == "Ready" or remaining <= 0.001
 
 			local currentScale: number
 			local rotSpeed: number
@@ -377,8 +484,14 @@ function IncubatorVisuals.Init()
 				currentScale = vis.EndScale * pulse
 				rotSpeed = 0.85
 
+				if vis.AppliedBoostLook then
+					vis.AppliedBoostLook = false
+					vis.BoostLabel.Visible = false
+				end
+
 				if not vis.AppliedReadyLook then
 					vis.AppliedReadyLook = true
+					vis.BoostLabel.Visible = false
 					vis.StatusLabel.Text = "✨ READY!"
 					vis.StatusLabel.TextColor3 = READY_TEXT_COLOR
 					local stroke = vis.StatusLabel:FindFirstChildOfClass("UIStroke")
@@ -386,6 +499,11 @@ function IncubatorVisuals.Init()
 						stroke.Color = READY_STROKE_COLOR
 					end
 					vis.BarBg.Visible = false
+					vis.Sparks.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+						ColorSequenceKeypoint.new(0.4, vis.RarityColor),
+						ColorSequenceKeypoint.new(1, READY_TEXT_COLOR),
+					})
 					vis.Sparks.Rate = 28
 					vis.Sparks.Speed = NumberRange.new(3.4, 5.8)
 					vis.Sparks.Size = NumberSequence.new({
@@ -393,14 +511,30 @@ function IncubatorVisuals.Init()
 						NumberSequenceKeypoint.new(0.6, 0.22),
 						NumberSequenceKeypoint.new(1, 0),
 					})
+					vis.Light.Color = vis.RarityColor
 					vis.Light.Brightness = 2.0
 					vis.Light.Range = 14
 				end
 			else
 				currentScale = vis.StartScale + (vis.EndScale - vis.StartScale) * progress
-				rotSpeed = 0.55
+				rotSpeed = if isShower then 3.2 else 0.55
 
-				local remaining = math.max(0, vis.Duration - elapsed)
+				if isShower then
+					if not vis.AppliedBoostLook then
+						vis.AppliedBoostLook = true
+						vis.BoostLabel.Visible = true
+						applyShowerBoostSparks(vis)
+					end
+					local pulseAlpha = 0.5 + 0.5 * math.sin(animClock * 9.5 + vis.PhaseOffset)
+					vis.BoostLabel.TextColor3 = BOOST_GOLD:Lerp(BOOST_PURPLE, pulseAlpha)
+					local boostW = 0.96 + 0.08 * math.sin(animClock * 9.5 + vis.PhaseOffset)
+					vis.BoostLabel.Size = UDim2.new(boostW, 0, 0, 26)
+				elseif vis.AppliedBoostLook then
+					vis.AppliedBoostLook = false
+					vis.BoostLabel.Visible = false
+					applyNormalSparks(vis)
+				end
+
 				local remainingSec = math.ceil(remaining)
 				if remainingSec ~= vis.LastRemainingSec then
 					vis.LastRemainingSec = remainingSec
@@ -417,14 +551,15 @@ function IncubatorVisuals.Init()
 			local deckPos = vis.Deck.Position
 			-- Cylinder rotated 90 deg around Z: top Y = deckPos.Y + deck.Size.X * 0.5
 			local deckTopY = deckPos.Y + vis.Deck.Size.X * 0.5
-			local bob = math.sin(animClock * 2.2 + vis.PhaseOffset) * 0.22
+			local bobSpeed = if isShower and not isReady then 5.5 else 2.2
+			local bob = math.sin(animClock * bobSpeed + vis.PhaseOffset) * 0.22
 			local coreY = deckTopY + 0.72 + vis.BaseHalfHeight * currentScale + bob
-			local angle = animClock * rotSpeed + vis.PhaseOffset
+			vis.Angle += clampedDt * rotSpeed
 
-			vis.CoreModel:PivotTo(CFrame.new(deckPos.X, coreY, deckPos.Z) * CFrame.Angles(0, angle, 0))
+			vis.CoreModel:PivotTo(CFrame.new(deckPos.X, coreY, deckPos.Z) * CFrame.Angles(0, vis.Angle, 0))
 
 			-- Keep BillboardGui cleanly above the growing core
-			local bbOffsetY = (coreY - deckPos.Y) + vis.BaseHalfHeight * currentScale + 1.35
+			local bbOffsetY = (coreY - deckPos.Y) + vis.BaseHalfHeight * currentScale + 1.55
 			vis.Billboard.StudsOffsetWorldSpace = Vector3.new(0, bbOffsetY, 0)
 		end
 	end)

@@ -1487,6 +1487,17 @@ local function buildIncubatorPads(plotModel: Model, plotCf: CFrame, plotIndex: n
 			prompt.RequiresLineOfSight = false
 			prompt.Parent = deck
 
+			local hatchPrompt = Instance.new("ProximityPrompt")
+			hatchPrompt.Name = "HatchPrompt"
+			hatchPrompt.ActionText = "Hatch"
+			hatchPrompt.ObjectText = ""
+			hatchPrompt.KeyboardKeyCode = Enum.KeyCode.E
+			hatchPrompt.HoldDuration = 0
+			hatchPrompt.MaxActivationDistance = 10
+			hatchPrompt.RequiresLineOfSight = false
+			hatchPrompt.Enabled = false
+			hatchPrompt.Parent = deck
+
 			padModel:SetAttribute("PlotIndex", plotIndex)
 			padModel:SetAttribute("PadIndex", padIdx)
 			padModel:SetAttribute("State", "Empty")

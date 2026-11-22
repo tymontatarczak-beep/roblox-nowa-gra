@@ -1,29 +1,48 @@
 --!strict
--- Server-authoritative core inventory + automatic Safe Zone securing loop (0.2s polling, no .Touched).
+-- Server-authoritative inventory for both Meteor Cores ("Core") and hatched Goobers ("Goober"),
+-- plus automatic Safe Zone securing loop (0.2s polling, no .Touched).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local Remotes = require(script.Parent.Remotes)
 local RockCarry = require(script.Parent.RockCarry)
 
+export type ItemKind = "Core" | "Goober"
+
 export type CoreItem = {
 	Id: string,
+	ItemKind: ItemKind,
 	ZoneIndex: number,
 	MeteorId: number,
 	MeteorType: string,
 	Rarity: MeteorConfig.Rarity,
-	SizeLevel: number,
+	SizeLevel: number, -- Server-only secret stat (never displayed to players)
+	Name: string?,
+	CashPerSec: number?,
 }
 
-local MAX_CORES = 20
+export type ClientInventoryItem = {
+	Id: string,
+	ItemKind: ItemKind,
+	ZoneIndex: number,
+	MeteorId: number,
+	MeteorType: string,
+	Rarity: MeteorConfig.Rarity,
+	Name: string?,
+	CashPerSec: number?,
+}
+
+local MAX_ITEMS = 24
 local SAFE_ZONE_POLL_INTERVAL = 0.2
 
 local CoreInventory = {}
 
 local inventories: { [Player]: { CoreItem } } = {}
 local lastFullNotice: { [Player]: number } = {}
-local nextCoreSeq = 0
+local nextItemSeq = 0
 local initialized = false
 
 local inventoryUpdatedRemote: RemoteEvent? = nil
@@ -44,11 +63,32 @@ local function cloneList(list: { CoreItem }): { CoreItem }
 	for i, item in list do
 		copy[i] = {
 			Id = item.Id,
+			ItemKind = item.ItemKind,
 			ZoneIndex = item.ZoneIndex,
 			MeteorId = item.MeteorId,
 			MeteorType = item.MeteorType,
 			Rarity = item.Rarity,
 			SizeLevel = item.SizeLevel,
+			Name = item.Name,
+			CashPerSec = item.CashPerSec,
+		}
+	end
+	return copy
+end
+
+-- Client payload intentionally strips SizeLevel so size numbers are never exposed in UI.
+local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
+	local copy: { ClientInventoryItem } = table.create(#list)
+	for i, item in list do
+		copy[i] = {
+			Id = item.Id,
+			ItemKind = item.ItemKind,
+			ZoneIndex = item.ZoneIndex,
+			MeteorId = item.MeteorId,
+			MeteorType = item.MeteorType,
+			Rarity = item.Rarity,
+			Name = item.Name,
+			CashPerSec = item.CashPerSec,
 		}
 	end
 	return copy
@@ -58,7 +98,7 @@ function CoreInventory.Sync(player: Player)
 	if not player.Parent or not inventoryUpdatedRemote then
 		return
 	end
-	inventoryUpdatedRemote:FireClient(player, cloneList(getOrCreateList(player)))
+	inventoryUpdatedRemote:FireClient(player, cloneListForClient(getOrCreateList(player)))
 end
 
 function CoreInventory.GetAll(player: Player): { CoreItem }
@@ -69,9 +109,9 @@ function CoreInventory.GetCount(player: Player): number
 	return #getOrCreateList(player)
 end
 
-function CoreInventory.GetById(player: Player, coreId: string): CoreItem?
+function CoreInventory.GetById(player: Player, itemId: string): CoreItem?
 	for _, item in getOrCreateList(player) do
-		if item.Id == coreId then
+		if item.Id == itemId then
 			return item
 		end
 	end
@@ -80,7 +120,7 @@ end
 
 function CoreInventory.Add(player: Player, zoneIndex: number, meteorId: number, sizeLevel: number): (CoreItem?, string?)
 	local list = getOrCreateList(player)
-	if #list >= MAX_CORES then
+	if #list >= MAX_ITEMS then
 		return nil, "InventoryFull"
 	end
 
@@ -89,14 +129,17 @@ function CoreInventory.Add(player: Player, zoneIndex: number, meteorId: number, 
 		return nil, "InvalidMeteor"
 	end
 
-	nextCoreSeq += 1
+	nextItemSeq += 1
 	local item: CoreItem = {
-		Id = "core_" .. tostring(nextCoreSeq),
+		Id = "core_" .. tostring(nextItemSeq),
+		ItemKind = "Core",
 		ZoneIndex = zoneIndex,
 		MeteorId = meteorId,
 		MeteorType = cfg.VisualKey or cfg.GooberName,
 		Rarity = cfg.Rarity,
 		SizeLevel = math.clamp(math.round(sizeLevel), 1, 1000),
+		Name = nil,
+		CashPerSec = nil,
 	}
 
 	table.insert(list, item)
@@ -104,10 +147,74 @@ function CoreInventory.Add(player: Player, zoneIndex: number, meteorId: number, 
 	return item, nil
 end
 
-function CoreInventory.RemoveById(player: Player, coreId: string): CoreItem?
+function CoreInventory.AddGoober(
+	player: Player,
+	zoneIndex: number,
+	meteorId: number,
+	sizeLevel: number,
+	meteorTypeOverride: string?,
+	rarityOverride: MeteorConfig.Rarity?
+): (CoreItem?, string?)
+	local list = getOrCreateList(player)
+	if #list >= MAX_ITEMS then
+		return nil, "InventoryFull"
+	end
+
+	local cfg = MeteorConfig.Get(zoneIndex, meteorId)
+	local meteorType = meteorTypeOverride or (if cfg then (cfg.VisualKey or cfg.GooberName) else "MossStone")
+	local rarity: MeteorConfig.Rarity = rarityOverride or (if cfg then cfg.Rarity else "Common")
+	local clampedSize = math.clamp(math.round(sizeLevel), 1, 1000)
+	local displayName = GooberConfig.GetDisplayName(zoneIndex, meteorId, meteorType)
+	local cashPerSec = GooberConfig.CalculateCashPerSec(zoneIndex, rarity, clampedSize)
+
+	nextItemSeq += 1
+	local item: CoreItem = {
+		Id = "goober_" .. tostring(nextItemSeq),
+		ItemKind = "Goober",
+		ZoneIndex = zoneIndex,
+		MeteorId = meteorId,
+		MeteorType = meteorType,
+		Rarity = rarity,
+		SizeLevel = clampedSize,
+		Name = displayName,
+		CashPerSec = cashPerSec,
+	}
+
+	table.insert(list, item)
+	CoreInventory.Sync(player)
+	return item, nil
+end
+
+function CoreInventory.RemoveById(player: Player, itemId: string): CoreItem?
 	local list = getOrCreateList(player)
 	for i, item in list do
-		if item.Id == coreId then
+		if item.Id == itemId then
+			table.remove(list, i)
+			CoreInventory.Sync(player)
+			return item
+		end
+	end
+	return nil
+end
+
+-- Removes only if the item exists AND is a Core (prevents placing Goobers on incubator pads).
+function CoreInventory.RemoveCoreById(player: Player, coreId: string): CoreItem?
+	local list = getOrCreateList(player)
+	for i, item in list do
+		if item.Id == coreId and item.ItemKind == "Core" then
+			table.remove(list, i)
+			CoreInventory.Sync(player)
+			return item
+		end
+	end
+	return nil
+end
+
+-- Removes the first Core in inventory (skips Goobers).
+function CoreInventory.RemoveFirstCore(player: Player): CoreItem?
+	local list = getOrCreateList(player)
+	for i, item in list do
+		if item.ItemKind == "Core" then
 			table.remove(list, i)
 			CoreInventory.Sync(player)
 			return item
@@ -117,13 +224,7 @@ function CoreInventory.RemoveById(player: Player, coreId: string): CoreItem?
 end
 
 function CoreInventory.RemoveFirst(player: Player): CoreItem?
-	local list = getOrCreateList(player)
-	if #list == 0 then
-		return nil
-	end
-	local item = table.remove(list, 1)
-	CoreInventory.Sync(player)
-	return item
+	return CoreInventory.RemoveFirstCore(player)
 end
 
 local function readSafeZoneBounds(): (number, number, number, number)
@@ -154,12 +255,12 @@ local function secureCarriedCore(player: Player)
 	local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 
 	local list = getOrCreateList(player)
-	if #list >= MAX_CORES then
+	if #list >= MAX_ITEMS then
 		local now = os.clock()
 		if now - (lastFullNotice[player] or 0) > 2.5 then
 			lastFullNotice[player] = now
 			if noticeRemote then
-				noticeRemote:FireClient(player, "Inventory full! (" .. tostring(MAX_CORES) .. "/" .. tostring(MAX_CORES) .. ")")
+				noticeRemote:FireClient(player, "Inventory full! (" .. tostring(MAX_ITEMS) .. "/" .. tostring(MAX_ITEMS) .. ")")
 			end
 		end
 		return

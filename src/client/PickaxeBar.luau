@@ -1,8 +1,10 @@
 --!strict
 -- Candy-style bottom hotbar:
 --   Slot 1: Current pickaxe with 3D ViewportFrame icon (click or press 1 to equip/unequip).
---   Slots 2..9: Dynamic core inventory slots (up to 8 shown), each with rarity-colored UIStroke,
---               3D ViewportFrame of the exact core model, slot number, and "Sz N" size badge.
+--   Slots 2..9: Dynamic inventory slots (up to 8 shown) for both Meteor Cores ("Core") and hatched Goobers ("Goober"):
+--     - Core slot: rarity-colored UIStroke, 3D ViewportFrame of the core, subtle "CORE" label (no SizeLevel shown!).
+--     - Goober slot: rarity-colored UIStroke, 3D ViewportFrame of the Goober facing front-3/4, bright green "$X/s" earnings badge.
+--   Hovering or selecting a Goober slot shows a clean candy tooltip above the hotbar (e.g. "Blossom Goober • $14/s").
 -- Hides completely during Carry Mode and returns immediately after securing the core.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,35 +17,41 @@ local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
 local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
+local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 
-type CoreItem = {
+export type InventoryItem = {
 	Id: string,
+	ItemKind: "Core" | "Goober",
 	ZoneIndex: number,
 	MeteorId: number,
 	MeteorType: string,
 	Rarity: MeteorConfig.Rarity,
-	SizeLevel: number,
+	Name: string?,
+	CashPerSec: number?,
 }
 
-type CoreSlotHandle = {
-	CoreId: string,
+type ItemSlotHandle = {
+	Item: InventoryItem,
 	RarityColor: Color3,
 	Button: TextButton,
 	Stroke: UIStroke,
+	UiScale: UIScale,
 }
 
 local PickaxeBar = {}
 
-local MAX_VISIBLE_CORES = 8
+local MAX_VISIBLE_ITEMS = 8
 local PICKAXE_SLOT_SIZE = 68
 local PICKAXE_SLOT_SIZE_EQUIPPED = 72
-local CORE_SLOT_SIZE = 66
-local CORE_SLOT_SIZE_SELECTED = 70
+local ITEM_SLOT_SIZE = 66
+local ITEM_SLOT_SIZE_SELECTED = 70
 
 local STROKE_IDLE_COLOR = Color3.fromRGB(235, 240, 255)
 local STROKE_EQUIPPED_COLOR = Color3.fromRGB(96, 245, 128)
 local BG_IDLE_COLOR = Color3.fromRGB(24, 28, 42)
 local BG_EQUIPPED_COLOR = Color3.fromRGB(30, 44, 42)
+local CASH_TEXT_COLOR = Color3.fromRGB(92, 255, 112)
+local CORE_TAG_COLOR = Color3.fromRGB(220, 232, 255)
 
 local KEY_CODES_2_TO_9: { Enum.KeyCode } = {
 	Enum.KeyCode.Two,
@@ -56,10 +64,46 @@ local KEY_CODES_2_TO_9: { Enum.KeyCode } = {
 	Enum.KeyCode.Nine,
 }
 
-local selectedCoreId: string? = nil
+local selectedItemId: string? = nil
+local hoveredGooberItem: InventoryItem? = nil
+local itemSlots: { ItemSlotHandle } = {}
+local pendingBounceId: string? = nil
 
 function PickaxeBar.GetSelectedCoreId(): string?
-	return selectedCoreId
+	return selectedItemId
+end
+
+local function playBounceOnHandle(handle: ItemSlotHandle)
+	handle.UiScale.Scale = 1
+	local popUp = TweenService:Create(
+		handle.UiScale,
+		TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Scale = 1.24 }
+	)
+	popUp.Completed:Once(function()
+		if handle.UiScale.Parent then
+			TweenService:Create(
+				handle.UiScale,
+				TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+				{ Scale = 1 }
+			):Play()
+		end
+	end)
+	popUp:Play()
+end
+
+-- Called by HatchAnimation when a newly hatched Goober lands on the local player.
+function PickaxeBar.BounceSlot(itemId: string)
+	if type(itemId) ~= "string" or itemId == "" then
+		return
+	end
+	for _, handle in itemSlots do
+		if handle.Item.Id == itemId then
+			playBounceOnHandle(handle)
+			return
+		end
+	end
+	pendingBounceId = itemId
 end
 
 local function disableDefaultBackpack()
@@ -140,12 +184,12 @@ local function addSlotKeyLabel(parent: Instance, text: string)
 	keyStroke.Parent = keyLabel
 end
 
-local function buildCoreViewport(parent: Instance, core: CoreItem)
+local function buildCoreViewport(parent: Instance, item: InventoryItem)
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = "CoreViewport"
 	viewport.AnchorPoint = Vector2.new(0.5, 0.5)
-	viewport.Position = UDim2.fromScale(0.5, 0.5)
-	viewport.Size = UDim2.fromScale(0.9, 0.9)
+	viewport.Position = UDim2.fromScale(0.5, 0.46)
+	viewport.Size = UDim2.fromScale(0.84, 0.84)
 	viewport.BackgroundTransparency = 1
 	viewport.Ambient = Color3.fromRGB(228, 232, 244)
 	viewport.LightColor = Color3.fromRGB(255, 252, 245)
@@ -158,7 +202,7 @@ local function buildCoreViewport(parent: Instance, core: CoreItem)
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 
-	local model = CoreVisuals.BuildCore(core.ZoneIndex, core.MeteorId, 1, false)
+	local model = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1, false)
 	if model then
 		model.Parent = viewport
 		local bbCFrame, bbSize = model:GetBoundingBox()
@@ -166,9 +210,39 @@ local function buildCoreViewport(parent: Instance, core: CoreItem)
 		model:PivotTo(CFrame.Angles(math.rad(-14), math.rad(28), 0) * CFrame.new(-centerOffset))
 
 		local radius = math.max(0.8, bbSize.Magnitude * 0.5)
-		local camDist = (radius / math.sin(math.rad(18))) * 0.82
+		local camDist = (radius / math.sin(math.rad(18))) * 0.84
 		camera.CFrame = CFrame.lookAt(Vector3.new(0, camDist * 0.22, camDist), Vector3.new(0, 0, 0))
 	end
+end
+
+local function buildGooberViewport(parent: Instance, item: InventoryItem)
+	local viewport = Instance.new("ViewportFrame")
+	viewport.Name = "GooberViewport"
+	viewport.AnchorPoint = Vector2.new(0.5, 0.5)
+	viewport.Position = UDim2.fromScale(0.5, 0.42)
+	viewport.Size = UDim2.fromScale(0.88, 0.84)
+	viewport.BackgroundTransparency = 1
+	viewport.Ambient = Color3.fromRGB(234, 238, 248)
+	viewport.LightColor = Color3.fromRGB(255, 252, 245)
+	viewport.LightDirection = Vector3.new(-0.8, -1.0, 0.9)
+	viewport.ZIndex = 2
+	viewport.Parent = parent
+
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 36
+	camera.Parent = viewport
+	viewport.CurrentCamera = camera
+
+	local model = GooberConfig.BuildGoober(item.ZoneIndex, item.MeteorId, 1, false, item.MeteorType)
+	model.Parent = viewport
+	local bbCFrame, bbSize = model:GetBoundingBox()
+	local centerOffset = model:GetPivot():ToObjectSpace(bbCFrame).Position
+	-- Goober face is on -Z; angle slightly for a cute front-3/4 portrait
+	model:PivotTo(CFrame.Angles(math.rad(-6), math.rad(18), 0) * CFrame.new(-centerOffset))
+
+	local radius = math.max(0.85, bbSize.Magnitude * 0.5)
+	local camDist = (radius / math.sin(math.rad(18))) * 0.86
+	camera.CFrame = CFrame.lookAt(Vector3.new(0, camDist * 0.16, -camDist), Vector3.new(0, 0, 0))
 end
 
 function PickaxeBar.Init()
@@ -186,6 +260,27 @@ function PickaxeBar.Init()
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = playerGui
+
+	-- Hover / selected Goober tooltip centered right above the hotbar
+	local tooltipLabel = Instance.new("TextLabel")
+	tooltipLabel.Name = "GooberTooltip"
+	tooltipLabel.AnchorPoint = Vector2.new(0.5, 1)
+	tooltipLabel.Position = UDim2.new(0.5, 0, 1, -100)
+	tooltipLabel.Size = UDim2.fromOffset(420, 30)
+	tooltipLabel.BackgroundTransparency = 1
+	tooltipLabel.Font = Enum.Font.FredokaOne
+	tooltipLabel.Text = ""
+	tooltipLabel.TextSize = 23
+	tooltipLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	tooltipLabel.Visible = false
+	tooltipLabel.ZIndex = 6
+	tooltipLabel.Parent = gui
+
+	local tooltipStroke = Instance.new("UIStroke")
+	tooltipStroke.Color = Color3.fromRGB(12, 14, 22)
+	tooltipStroke.Thickness = 3.5
+	tooltipStroke.LineJoinMode = Enum.LineJoinMode.Round
+	tooltipStroke.Parent = tooltipLabel
 
 	-- Centered horizontal hotbar container (Slot 1 + dynamic Slots 2..9)
 	local barContainer = Instance.new("Frame")
@@ -236,11 +331,37 @@ function PickaxeBar.Init()
 	viewport.CurrentCamera = camera
 
 	local previewModel: Model? = nil
-	local currentCores: { CoreItem } = {}
-	local coreSlots: { CoreSlotHandle } = {}
+	local currentItems: { InventoryItem } = {}
 
 	local function isCarrying(): boolean
 		return player:GetAttribute("CarriedRockId") ~= nil or player:GetAttribute("CarriedRockZone") ~= nil
+	end
+
+	local function refreshTooltip()
+		if isCarrying() then
+			tooltipLabel.Visible = false
+			return
+		end
+
+		local target: InventoryItem? = hoveredGooberItem
+		if not target and selectedItemId then
+			for _, item in currentItems do
+				if item.Id == selectedItemId and item.ItemKind == "Goober" then
+					target = item
+					break
+				end
+			end
+		end
+
+		if target and target.ItemKind == "Goober" then
+			local displayName = target.Name or GooberConfig.GetDisplayName(target.ZoneIndex, target.MeteorId, target.MeteorType)
+			local cashText = GooberConfig.FormatCashPerSec(target.CashPerSec or 1)
+			tooltipLabel.Text = displayName .. " • " .. cashText
+			tooltipLabel.TextColor3 = MeteorConfig.GetRarityColor(target.Rarity):Lerp(Color3.new(1, 1, 1), 0.35)
+			tooltipLabel.Visible = true
+		else
+			tooltipLabel.Visible = false
+		end
 	end
 
 	local function refreshViewportModel()
@@ -273,11 +394,11 @@ function PickaxeBar.Init()
 		return false
 	end
 
-	local function refreshCoreSlotStyles()
+	local function refreshItemSlotStyles()
 		local tweenInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		for _, handle in coreSlots do
-			local selected = selectedCoreId == handle.CoreId
-			local targetSize = if selected then CORE_SLOT_SIZE_SELECTED else CORE_SLOT_SIZE
+		for _, handle in itemSlots do
+			local selected = selectedItemId == handle.Item.Id
+			local targetSize = if selected then ITEM_SLOT_SIZE_SELECTED else ITEM_SLOT_SIZE
 			local bgColor = if selected then BG_IDLE_COLOR:Lerp(handle.RarityColor, 0.22) else BG_IDLE_COLOR
 			local strokeColor = if selected then handle.RarityColor:Lerp(Color3.new(1, 1, 1), 0.22) else handle.RarityColor
 
@@ -293,17 +414,18 @@ function PickaxeBar.Init()
 				Transparency = if selected then 0 else 0.16,
 			}):Play()
 		end
+		refreshTooltip()
 	end
 
-	local function setSelectedCore(coreId: string?, notifyServer: boolean)
-		if selectedCoreId == coreId then
+	local function setSelectedItem(itemId: string?, notifyServer: boolean)
+		if selectedItemId == itemId then
 			return
 		end
-		selectedCoreId = coreId
+		selectedItemId = itemId
 		if notifyServer then
-			selectCoreRemote:FireServer(coreId)
+			selectCoreRemote:FireServer(itemId)
 		end
-		refreshCoreSlotStyles()
+		refreshItemSlotStyles()
 	end
 
 	local function refreshEquippedStyle()
@@ -334,7 +456,7 @@ function PickaxeBar.Init()
 			return
 		end
 
-		setSelectedCore(nil, true)
+		setSelectedItem(nil, true)
 
 		if isEquipped() then
 			humanoid:UnequipTools()
@@ -360,105 +482,159 @@ function PickaxeBar.Init()
 		end
 	end
 
-	local function toggleCoreSlot(slotIndex: number)
+	local function toggleItemSlot(slotIndex: number)
 		if isCarrying() then
 			return
 		end
-		local core = currentCores[slotIndex]
-		if not core then
+		local item = currentItems[slotIndex]
+		if not item then
 			return
 		end
 
-		if selectedCoreId == core.Id then
-			setSelectedCore(nil, true)
+		if selectedItemId == item.Id then
+			setSelectedItem(nil, true)
 			return
 		end
 
-		-- Unequip pickaxe when selecting a core
+		-- Unequip pickaxe when selecting a core or Goober slot
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if humanoid then
 			humanoid:UnequipTools()
 		end
 
-		setSelectedCore(core.Id, true)
+		setSelectedItem(item.Id, true)
 	end
 
-	local function rebuildCoreSlots(cores: { CoreItem })
-		for _, handle in coreSlots do
+	local function rebuildItemSlots(items: { InventoryItem })
+		for _, handle in itemSlots do
 			handle.Button:Destroy()
 		end
-		table.clear(coreSlots)
+		table.clear(itemSlots)
+		hoveredGooberItem = nil
 
-		currentCores = cores
+		currentItems = items
 
-		-- Clear selection if the previously selected core was removed (e.g. placed on a pad)
-		if selectedCoreId then
+		-- Clear selection if the previously selected item was removed
+		if selectedItemId then
 			local stillExists = false
-			for _, c in cores do
-				if c.Id == selectedCoreId then
+			for _, it in items do
+				if it.Id == selectedItemId then
 					stillExists = true
 					break
 				end
 			end
 			if not stillExists then
-				selectedCoreId = nil
+				selectedItemId = nil
 				selectCoreRemote:FireServer(nil)
 			end
 		end
 
-		local visibleCount = math.min(#cores, MAX_VISIBLE_CORES)
+		local visibleCount = math.min(#items, MAX_VISIBLE_ITEMS)
 		for i = 1, visibleCount do
-			local core = cores[i]
+			local item = items[i]
+			local itemKind = item.ItemKind or "Core"
+			item.ItemKind = itemKind
 			local slotNumber = i + 1 -- 2..9
-			local rarityColor = MeteorConfig.GetRarityColor(core.Rarity)
+			local rarityColor = MeteorConfig.GetRarityColor(item.Rarity)
 
-			local coreBtn = Instance.new("TextButton")
-			coreBtn.Name = "CoreSlot" .. tostring(slotNumber)
-			coreBtn.LayoutOrder = slotNumber
-			coreBtn.Size = UDim2.fromOffset(CORE_SLOT_SIZE, CORE_SLOT_SIZE)
-			coreBtn.Parent = barContainer
+			local itemBtn = Instance.new("TextButton")
+			itemBtn.Name = "ItemSlot" .. tostring(slotNumber)
+			itemBtn.LayoutOrder = slotNumber
+			itemBtn.Size = UDim2.fromOffset(ITEM_SLOT_SIZE, ITEM_SLOT_SIZE)
+			itemBtn.Parent = barContainer
 
-			local coreStroke = styleCandySlot(coreBtn, rarityColor)
-			addSlotKeyLabel(coreBtn, tostring(slotNumber))
-			buildCoreViewport(coreBtn, core)
+			local uiScale = Instance.new("UIScale")
+			uiScale.Scale = 1
+			uiScale.Parent = itemBtn
 
-			-- Bottom-right size badge ("Sz 42")
-			local sizeLabel = Instance.new("TextLabel")
-			sizeLabel.Name = "SizeLabel"
-			sizeLabel.AnchorPoint = Vector2.new(1, 1)
-			sizeLabel.Position = UDim2.new(1, -5, 1, -3)
-			sizeLabel.Size = UDim2.fromOffset(56, 18)
-			sizeLabel.BackgroundTransparency = 1
-			sizeLabel.Font = Enum.Font.FredokaOne
-			sizeLabel.Text = "Sz " .. tostring(core.SizeLevel)
-			sizeLabel.TextSize = 13
-			sizeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-			sizeLabel.TextXAlignment = Enum.TextXAlignment.Right
-			sizeLabel.TextYAlignment = Enum.TextYAlignment.Bottom
-			sizeLabel.ZIndex = 4
-			sizeLabel.Parent = coreBtn
+			local itemStroke = styleCandySlot(itemBtn, rarityColor)
+			addSlotKeyLabel(itemBtn, tostring(slotNumber))
 
-			local sizeStroke = Instance.new("UIStroke")
-			sizeStroke.Color = Color3.fromRGB(12, 14, 22)
-			sizeStroke.Thickness = 2
-			sizeStroke.LineJoinMode = Enum.LineJoinMode.Round
-			sizeStroke.Parent = sizeLabel
+			if itemKind == "Goober" then
+				buildGooberViewport(itemBtn, item)
+
+				-- Clear bright green $/s earnings label at the bottom of the slot
+				local cashLabel = Instance.new("TextLabel")
+				cashLabel.Name = "CashPerSecLabel"
+				cashLabel.AnchorPoint = Vector2.new(0.5, 1)
+				cashLabel.Position = UDim2.new(0.5, 0, 1, -3)
+				cashLabel.Size = UDim2.new(1, -6, 0, 18)
+				cashLabel.BackgroundTransparency = 1
+				cashLabel.Font = Enum.Font.FredokaOne
+				cashLabel.Text = GooberConfig.FormatCashPerSec(item.CashPerSec or 1)
+				cashLabel.TextScaled = true
+				cashLabel.TextColor3 = CASH_TEXT_COLOR
+				cashLabel.TextXAlignment = Enum.TextXAlignment.Center
+				cashLabel.TextYAlignment = Enum.TextYAlignment.Bottom
+				cashLabel.ZIndex = 4
+				cashLabel.Parent = itemBtn
+
+				local cashStroke = Instance.new("UIStroke")
+				cashStroke.Color = Color3.fromRGB(10, 14, 20)
+				cashStroke.Thickness = 2.6
+				cashStroke.LineJoinMode = Enum.LineJoinMode.Round
+				cashStroke.Parent = cashLabel
+
+				local capturedItem = item
+				itemBtn.MouseEnter:Connect(function()
+					hoveredGooberItem = capturedItem
+					refreshTooltip()
+				end)
+				itemBtn.MouseLeave:Connect(function()
+					if hoveredGooberItem == capturedItem then
+						hoveredGooberItem = nil
+						refreshTooltip()
+					end
+				end)
+			else
+				buildCoreViewport(itemBtn, item)
+
+				-- Subtle "CORE" tag (NO SizeLevel displayed anywhere!)
+				local coreTag = Instance.new("TextLabel")
+				coreTag.Name = "CoreTag"
+				coreTag.AnchorPoint = Vector2.new(0.5, 1)
+				coreTag.Position = UDim2.new(0.5, 0, 1, -3)
+				coreTag.Size = UDim2.new(1, -8, 0, 14)
+				coreTag.BackgroundTransparency = 1
+				coreTag.Font = Enum.Font.FredokaOne
+				coreTag.Text = "CORE"
+				coreTag.TextSize = 11
+				coreTag.TextColor3 = CORE_TAG_COLOR
+				coreTag.TextTransparency = 0.15
+				coreTag.TextXAlignment = Enum.TextXAlignment.Center
+				coreTag.TextYAlignment = Enum.TextYAlignment.Bottom
+				coreTag.ZIndex = 4
+				coreTag.Parent = itemBtn
+
+				local tagStroke = Instance.new("UIStroke")
+				tagStroke.Color = Color3.fromRGB(12, 14, 22)
+				tagStroke.Thickness = 1.8
+				tagStroke.LineJoinMode = Enum.LineJoinMode.Round
+				tagStroke.Parent = coreTag
+			end
 
 			local idx = i
-			coreBtn.Activated:Connect(function()
-				toggleCoreSlot(idx)
+			itemBtn.Activated:Connect(function()
+				toggleItemSlot(idx)
 			end)
 
-			table.insert(coreSlots, {
-				CoreId = core.Id,
+			local handle: ItemSlotHandle = {
+				Item = item,
 				RarityColor = rarityColor,
-				Button = coreBtn,
-				Stroke = coreStroke,
-			})
+				Button = itemBtn,
+				Stroke = itemStroke,
+				UiScale = uiScale,
+			}
+			table.insert(itemSlots, handle)
+
+			if pendingBounceId and pendingBounceId == item.Id then
+				pendingBounceId = nil
+				playBounceOnHandle(handle)
+			end
 		end
 
-		refreshCoreSlotStyles()
+		refreshItemSlotStyles()
 	end
 
 	slot.Activated:Connect(togglePickaxe)
@@ -473,15 +649,15 @@ function PickaxeBar.Init()
 		end
 		for i, keyCode in KEY_CODES_2_TO_9 do
 			if input.KeyCode == keyCode then
-				toggleCoreSlot(i)
+				toggleItemSlot(i)
 				return
 			end
 		end
 	end)
 
-	inventoryUpdatedRemote.OnClientEvent:Connect(function(cores: any)
-		if type(cores) == "table" then
-			rebuildCoreSlots(cores :: { CoreItem })
+	inventoryUpdatedRemote.OnClientEvent:Connect(function(items: any)
+		if type(items) == "table" then
+			rebuildItemSlots(items :: { InventoryItem })
 		end
 	end)
 
@@ -497,8 +673,8 @@ function PickaxeBar.Init()
 		end
 		charAddedConn = character.ChildAdded:Connect(function(child)
 			if child:IsA("Tool") then
-				if isPickaxeTool(child) and selectedCoreId ~= nil then
-					setSelectedCore(nil, true)
+				if isPickaxeTool(child) and selectedItemId ~= nil then
+					setSelectedItem(nil, true)
 				end
 				refreshEquippedStyle()
 			end
@@ -521,12 +697,18 @@ function PickaxeBar.Init()
 		refreshEquippedStyle()
 	end)
 
-	-- Carry Mode focus: hide entire hotbar while carrying a meteor core
+	-- Carry Mode focus: hide entire hotbar & tooltip while carrying a meteor core
 	local function refreshCarryVisibility()
 		local carrying = isCarrying()
 		barContainer.Visible = not carrying
-		if carrying and selectedCoreId ~= nil then
-			setSelectedCore(nil, true)
+		if carrying then
+			hoveredGooberItem = nil
+			tooltipLabel.Visible = false
+			if selectedItemId ~= nil then
+				setSelectedItem(nil, true)
+			end
+		else
+			refreshTooltip()
 		end
 	end
 	refreshCarryVisibility()

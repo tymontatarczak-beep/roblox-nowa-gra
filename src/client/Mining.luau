@@ -21,6 +21,8 @@ local rng = Random.new()
 
 local IDLE_CULL_DIST = 145
 local LEGENDARY_CULL_DIST = 215
+local HP_FADE_FAR = 40
+local HP_FADE_NEAR = 18
 local GRAVITY = Vector3.new(0, -34, 0)
 
 type LightEntry = {
@@ -66,6 +68,10 @@ type MeteorRecord = {
 	coreGlowBaseRange: number,
 	orbitRings: { RingEntry },
 	orbitShards: { ShardEntry },
+	hpGui: BillboardGui?,
+	hpBar: Frame?,
+	hpFill: Frame?,
+	hpStroke: UIStroke?,
 	connections: { RBXScriptConnection },
 }
 
@@ -750,17 +756,21 @@ local function trackMeteor(inst: Instance)
 		end
 	end
 
-	-- Guard if MinePrompt is parented slightly after the tag replicates
-	table.insert(
-		connections,
-		body.ChildAdded:Connect(function(child)
-			if child.Name == "MinePrompt" then
-				updateMeteorPrompt(inst)
-			end
-		end)
-	)
+	local function resolveHealthbar(rec: MeteorRecord)
+		local gui = body:FindFirstChild("Healthbar")
+		if gui and gui:IsA("BillboardGui") then
+			gui.MaxDistance = 42
+			local bar = gui:FindFirstChild("Bar")
+			local fill = if bar then bar:FindFirstChild("Fill") else nil
+			local stroke = if bar then bar:FindFirstChildOfClass("UIStroke") else nil
+			rec.hpGui = gui
+			rec.hpBar = if bar and bar:IsA("Frame") then bar else nil
+			rec.hpFill = if fill and fill:IsA("Frame") then fill else nil
+			rec.hpStroke = stroke
+		end
+	end
 
-	activeMeteors[inst] = {
+	local record: MeteorRecord = {
 		model = inst,
 		body = body,
 		rarity = rarity,
@@ -775,10 +785,84 @@ local function trackMeteor(inst: Instance)
 		coreGlowBaseRange = coreGlowBaseRange,
 		orbitRings = orbitRings,
 		orbitShards = orbitShards,
+		hpGui = nil,
+		hpBar = nil,
+		hpFill = nil,
+		hpStroke = nil,
 		connections = connections,
 	}
 
+	resolveHealthbar(record)
+
+	-- Guard if MinePrompt or Healthbar is parented slightly after the tag replicates
+	table.insert(
+		connections,
+		body.ChildAdded:Connect(function(child)
+			if child.Name == "MinePrompt" then
+				updateMeteorPrompt(inst)
+			elseif child.Name == "Healthbar" then
+				resolveHealthbar(record)
+			end
+		end)
+	)
+
+	activeMeteors[inst] = record
+
 	updateMeteorPrompt(inst)
+end
+
+local function updateHealthbarFades()
+	local refPos: Vector3? = nil
+	local char = localPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		refPos = hrp.Position
+	else
+		local cam = workspace.CurrentCamera
+		if cam then
+			refPos = cam.CFrame.Position
+		end
+	end
+	if not refPos then
+		return
+	end
+
+	local fadeSpan = HP_FADE_FAR - HP_FADE_NEAR
+	for meteor, rec in activeMeteors do
+		local gui = rec.hpGui
+		if not (gui and gui.Parent and rec.body.Parent) then
+			continue
+		end
+
+		local dist = (rec.body.Position - refPos).Magnitude
+		if currentlyMinedMeteor == meteor or dist <= HP_FADE_NEAR then
+			gui.Enabled = true
+			if rec.hpBar then
+				rec.hpBar.BackgroundTransparency = 0
+			end
+			if rec.hpFill then
+				rec.hpFill.BackgroundTransparency = 0
+			end
+			if rec.hpStroke then
+				rec.hpStroke.Transparency = 0
+			end
+		elseif dist > HP_FADE_FAR then
+			gui.Enabled = false
+		else
+			gui.Enabled = true
+			local alpha = math.clamp((HP_FADE_FAR - dist) / fadeSpan, 0, 1)
+			local tr = 1 - alpha
+			if rec.hpBar then
+				rec.hpBar.BackgroundTransparency = tr
+			end
+			if rec.hpFill then
+				rec.hpFill.BackgroundTransparency = tr
+			end
+			if rec.hpStroke then
+				rec.hpStroke.Transparency = tr
+			end
+		end
+	end
 end
 
 local function updateAmbientEffects(now: number)
@@ -1055,6 +1139,7 @@ function Mining.Init()
 		updateShakes(clampedDt)
 		updateFlyingDebris(clampedDt)
 		updateAmbientEffects(os.clock())
+		updateHealthbarFades()
 	end)
 
 	local showNoStrengthAlert = setupNoStrengthAlert()

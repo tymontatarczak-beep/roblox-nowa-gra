@@ -45,7 +45,7 @@ local function addHealthbar(model: Model, body: BasePart, rarityColor: Color3)
 	gui.Size = UDim2.fromOffset(96, 10)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, top + 0.9, 0)
 	gui.AlwaysOnTop = true
-	gui.MaxDistance = 150
+	gui.MaxDistance = 42
 	gui.Parent = body
 
 	local back = Instance.new("Frame") -- bar only: no text, no name, no numbers
