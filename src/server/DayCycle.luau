@@ -14,6 +14,7 @@ local MeteorSpawner = require(script.Parent.MeteorSpawner)
 local Mining = require(script.Parent.Mining)
 local PlotManager = require(script.Parent.PlotManager)
 local Remotes = require(script.Parent.Remotes)
+local Training = require(script.Parent.Training)
 
 local DayCycle = {}
 
@@ -229,6 +230,7 @@ function DayCycle.Init()
 			if timeLeft.Value <= 0 then
 				-- Begin 10-second Meteor Shower event
 				Mining.StopAll()
+				Training.StopAll()
 				teleportAll()
 
 				local showerDuration = MeteorConfig.SHOWER_DURATION

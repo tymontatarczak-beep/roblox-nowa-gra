@@ -677,20 +677,16 @@ local function buildMachine(parent: Instance, name: string, pos: Vector3, faceDi
 	model.Parent = parent
 end
 
--- Flat ground border + flat "SAFE ZONE" strip on the floor (top Y = 0.15, no standing signs!)
+-- Flat red boundary line + flat "SAFE ZONE" strip on the floor (top Y = 0.15, no standing signs!)
 local function buildSafeBorder(parent: Instance)
-	-- Red / white hazard tiles right along the passage border (Z in [-89.8, -88.2], top Y = 0.15)
-	local tileW = 4
-	local tileCount = OPENING // tileW
-	for i = 0, tileCount - 1 do
-		local x = -OPEN_HALF + tileW / 2 + i * tileW
-		local c = if i % 2 == 0 then rgb(255, 76, 86) else rgb(255, 255, 255)
-		local t = makePart(parent, "SafeLine", Vector3.new(tileW, 0.15, 1.6), CFrame.new(x, 0.075, ZONE_START_Z + 1.0), c, M.SmoothPlastic)
-		t.CanCollide = false
-	end
+	-- Thin red boundary line across the passage (Z in [-89.9, -88.9], top Y = 0.15)
+	local line = makePart(parent, "SafeLine", Vector3.new(OPENING, 0.15, 1.0), CFrame.new(0, 0.075, ZONE_START_Z + 0.6), rgb(255, 62, 74), M.SmoothPlastic)
+	line.CanCollide = false
+	line.CanQuery = false
+	line.CanTouch = false
 
-	-- Flat SAFE ZONE floor strip on the courtyard side of the hazard line (Z in [-87.7, -80.7], top Y = 0.15)
-	local strip = makePart(parent, "SafeZoneStrip", Vector3.new(54, 0.15, 7.0), CFrame.new(0, 0.075, ZONE_START_Z + 5.8), rgb(58, 214, 118), M.SmoothPlastic)
+	-- Flat SAFE ZONE floor strip right in front of the red line (top Y = 0.15, exact 1:1 PixelsPerStud ratio)
+	local strip = makePart(parent, "SafeZoneStrip", Vector3.new(48, 0.15, 5.5), CFrame.new(0, 0.075, ZONE_START_Z + 5.0), rgb(58, 214, 118), M.SmoothPlastic)
 	strip.CanCollide = false
 	strip.CanQuery = false
 	strip.CanTouch = false
@@ -698,23 +694,24 @@ local function buildSafeBorder(parent: Instance)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "SafeZoneFloorGui"
 	gui.Face = Enum.NormalId.Top
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(1200, 180)
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 22
 	gui.LightInfluence = 0.15
 	gui.Parent = strip
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
+	label.Font = Enum.Font.FredokaOne
 	label.Text = "🛡️ SAFE ZONE 🛡️"
 	label.TextColor3 = rgb(255, 255, 255)
-	label.TextScaled = true
+	label.TextScaled = false
+	label.TextSize = 96
 	label.Parent = gui
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = rgb(16, 22, 32)
-	stroke.Thickness = 9
+	stroke.Thickness = 6
 	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Parent = label
 end
@@ -864,14 +861,6 @@ local function buildPlots()
 		local board = makePart(model, "OwnerSign", Vector3.new(14, 3.4, 0.6), o * CFrame.new(0, PLOT_FLOOR_TOP + 11.7, -half), rgb(32, 34, 46), M.SmoothPlastic)
 		addSignText(board, Enum.NormalId.Front, "EMPTY BASE", rgb(255, 255, 255))
 
-		-- small blocky candy trees in the back corners
-		for _, sx in { -1, 1 } do
-			local t = o * CFrame.new(sx * (half - 4), PLOT_FLOOR_TOP, half - 3.5)
-			makePart(model, "TreeTrunk", Vector3.new(1.2, 5, 1.2), t * CFrame.new(0, 2.5, 0), rgb(164, 104, 60), M.SmoothPlastic)
-			makePart(model, "TreeLeaves", Vector3.new(5, 3, 5), t * CFrame.new(0, 6.5, 0), rgb(64, 206, 78), M.SmoothPlastic)
-			makePart(model, "TreeTop", Vector3.new(3, 2.5, 3), t * CFrame.new(0, 9.2, 0), rgb(98, 232, 92), M.SmoothPlastic)
-		end
-
 		model:SetAttribute("PlotIndex", i)
 		model:SetAttribute("OwnerUserId", 0)
 		model.Parent = folder
@@ -934,22 +923,22 @@ local function buildTrainingStations()
 
 	for i, def in PLOTS do
 		local plotCf = CFrame.lookAt(def.pos, def.pos + def.facing)
-		-- Positioned outside the plot, beside the entrance arch, facing the courtyard (-Z local)
-		local so = plotCf * CFrame.new(def.stationSide * 14.5, 0, -half - 8.5)
+		-- Positioned outside the plot with extra clearance from the entrance, facing the courtyard (-Z local)
+		local so = plotCf * CFrame.new(def.stationSide * 15.0, 0, -half - 13.0)
 
 		local model = Instance.new("Model")
 		model.Name = "Training_" .. i
 
-		-- Standing pad on courtyard ground: frame top Y = 0.50, pad top Y = 0.60
-		local padOrigin = so * CFrame.new(0, 0, -3.6)
+		-- Standing pad on the base side (+Z local) so the player stands with their back to their base facing the courtyard
+		local padOrigin = so * CFrame.new(0, 0, 2.5)
 		makePart(model, "TrainingPadFrame", PAD_FRAME_SIZE, padOrigin * CFrame.new(0, PAD_FRAME_SIZE.Y / 2, 0), rgb(44, 50, 66), M.SmoothPlastic)
 		local pad = makePart(model, "TrainingPad", PAD_SIZE, padOrigin * CFrame.new(0, PAD_FRAME_SIZE.Y + PAD_SIZE.Y / 2, 0), rgb(0, 212, 255), M.Neon)
 		pad.CanCollide = true
 		CollectionService:AddTag(pad, PAD_TAG)
 		model.PrimaryPart = pad
 
-		-- Wooden-stone pedestal right in front of the pad (aesthetic gap from plot fence)
-		local ped = so * CFrame.new(0, 0, 4.0)
+		-- Wooden-stone pedestal straight in front of the player (toward the courtyard, -Z local)
+		local ped = so * CFrame.new(0, 0, -3.2) * CFrame.Angles(0, math.pi, 0)
 		makePart(model, "PedestalBase", Vector3.new(5.4, 0.8, 5.4), ped * CFrame.new(0, 0.4, 0), stoneDark, M.SmoothPlastic)
 		makePart(model, "PedestalTimber", Vector3.new(4.4, 1.2, 4.4), ped * CFrame.new(0, 1.4, 0), wood, M.SmoothPlastic)
 		for _, sx in { -1, 1 } do
@@ -966,13 +955,23 @@ local function buildTrainingStations()
 		makePart(model, "BoulderChunkB", Vector3.new(2.0, 2.2, 1.9), boulderCf * CFrame.new(1.3, -0.3, -0.6) * CFrame.Angles(-0.2, -0.3, -0.25), rockAlt, M.SmoothPlastic)
 		makePart(model, "BoulderChunkC", Vector3.new(2.1, 1.5, 2.0), boulderCf * CFrame.new(0.1, 1.5, 0.1) * CFrame.Angles(0.15, 0.6, -0.1), rockMain, M.SmoothPlastic)
 
-		-- Glowing cracks across the front and sides of the boulder
+		-- Glowing cracks across the front (facing the player) and sides of the boulder
 		local crackA = makePart(model, "BoulderCrackA", Vector3.new(0.22, 2.2, 0.22), boulderCf * CFrame.new(-0.35, 0.1, -1.72) * CFrame.Angles(0, 0, 0.32), crackGlow, M.Neon)
 		local crackB = makePart(model, "BoulderCrackB", Vector3.new(0.2, 1.5, 0.2), boulderCf * CFrame.new(0.6, -0.2, -1.7) * CFrame.Angles(0, 0, -0.45), crackGlow, M.Neon)
 		local crackC = makePart(model, "BoulderCrackC", Vector3.new(0.2, 1.6, 0.2), boulderCf * CFrame.new(1.74, 0.2, 0.1) * CFrame.Angles(0.35, 0, 0), crackGlow, M.Neon)
 		crackA.CanCollide = false
 		crackB.CanCollide = false
 		crackC.CanCollide = false
+
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "TrainPrompt"
+		prompt.ActionText = "Train"
+		prompt.ObjectText = ""
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = boulder
 
 		addTrainingSparks(boulder)
 		addTrainingBillboard(boulder)

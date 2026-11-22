@@ -45,8 +45,10 @@ local function applyStationVisibility(station: Model, localUserId: number)
 			end
 		elseif desc:IsA("BillboardGui") then
 			desc.Enabled = visible
+		elseif desc:IsA("ProximityPrompt") then
+			desc.Enabled = isOwn and not isInUse
 		elseif desc:IsA("ParticleEmitter") then
-			desc.Enabled = visible and isInUse
+			desc.Enabled = false
 		end
 	end
 end

@@ -1,10 +1,11 @@
 --!strict
--- Candy-style bottom-left HUD (mining power + cash, no dark panels) + floating "+X" training popups.
+-- Candy-style bottom-left HUD (Strength + Cash, zero backgrounds/boxes behind icons).
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
-local PickaxeConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PickaxeConfig"))
+local CUSTOM_ICON_IDS = {
+	Strength = "",
+	Cash = "",
+}
 
 local Hud = {}
 
@@ -34,8 +35,8 @@ local function makeStatRow(
 	parent: Instance,
 	name: string,
 	order: number,
-	iconText: string,
-	badgeColor: Color3,
+	fallbackEmoji: string,
+	customIconId: string,
 	textColor: Color3
 ): TextLabel
 	local row = Instance.new("Frame")
@@ -43,48 +44,50 @@ local function makeStatRow(
 	row.LayoutOrder = order
 	row.Size = UDim2.fromOffset(320, 48)
 	row.BackgroundTransparency = 1
+	row.BorderSizePixel = 0
 	row.Parent = parent
 
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0, 12)
+	layout.Padding = UDim.new(0, 10)
 	layout.Parent = row
 
-	local badge = Instance.new("Frame")
-	badge.Name = "IconBadge"
-	badge.Size = UDim2.fromOffset(44, 44)
-	badge.BackgroundColor3 = badgeColor
-	badge.BorderSizePixel = 0
-	badge.Parent = row
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 14)
-	corner.Parent = badge
-	addStroke(badge, 3.5)
-
-	local icon = Instance.new("TextLabel")
-	icon.Name = "Icon"
-	icon.Size = UDim2.fromScale(1, 1)
-	icon.BackgroundTransparency = 1
-	icon.Font = Enum.Font.FredokaOne
-	icon.Text = iconText
-	icon.TextSize = 26
-	icon.TextColor3 = Color3.new(1, 1, 1)
-	icon.Parent = badge
+	if customIconId ~= "" then
+		local iconImg = Instance.new("ImageLabel")
+		iconImg.Name = "Icon"
+		iconImg.Size = UDim2.fromOffset(44, 44)
+		iconImg.BackgroundTransparency = 1
+		iconImg.BorderSizePixel = 0
+		iconImg.ScaleType = Enum.ScaleType.Fit
+		iconImg.Image = customIconId
+		iconImg.Parent = row
+	else
+		local icon = Instance.new("TextLabel")
+		icon.Name = "Icon"
+		icon.Size = UDim2.fromOffset(44, 44)
+		icon.BackgroundTransparency = 1
+		icon.BorderSizePixel = 0
+		icon.Font = Enum.Font.FredokaOne
+		icon.Text = fallbackEmoji
+		icon.TextSize = 36
+		icon.TextColor3 = Color3.new(1, 1, 1)
+		icon.Parent = row
+	end
 
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.Name = "Value"
-	valueLabel.Size = UDim2.new(1, -56, 1, 0)
+	valueLabel.Size = UDim2.new(1, -54, 1, 0)
 	valueLabel.BackgroundTransparency = 1
+	valueLabel.BorderSizePixel = 0
 	valueLabel.Font = Enum.Font.FredokaOne
-	valueLabel.TextSize = 36
+	valueLabel.TextSize = 38
 	valueLabel.TextColor3 = textColor
 	valueLabel.TextXAlignment = Enum.TextXAlignment.Left
 	valueLabel.TextYAlignment = Enum.TextYAlignment.Center
 	valueLabel.Text = ""
 	valueLabel.Parent = row
-	addStroke(valueLabel, 4)
+	addStroke(valueLabel, 4.5)
 
 	return valueLabel
 end
@@ -103,82 +106,45 @@ function Hud.Init()
 	container.Position = UDim2.new(0, 20, 1, -20)
 	container.Size = UDim2.fromOffset(320, 104)
 	container.BackgroundTransparency = 1
+	container.BorderSizePixel = 0
 	container.Parent = gui
 
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Vertical
 	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, 8)
+	list.Padding = UDim.new(0, 6)
 	list.Parent = container
 
-	local powerLabel = makeStatRow(
+	local strengthLabel = makeStatRow(
 		container,
-		"PowerRow",
+		"StrengthRow",
 		1,
-		"⛏️",
-		Color3.fromRGB(225, 75, 255),
-		Color3.fromRGB(255, 115, 250)
+		"💪",
+		CUSTOM_ICON_IDS.Strength,
+		Color3.fromRGB(255, 110, 255)
 	)
 	local cashLabel = makeStatRow(
 		container,
 		"CashRow",
 		2,
 		"💵",
-		Color3.fromRGB(70, 225, 95),
-		Color3.fromRGB(120, 255, 105)
+		CUSTOM_ICON_IDS.Cash,
+		Color3.fromRGB(115, 255, 95)
 	)
 
 	local leaderstats = player:WaitForChild("leaderstats")
 	local strength = leaderstats:WaitForChild("Strength") :: NumberValue
 	local cash = leaderstats:WaitForChild("Cash") :: NumberValue
 
-	local function getMiningPower(): number
-		local pickaxeName = player:GetAttribute("EquippedPickaxe")
-		local pickaxe = if type(pickaxeName) == "string" then PickaxeConfig.ByName[pickaxeName] else nil
-		local mult = if pickaxe then pickaxe.DamageMult else 1
-		return (1 + strength.Value) * mult
-	end
-
 	local function refresh()
-		powerLabel.Text = abbreviateNumber(getMiningPower())
+		strengthLabel.Text = abbreviateNumber(strength.Value)
 		cashLabel.Text = "$" .. abbreviateNumber(cash.Value)
 	end
 
 	refresh()
 	strength.Changed:Connect(refresh)
 	cash.Changed:Connect(refresh)
-	player:GetAttributeChangedSignal("EquippedPickaxe"):Connect(refresh)
-
-	-- Floating "+X" gain popups during training
-	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("StrengthGained") :: RemoteEvent
-	remote.OnClientEvent:Connect(function(gain: number)
-		local popup = Instance.new("TextLabel")
-		popup.AnchorPoint = Vector2.new(0.5, 0.5)
-		popup.Position = UDim2.new(0.5, math.random(-45, 45), 0.5, -55)
-		popup.Size = UDim2.fromOffset(220, 44)
-		popup.BackgroundTransparency = 1
-		popup.Font = Enum.Font.FredokaOne
-		popup.TextSize = 34
-		popup.Text = "+" .. abbreviateNumber(gain)
-		popup.TextColor3 = Color3.fromRGB(255, 115, 250)
-		popup.Parent = gui
-
-		local popupStroke = addStroke(popup, 3.5)
-
-		local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		TweenService:Create(popup, info, {
-			Position = popup.Position - UDim2.fromOffset(0, 75),
-			TextTransparency = 1,
-		}):Play()
-		TweenService:Create(popupStroke, info, {
-			Transparency = 1,
-		}):Play()
-
-		task.delay(1.05, function()
-			popup:Destroy()
-		end)
-	end)
 end
 
 return Hud
