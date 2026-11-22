@@ -1,23 +1,39 @@
 --!strict
--- Map skeleton (greybox): SpawnZone, PlotSpawns (semicircle of 6 big bases), MeteorZones (5 big zones along -Z).
--- Every folder / object is generated only if it does not exist yet in Workspace. Ground level is Y = 0 (floor top = 0.5).
+-- Compact, walled "simulator" map (Stage 2.5). Ground level is Y = 0 (every floor top = 0).
+--   Workspace/SpawnZone   - 140 x 110 grass courtyard (Safe Zone) ringed by 32-stud cliffs, stalls + machines (visuals only)
+--   Workspace/PlotSpawns  - 6 fenced bases (Plot_1..Plot_6), each with its own tagged "TrainingPad"
+--   Workspace/MeteorZones - one closed ravine, Zone_1..Zone_N generated in a loop from MeteorConfig.Zones
+-- The whole map is rebuilt on every server start. Everything is Anchored.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
 
-local CENTER = Vector3.new(0, 0, 0)
+-- Layout ---------------------------------------------------------------------
+local WALL_H = 32
+local CAP_H = 3
+local COURT_HALF_X = 70 -- courtyard 140 (X) x 110 (Z)
+local COURT_HALF_Z = 55
+local COURT_WALL_T = 10
+local OPENING = 76 -- passage on the -Z side == ravine width
+local OPEN_HALF = OPENING / 2
+local RAVINE_WALL_T = 12
 
--- Plots
-local PLOT_COUNT = 6
-local PLOT_SIZE = Vector3.new(46, 1, 46)
-local PLOT_RADIUS = 135
-local PLOT_ANGLE_MAX = 75 -- degrees from +Z axis, -75..+75
+local ZONE_W = OPENING
+local ZONE_L = 48
+local ZONE_START_Z = -COURT_HALF_Z
 
--- Meteor zones
-local ZONE_WIDTH = 110
-local ZONE_LENGTH = 65
-local ZONE_GAP = 6
-local ZONE_START_Z = -45
+local PLOT_SIZE = 34
+local PAD_SIZE = Vector3.new(10, 0.6, 10)
+local PAD_TAG = "TrainingPad"
+
+local BLOCK = Enum.PartType.Block
+local M = Enum.Material
+
+-- Helpers ----------------------------------------------------------------------
+local function rgb(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
 
 local function makePart(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?): Part
 	local p = Instance.new("Part")
@@ -25,11 +41,23 @@ local function makePart(parent: Instance, name: string, size: Vector3, cf: CFram
 	p.Size = size
 	p.CFrame = cf
 	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
+	p.Material = material or M.SmoothPlastic
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = parent
+	return p
+end
+
+-- Purely visual part: never blocks players or meteors.
+local function blk(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, transparency: number?): Part
+	local p = makePart(parent, "Decor", size, cf, color, material)
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	if transparency then
+		p.Transparency = transparency
+	end
 	return p
 end
 
@@ -51,9 +79,10 @@ local function addSignText(part: Part, face: Enum.NormalId, text: string, textCo
 	label.Parent = gui
 end
 
-local function newFolder(name: string, parent: Instance): Folder?
-	if parent:FindFirstChild(name) then
-		return nil
+local function newFolder(name: string, parent: Instance): Folder
+	local old = parent:FindFirstChild(name)
+	if old then
+		old:Destroy()
 	end
 	local f = Instance.new("Folder")
 	f.Name = name
@@ -61,269 +90,592 @@ local function newFolder(name: string, parent: Instance): Folder?
 	return f
 end
 
--- SpawnZone -----------------------------------------------------------------
+local function subFolder(name: string, parent: Instance): Folder
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = parent
+	return f
+end
 
-local function buildPickaxeShop(parent: Instance)
+-- Flat glowing circle lying on the ground.
+local function glowCircle(parent: Instance, cf: CFrame, diameter: number, color: Color3)
+	local p = makePart(parent, "GlowCircle", Vector3.new(0.2, diameter, diameter), cf * CFrame.Angles(0, 0, math.pi / 2), color, M.Neon)
+	p.Shape = Enum.PartType.Cylinder
+	p.Transparency = 0.25
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+end
+
+-- Cliff walls --------------------------------------------------------------------
+type Layer = { Color: Color3, Material: Enum.Material, Weight: number }
+type WallTheme = { Layers: { Layer }, CapColor: Color3, CapMaterial: Enum.Material }
+
+local function layer(color: Color3, material: Enum.Material, weight: number): Layer
+	return { Color = color, Material = material, Weight = weight }
+end
+
+local WALL_THEMES: { [string]: WallTheme } = {
+	Meadow = {
+		Layers = { layer(rgb(112, 78, 48), M.Ground, 3), layer(rgb(130, 92, 58), M.Ground, 2), layer(rgb(104, 72, 45), M.Ground, 3), layer(rgb(124, 88, 54), M.Ground, 2) },
+		CapColor = rgb(86, 172, 70),
+		CapMaterial = M.Grass,
+	},
+	Desert = {
+		Layers = { layer(rgb(196, 148, 90), M.Sandstone, 2), layer(rgb(222, 182, 120), M.Sandstone, 2), layer(rgb(176, 124, 74), M.Sandstone, 2), layer(rgb(214, 170, 108), M.Sandstone, 2), layer(rgb(190, 140, 84), M.Sandstone, 2) },
+		CapColor = rgb(236, 205, 140),
+		CapMaterial = M.Sand,
+	},
+	Frost = {
+		Layers = { layer(rgb(238, 245, 252), M.Snow, 2), layer(rgb(150, 208, 245), M.Ice, 2), layer(rgb(225, 238, 250), M.Snow, 2), layer(rgb(120, 190, 235), M.Ice, 2), layer(rgb(235, 244, 252), M.Snow, 2) },
+		CapColor = rgb(252, 253, 255),
+		CapMaterial = M.Snow,
+	},
+	Volcano = {
+		Layers = { layer(rgb(28, 24, 26), M.Basalt, 3), layer(rgb(44, 36, 36), M.Slate, 2), layer(rgb(24, 20, 22), M.Basalt, 3), layer(rgb(40, 33, 33), M.Slate, 2) },
+		CapColor = rgb(62, 50, 50),
+		CapMaterial = M.Slate,
+	},
+	Void = {
+		Layers = { layer(rgb(30, 14, 52), M.Slate, 3), layer(rgb(20, 9, 38), M.Basalt, 2), layer(rgb(38, 18, 66), M.Slate, 3), layer(rgb(16, 8, 30), M.Basalt, 2) },
+		CapColor = rgb(70, 36, 115),
+		CapMaterial = M.Slate,
+	},
+}
+
+local function inwardGrow(size: Vector3, center: Vector3, inward: Vector3?, amount: number): (Vector3, Vector3)
+	if not inward or amount == 0 then
+		return size, center
+	end
+	local axis = Vector3.new(math.abs(inward.X), 0, math.abs(inward.Z))
+	return size + axis * amount, center + inward * (amount / 2)
+end
+
+-- Blocky cliff: stacked strata layers + thick cap. `size` Y is ignored; walls span Y = -1 .. WALL_H.
+-- `inward` = unit axis vector toward the open space (alternate layers step out by 0.7 for a chunky look).
+local function buildCliff(parent: Instance, name: string, center: Vector3, size: Vector3, theme: WallTheme, inward: Vector3?)
+	local bodyH = WALL_H - CAP_H + 1
+	local total = 0
+	for _, l in theme.Layers do
+		total += l.Weight
+	end
+	local y = -1
+	for i, l in theme.Layers do
+		local h = bodyH * l.Weight / total
+		local inset = if inward and i % 2 == 0 then 0.7 else 0
+		local s, c = inwardGrow(Vector3.new(size.X, h, size.Z), Vector3.new(center.X, y + h / 2, center.Z), inward, inset)
+		makePart(parent, name, s, CFrame.new(c), l.Color, l.Material)
+		y += h
+	end
+	local s, c = inwardGrow(Vector3.new(size.X, CAP_H, size.Z), Vector3.new(center.X, y + CAP_H / 2, center.Z), inward, 1)
+	makePart(parent, name .. "Cap", s, CFrame.new(c), theme.CapColor, theme.CapMaterial)
+end
+
+-- Biome decorations (all CanCollide = false) ----------------------------------------
+-- Each style places ONE decoration standing at `at`; `k` scales it (cliff tops use bigger props).
+type DecorFn = (Folder, Vector3, Random, MeteorConfig.Zone, number) -> ()
+local decorStyles: { [string]: DecorFn } = {}
+
+local function yaw(at: Vector3, rng: Random): CFrame
+	return CFrame.new(at) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+end
+
+decorStyles.Meadow = function(f, at, rng, zone, k)
+	local base = yaw(at, rng)
+	local pick = rng:NextInteger(1, 6)
+	if pick <= 2 then -- blocky tree
+		blk(f, Vector3.new(1.2, 5, 1.2) * k, base * CFrame.new(0, 2.5 * k, 0), rgb(110, 75, 45), M.Wood)
+		blk(f, Vector3.new(5, 3, 5) * k, base * CFrame.new(0, 6.5 * k, 0), rgb(60, 145, 60), M.Grass)
+		blk(f, Vector3.new(3, 2.5, 3) * k, base * CFrame.new(0, 9.2 * k, 0), rgb(75, 165, 70), M.Grass)
+	elseif pick == 3 then -- bush
+		blk(f, Vector3.new(3, 2, 3) * k, base * CFrame.new(0, 1 * k, 0), rgb(55, 135, 55), M.Grass)
+		blk(f, Vector3.new(2, 1.6, 2) * k, base * CFrame.new(1.4 * k, 0.8 * k, 0.6 * k), rgb(70, 155, 65), M.Grass)
+		blk(f, Vector3.new(0.7, 0.7, 0.7) * k, base * CFrame.new(-0.6 * k, 2.2 * k, 0.4 * k), zone.AccentColor, M.SmoothPlastic)
+	elseif pick == 4 then -- grass tufts
+		for _ = 1, 4 do
+			local h = rng:NextNumber(0.9, 1.8) * k
+			blk(f, Vector3.new(0.3, h, 0.3) * 1, base * CFrame.new(rng:NextNumber(-1, 1) * k, h / 2, rng:NextNumber(-1, 1) * k) * CFrame.Angles(0, 0, rng:NextNumber(-0.25, 0.25)), rgb(110, 195, 80), M.Grass)
+		end
+	else -- pebbles
+		for _ = 1, 3 do
+			local s = rng:NextNumber(0.7, 1.7) * k
+			blk(f, Vector3.new(s * 1.3, s, s * 1.1), base * CFrame.new(rng:NextNumber(-2, 2) * k, s / 2, rng:NextNumber(-2, 2) * k) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), rgb(135, 135, 138), M.Slate)
+		end
+	end
+end
+
+decorStyles.Desert = function(f, at, rng, zone, k)
+	local base = yaw(at, rng)
+	local pick = rng:NextInteger(1, 5)
+	if pick <= 2 then -- blocky cactus
+		local h = rng:NextNumber(5, 8) * k
+		local green = rgb(70, 140, 70)
+		blk(f, Vector3.new(1.4, h, 1.4) * 1, base * CFrame.new(0, h / 2, 0), green, M.Grass)
+		blk(f, Vector3.new(2.2, 0.9, 0.9) * 1, base * CFrame.new(1.6, h * 0.5, 0), green, M.Grass)
+		blk(f, Vector3.new(0.9, 2.6, 0.9) * 1, base * CFrame.new(2.5, h * 0.5 + 1.2, 0), green, M.Grass)
+		blk(f, Vector3.new(2, 0.9, 0.9) * 1, base * CFrame.new(-1.5, h * 0.35, 0), green, M.Grass)
+		blk(f, Vector3.new(0.9, 2.2, 0.9) * 1, base * CFrame.new(-2.4, h * 0.35 + 1, 0), green, M.Grass)
+		blk(f, Vector3.new(0.8, 0.8, 0.8), base * CFrame.new(0, h + 0.4, 0), zone.AccentColor, M.SmoothPlastic)
+	elseif pick == 3 then -- small stepped pyramid
+		for i = 0, 3 do
+			local w = (6 - i * 1.4) * k
+			blk(f, Vector3.new(w, 1.2 * k, w), base * CFrame.new(0, (0.6 + i * 1.2) * k, 0), rgb(222 - i * 8, 186 - i * 8, 120 - i * 6), M.Sandstone)
+		end
+	elseif pick == 4 then -- skull on a rock
+		blk(f, Vector3.new(3, 1.2, 2.4) * k, base * CFrame.new(0, 0.6 * k, 0), rgb(175, 125, 80), M.Sandstone)
+		blk(f, Vector3.new(1.8, 1.5, 1.6) * k, base * CFrame.new(0, 1.9 * k, 0), rgb(240, 236, 220), M.SmoothPlastic)
+		blk(f, Vector3.new(1.1, 0.5, 1.2) * k, base * CFrame.new(0, 0.95 * k, 0), rgb(235, 230, 212), M.SmoothPlastic)
+		blk(f, Vector3.new(0.45, 0.45, 0.2) * k, base * CFrame.new(-0.4 * k, 2.1 * k, -0.82 * k), rgb(20, 15, 15), M.SmoothPlastic)
+		blk(f, Vector3.new(0.45, 0.45, 0.2) * k, base * CFrame.new(0.4 * k, 2.1 * k, -0.82 * k), rgb(20, 15, 15), M.SmoothPlastic)
+	else -- sandstone rocks
+		local s = rng:NextNumber(2.5, 4.5) * k
+		blk(f, Vector3.new(s, s * 0.8, s * 0.9), base * CFrame.new(0, s * 0.4, 0), rgb(190, 140, 90), M.Sandstone)
+		blk(f, Vector3.new(s * 0.6, s * 0.5, s * 0.6), base * CFrame.new(s * 0.7, s * 0.25, s * 0.3) * CFrame.Angles(0, 0.6, 0.1), rgb(165, 115, 75), M.Sandstone)
+	end
+end
+
+decorStyles.Frost = function(f, at, rng, zone, k)
+	local base = yaw(at, rng)
+	local pick = rng:NextInteger(1, 5)
+	if pick <= 2 then -- giant ice crystal cluster
+		local h = rng:NextNumber(9, 14) * k
+		local w = rng:NextNumber(2, 3) * k
+		blk(f, Vector3.new(w, h, w), base * CFrame.new(0, h / 2, 0) * CFrame.Angles(0.08, 0, 0.06), rgb(165, 220, 250), M.Ice, 0.15)
+		blk(f, Vector3.new(w * 0.72, w * 0.72, w * 0.72), base * CFrame.new(0, h + w * 0.1, 0) * CFrame.Angles(0.78, 0.78, 0), rgb(215, 245, 255), M.Ice, 0.1)
+		blk(f, Vector3.new(w * 0.6, h * 0.55, w * 0.6), base * CFrame.new(w * 1.1, h * 0.27, 0.3) * CFrame.Angles(0, 0.4, -0.25), rgb(130, 200, 245), M.Ice, 0.2)
+		blk(f, Vector3.new(w * 0.5, h * 0.4, w * 0.5), base * CFrame.new(-w * 1.0, h * 0.2, -0.4) * CFrame.Angles(0.2, 0.2, 0.3), rgb(190, 235, 255), M.Ice, 0.2)
+		blk(f, Vector3.new(0.35, h * 0.5, 0.35), base * CFrame.new(0, h * 0.3, -w * 0.52), zone.AccentColor, M.Neon, 0.25)
+	else -- snowy blocky pine
+		blk(f, Vector3.new(1.2, 3, 1.2) * k, base * CFrame.new(0, 1.5 * k, 0), rgb(95, 65, 40), M.Wood)
+		for i = 0, 2 do
+			local w = (6 - i * 1.8) * k
+			local y = (3.8 + i * 2.2) * k
+			blk(f, Vector3.new(w, 2.2 * k, w), base * CFrame.new(0, y, 0), rgb(35, 105, 70), M.Grass)
+			blk(f, Vector3.new(w * 0.92, 0.6 * k, w * 0.92), base * CFrame.new(0, y + 1.2 * k, 0), rgb(250, 252, 255), M.Snow)
+		end
+	end
+end
+
+local function addSmoke(part: Part)
+	local e = Instance.new("ParticleEmitter")
+	e.Rate = 3
+	e.Lifetime = NumberRange.new(3, 5)
+	e.Speed = NumberRange.new(3, 5)
+	e.SpreadAngle = Vector2.new(15, 15)
+	e.Acceleration = Vector3.new(0, 2, 0)
+	e.Color = ColorSequence.new(rgb(70, 66, 66))
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 5) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	e.Parent = part
+end
+
+decorStyles.Volcano = function(f, at, rng, zone, k)
+	local base = yaw(at, rng)
+	local pick = rng:NextInteger(1, 4)
+	local s = rng:NextNumber(3.5, 6) * k
+	if pick <= 2 then -- smoking basalt rock with glowing crack
+		local rock = blk(f, Vector3.new(s, s * 1.3, s * 0.9), base * CFrame.new(0, s * 0.65, 0) * CFrame.Angles(0.05, 0, 0.08), rgb(50, 42, 42), M.Basalt)
+		blk(f, Vector3.new(s * 0.55, s * 0.9, s * 0.55), base * CFrame.new(s * 0.8, s * 0.45, 0.2 * s), rgb(35, 30, 30), M.Slate)
+		blk(f, Vector3.new(0.3, s * 0.9, 0.3), base * CFrame.new(0, s * 0.65, -s * 0.47) * CFrame.Angles(0, 0, 0.3), zone.AccentColor, M.Neon)
+		if rng:NextInteger(1, 2) == 1 then
+			addSmoke(rock)
+		end
+	elseif pick == 3 then -- glowing embers on dark stones
+		blk(f, Vector3.new(s, s * 0.6, s), base * CFrame.new(0, s * 0.3, 0), rgb(38, 32, 32), M.Slate)
+		for _ = 1, 4 do
+			local e = rng:NextNumber(0.5, 1) * k
+			blk(f, Vector3.new(e, e, e), base * CFrame.new(rng:NextNumber(-s, s) * 0.6, s * 0.6 + e * 0.4, rng:NextNumber(-s, s) * 0.6) * CFrame.Angles(0.5, 0.5, 0), rgb(255, 150 + rng:NextInteger(0, 60), 40), M.Neon)
+		end
+	else -- obsidian spikes with lava veins
+		for i = -1, 1 do
+			local h = rng:NextNumber(4, 8) * k
+			blk(f, Vector3.new(1.4 * k, h, 1.4 * k), base * CFrame.new(i * 1.6 * k, h / 2, 0) * CFrame.Angles(0, 0.3 * i, 0.1 * i), rgb(25, 20, 24), M.Basalt)
+			blk(f, Vector3.new(0.25, h * 0.7, 0.25), base * CFrame.new(i * 1.6 * k, h * 0.4, -0.72 * k), zone.AccentColor, M.Neon)
+		end
+	end
+end
+
+decorStyles.Void = function(f, at, rng, zone, k)
+	local base = yaw(at, rng)
+	local pick = rng:NextInteger(1, 5)
+	local cyan = rgb(60, 240, 255)
+	if pick <= 2 then -- levitating crystal
+		local h = rng:NextNumber(4, 6) * k
+		local hover = rng:NextNumber(5, 8) * k
+		blk(f, Vector3.new(2.6 * k, 0.4, 2.6 * k), base * CFrame.new(0, 0.2, 0), rgb(15, 8, 28), M.Slate)
+		blk(f, Vector3.new(0.3, 0.3, 0.3) * k, base * CFrame.new(0, 1, 0), zone.AccentColor, M.Neon)
+		blk(f, Vector3.new(1.8 * k, h, 1.8 * k), base * CFrame.new(0, hover + h / 2, 0) * CFrame.Angles(0.5, 0.8, 0.5), if pick == 1 then zone.AccentColor else cyan, M.Neon, 0.1)
+		blk(f, Vector3.new(0.8 * k, 1.6 * k, 0.8 * k), base * CFrame.new(1.8 * k, hover + 1.5 * k, 0.6 * k) * CFrame.Angles(0.4, 0.2, 0.7), zone.AccentColor, M.Neon, 0.2)
+	elseif pick == 3 then -- cosmic light pillar
+		local h = if k > 1 then 18 else 28
+		local pillar = blk(f, Vector3.new(1.4, h, 1.4), base * CFrame.new(0, h / 2, 0), zone.AccentColor, M.Neon, 0.55)
+		blk(f, Vector3.new(3.4, 0.8, 3.4), base * CFrame.new(0, 0.4, 0), rgb(15, 8, 28), M.Slate)
+		blk(f, Vector3.new(0.5, h, 0.5), base * CFrame.new(0, h / 2, 0), rgb(255, 255, 255), M.Neon, 0.2)
+		local light = Instance.new("PointLight")
+		light.Color = zone.AccentColor
+		light.Range = 16
+		light.Brightness = 1.5
+		light.Parent = pillar
+	else -- floating shards
+		for _ = 1, 4 do
+			local sz = rng:NextNumber(0.7, 1.5) * k
+			blk(f, Vector3.new(sz, sz * 1.6, sz), base * CFrame.new(rng:NextNumber(-2.5, 2.5) * k, rng:NextNumber(2, 8) * k, rng:NextNumber(-2.5, 2.5) * k) * CFrame.Angles(rng:NextNumber(0, 3), rng:NextNumber(0, 3), 0), if rng:NextInteger(1, 2) == 1 then zone.AccentColor else cyan, M.Neon, 0.1)
+		end
+	end
+end
+
+-- Vertical lava stripes (Volcano) / neon cracks (Void) on the inner face of a ravine wall.
+local function wallExtras(folder: Folder, zone: MeteorConfig.Zone, side: number, zStart: number, rng: Random)
+	local x = side * (OPEN_HALF - 1) -- just in front of the inner wall face
+	if zone.DecorStyle == "Volcano" then
+		for _ = 1, 6 do
+			local h = rng:NextNumber(8, 22)
+			local z = zStart - rng:NextNumber(3, ZONE_L - 3)
+			blk(folder, Vector3.new(0.6, h, rng:NextNumber(0.8, 1.4)), CFrame.new(x, rng:NextNumber(1, WALL_H - 2 - h) + h / 2, z), zone.AccentColor, M.Neon)
+		end
+	elseif zone.DecorStyle == "Void" then
+		for _ = 1, 4 do
+			local y = rng:NextNumber(2, 18)
+			local z = zStart - rng:NextNumber(6, ZONE_L - 6)
+			for _ = 1, 3 do
+				local len = rng:NextNumber(4, 7)
+				local theta = rng:NextNumber(-0.7, 0.7)
+				local dirY, dirZ = math.cos(theta), math.sin(theta)
+				blk(folder, Vector3.new(0.5, len, 0.7), CFrame.new(x, y + dirY * len / 2, z + dirZ * len / 2) * CFrame.Angles(theta, 0, 0), if rng:NextInteger(1, 3) == 1 then rgb(60, 240, 255) else zone.AccentColor, M.Neon)
+				y += dirY * len
+				z += dirZ * len
+			end
+		end
+	end
+end
+
+-- SpawnZone ------------------------------------------------------------------------
+
+local function buildStall(parent: Instance, name: string, pos: Vector3, faceDir: Vector3, signText: string, stripeA: Color3, stripeB: Color3, glow: Color3, signColor: Color3, speedy: boolean)
 	local model = Instance.new("Model")
-	model.Name = "PickaxeShop"
-	local origin = CFrame.lookAt(Vector3.new(22, 0, 0), Vector3.new(0, 0, 0)) -- front (-Z local) faces plaza center
-	local wood = Color3.fromRGB(120, 80, 45)
+	model.Name = name
+	local o = CFrame.lookAt(pos, pos + faceDir) -- front (-Z local) faces the courtyard centre
+	local wood = rgb(120, 80, 45)
 
-	local counter = makePart(model, "Counter", Vector3.new(12, 4, 4), origin * CFrame.new(0, 2.5, 0), wood, Enum.Material.Wood)
-	makePart(model, "PostLeft", Vector3.new(1, 10, 1), origin * CFrame.new(-5.5, 5.5, 2.5), wood, Enum.Material.Wood)
-	makePart(model, "PostRight", Vector3.new(1, 10, 1), origin * CFrame.new(5.5, 5.5, 2.5), wood, Enum.Material.Wood)
-	makePart(model, "Roof", Vector3.new(14, 1, 8), origin * CFrame.new(0, 10.5, 0), Color3.fromRGB(200, 50, 50), Enum.Material.Fabric)
-	makePart(model, "BackWall", Vector3.new(12, 8, 1), origin * CFrame.new(0, 5, 3.5), wood, Enum.Material.Wood)
-	local sign = makePart(model, "Sign", Vector3.new(14, 3.5, 0.6), origin * CFrame.new(0, 13, -3.2), Color3.fromRGB(30, 30, 30), Enum.Material.SmoothPlastic)
-	addSignText(sign, Enum.NormalId.Front, "PICKAXE SHOP", Color3.fromRGB(255, 220, 60))
-	makePart(model, "DisplayPickaxe", Vector3.new(0.6, 0.6, 3), origin * CFrame.new(0, 4.8, 0), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+	local counter = makePart(model, "Counter", Vector3.new(10, 3.4, 3), o * CFrame.new(0, 1.7, 0), wood, M.Wood)
+	makePart(model, "BackWall", Vector3.new(10, 8, 0.8), o * CFrame.new(0, 4, 2.2), wood, M.Wood)
+	makePart(model, "PostLeft", Vector3.new(0.9, 9, 0.9), o * CFrame.new(-4.7, 4.5, -1.8), wood, M.Wood)
+	makePart(model, "PostRight", Vector3.new(0.9, 9, 0.9), o * CFrame.new(4.7, 4.5, -1.8), wood, M.Wood)
 
+	-- striped awning (tilted roof + hanging valance)
+	local stripeW = 12 / 8
+	for i = 0, 7 do
+		local color = if i % 2 == 0 then stripeA else stripeB
+		local x = -6 + stripeW / 2 + i * stripeW
+		makePart(model, "Awning", Vector3.new(stripeW, 0.5, 6.4), o * CFrame.new(x, 9.2, -0.7) * CFrame.Angles(-0.12, 0, 0), color, M.Fabric)
+		makePart(model, "Valance", Vector3.new(stripeW, 1.2, 0.3), o * CFrame.new(x, 8.3, -3.95), color, M.Fabric)
+	end
+
+	local sign = makePart(model, "Sign", Vector3.new(11, 3, 0.6), o * CFrame.new(0, 11.7, -0.7), rgb(28, 28, 34), M.SmoothPlastic)
+	addSignText(sign, Enum.NormalId.Front, signText, signColor)
+	makePart(model, "SignSupportLeft", Vector3.new(0.5, 1.6, 0.5), o * CFrame.new(-4.5, 10.3, -0.7), wood, M.Wood)
+	makePart(model, "SignSupportRight", Vector3.new(0.5, 1.6, 0.5), o * CFrame.new(4.5, 10.3, -0.7), wood, M.Wood)
+
+	if speedy then -- lightning bolt + boots on the counter
+		local bolt = rgb(255, 235, 60)
+		makePart(model, "BoltTop", Vector3.new(0.8, 3, 0.3), o * CFrame.new(-0.4, 5.6, 1.7) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
+		makePart(model, "BoltBottom", Vector3.new(0.8, 3, 0.3), o * CFrame.new(0.5, 4.0, 1.7) * CFrame.Angles(0, 0, -0.35), bolt, M.Neon)
+		makePart(model, "BootLeft", Vector3.new(1.4, 1, 2.2), o * CFrame.new(-2.2, 3.9, -0.3), rgb(60, 140, 255), M.SmoothPlastic)
+		makePart(model, "BootRight", Vector3.new(1.4, 1, 2.2), o * CFrame.new(2.2, 3.9, -0.3), rgb(60, 140, 255), M.SmoothPlastic)
+	else -- display pickaxe
+		makePart(model, "PickHandle", Vector3.new(0.5, 0.5, 4), o * CFrame.new(0, 4.4, -0.3) * CFrame.Angles(0, 0.4, 0), rgb(130, 90, 50), M.Wood)
+		makePart(model, "PickHead", Vector3.new(3.4, 0.7, 0.7), o * CFrame.new(0, 4.4, -2.1) * CFrame.Angles(0, 0.4, 0), rgb(185, 190, 200), M.Metal)
+	end
+
+	glowCircle(model, o * CFrame.new(0, 0.12, -8), 10, glow)
 	model.PrimaryPart = counter
 	model.Parent = parent
 end
 
+local function buildMachine(parent: Instance, name: string, pos: Vector3, faceDir: Vector3, signText: string, accent: Color3, icon: string)
+	local model = Instance.new("Model")
+	model.Name = name
+	local o = CFrame.lookAt(pos, pos + faceDir)
+	local metal = rgb(72, 78, 90)
+
+	local body = makePart(model, "Body", Vector3.new(8, 7, 6), o * CFrame.new(0, 3.5, 0), metal, M.Metal)
+	makePart(model, "Top", Vector3.new(9, 1, 7), o * CFrame.new(0, 7.5, 0), accent, M.SmoothPlastic)
+	makePart(model, "Panel", Vector3.new(6, 4.6, 0.4), o * CFrame.new(0, 3.9, -3.1), rgb(30, 32, 40), M.SmoothPlastic)
+	makePart(model, "FootLeft", Vector3.new(1.4, 0.6, 6.6), o * CFrame.new(-3.4, 0.3, 0), rgb(40, 42, 50), M.Metal)
+	makePart(model, "FootRight", Vector3.new(1.4, 0.6, 6.6), o * CFrame.new(3.4, 0.3, 0), rgb(40, 42, 50), M.Metal)
+
+	if icon == "gear" then
+		local center = o * CFrame.new(0, 3.9, -3.5)
+		local disc = makePart(model, "GearDisc", Vector3.new(0.5, 2.6, 2.6), center * CFrame.Angles(0, math.pi / 2, 0), accent, M.Neon)
+		disc.Shape = Enum.PartType.Cylinder
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			makePart(model, "GearTooth", Vector3.new(0.8, 0.8, 0.5), center * CFrame.new(math.cos(a) * 1.6, math.sin(a) * 1.6, 0) * CFrame.Angles(0, 0, a), accent, M.Neon)
+		end
+		local hole = makePart(model, "GearHole", Vector3.new(0.6, 1, 1), center * CFrame.new(0, 0, -0.05) * CFrame.Angles(0, math.pi / 2, 0), rgb(30, 32, 40), M.SmoothPlastic)
+		hole.Shape = Enum.PartType.Cylinder
+		makePart(model, "Chimney", Vector3.new(1.4, 3, 1.4), o * CFrame.new(2.6, 9.5, 1.5), rgb(55, 58, 68), M.Metal)
+	else -- coin
+		local coin = makePart(model, "Coin", Vector3.new(0.5, 3.2, 3.2), o * CFrame.new(0, 3.9, -3.45) * CFrame.Angles(0, math.pi / 2, 0), rgb(255, 205, 40), M.Neon)
+		coin.Shape = Enum.PartType.Cylinder
+		local plate = makePart(model, "CoinPlate", Vector3.new(2.2, 2.2, 0.2), o * CFrame.new(0, 3.9, -3.75), rgb(255, 215, 70), M.SmoothPlastic)
+		addSignText(plate, Enum.NormalId.Front, "$", rgb(120, 80, 0))
+		makePart(model, "Hopper", Vector3.new(4.6, 1.2, 4.6), o * CFrame.new(0, 8.6, 0), rgb(55, 58, 68), M.Metal)
+		makePart(model, "HopperRim", Vector3.new(5.4, 0.5, 5.4), o * CFrame.new(0, 9.4, 0), accent, M.Neon)
+	end
+
+	local sign = makePart(model, "Sign", Vector3.new(11, 2.6, 0.5), o * CFrame.new(0, 11.3, 0), rgb(28, 28, 34), M.SmoothPlastic)
+	addSignText(sign, Enum.NormalId.Front, signText, accent)
+	makePart(model, "SignSupportLeft", Vector3.new(0.5, 2.6, 0.5), o * CFrame.new(-4.5, 9.3, 0), metal, M.Metal)
+	makePart(model, "SignSupportRight", Vector3.new(0.5, 2.6, 0.5), o * CFrame.new(4.5, 9.3, 0), metal, M.Metal)
+
+	glowCircle(model, o * CFrame.new(0, 0.12, -8), 10, accent)
+	model.PrimaryPart = body
+	model.Parent = parent
+end
+
+local function buildSafeGate(parent: Instance, zone: MeteorConfig.Zone)
+	local z = ZONE_START_Z + 1.5
+	local green = rgb(70, 235, 110)
+	-- boundary line on the ground: red / white hazard tiles across the passage
+	for i = 0, 18 do
+		local x = -OPEN_HALF + 2 + i * 4
+		local c = if i % 2 == 0 then rgb(235, 60, 60) else rgb(250, 250, 250)
+		local t = makePart(parent, "SafeLine", Vector3.new(4, 0.15, 1.6), CFrame.new(x, 0.075, ZONE_START_Z + 4), c, M.SmoothPlastic)
+		t.CanCollide = false
+	end
+	local wood = rgb(70, 74, 84)
+	makePart(parent, "SafeGatePostLeft", Vector3.new(3, 12, 3), CFrame.new(-(OPEN_HALF - 2.5), 6, z), wood, M.Metal)
+	makePart(parent, "SafeGatePostRight", Vector3.new(3, 12, 3), CFrame.new(OPEN_HALF - 2.5, 6, z), wood, M.Metal)
+	makePart(parent, "SafeGateBeam", Vector3.new(OPENING - 2, 1.6, 3), CFrame.new(0, 12.8, z), wood, M.Metal)
+	makePart(parent, "SafeGateGlow", Vector3.new(OPENING - 2, 0.4, 3.2), CFrame.new(0, 11.8, z), green, M.Neon)
+	local sign = makePart(parent, "SafeGateSign", Vector3.new(30, 5, 1), CFrame.new(0, 16.1, z), rgb(18, 24, 20), M.SmoothPlastic)
+	addSignText(sign, Enum.NormalId.Back, "SAFE ZONE", green) -- read from the courtyard (+Z side)
+	addSignText(sign, Enum.NormalId.Front, "METEOR ZONES", zone.AccentColor) -- read from the ravine
+end
+
 local function buildSpawnZone()
+	local old = workspace:FindFirstChild("TrainingPad") -- legacy shared pad (pads now live inside bases)
+	if old then
+		old:Destroy()
+	end
+
 	local folder = newFolder("SpawnZone", workspace)
-	if folder then
-		local grey = Color3.fromRGB(95, 100, 105)
-		makePart(folder, "Plaza", Vector3.new(80, 1, 70), CFrame.new(0, 0, 0), grey, Enum.Material.Concrete)
+	local ground = subFolder("Ground", folder)
+	local walls = subFolder("Walls", folder)
+	local decor = subFolder("Decor", folder)
 
-		local spawn = Instance.new("SpawnLocation")
-		spawn.Name = "SpawnLocation"
-		spawn.Size = Vector3.new(12, 1, 12)
-		spawn.CFrame = CFrame.new(0, 1, 0) -- LookVector = -Z (toward meteor zones)
-		spawn.Anchored = true
-		spawn.Neutral = true
-		spawn.Duration = 0
-		spawn.Color = Color3.fromRGB(255, 255, 255)
-		spawn.Material = Enum.Material.SmoothPlastic
-		spawn.TopSurface = Enum.SurfaceType.Smooth
-		spawn.Parent = folder
+	-- checkerboard grass, 10 x 10 tiles
+	local tile = 10
+	local cols, rows = (COURT_HALF_X * 2) // tile, (COURT_HALF_Z * 2) // tile
+	for ix = 0, cols - 1 do
+		for iz = 0, rows - 1 do
+			local c = if (ix + iz) % 2 == 0 then rgb(98, 178, 74) else rgb(86, 163, 64)
+			makePart(ground, "Tile", Vector3.new(tile, 1, tile), CFrame.new(-COURT_HALF_X + tile / 2 + ix * tile, -0.5, -COURT_HALF_Z + tile / 2 + iz * tile), c, M.Grass)
+		end
+	end
+	-- stone path from the spawn to the passage
+	local path = makePart(ground, "Path", Vector3.new(14, 0.1, 62), CFrame.new(0, 0.05, -20), rgb(200, 182, 140), M.Pavement)
+	path.CanCollide = false
 
-		buildPickaxeShop(folder)
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "SpawnLocation"
+	spawn.Size = Vector3.new(12, 0.4, 12)
+	spawn.CFrame = CFrame.new(0, 0.2, 10) -- LookVector = -Z (toward the ravine)
+	spawn.Anchored = true
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Color = rgb(255, 245, 200)
+	spawn.Material = M.SmoothPlastic
+	spawn.TopSurface = Enum.SurfaceType.Smooth
+	spawn.Parent = folder
+
+	-- cliffs around the courtyard (opening of OPENING studs on the -Z side)
+	local theme = WALL_THEMES.Meadow
+	local fullX = COURT_HALF_X + COURT_WALL_T
+	buildCliff(walls, "CliffBack", Vector3.new(0, 0, COURT_HALF_Z + COURT_WALL_T / 2), Vector3.new(fullX * 2, 0, COURT_WALL_T), theme, Vector3.new(0, 0, -1))
+	for _, side in { -1, 1 } do
+		buildCliff(walls, "CliffSide", Vector3.new(side * (COURT_HALF_X + COURT_WALL_T / 2), 0, 0), Vector3.new(COURT_WALL_T, 0, COURT_HALF_Z * 2), theme, Vector3.new(-side, 0, 0))
+		-- front segment from the ravine wall (X = OPEN_HALF + RAVINE_WALL_T) to the corner
+		local x0 = OPEN_HALF + RAVINE_WALL_T
+		local len = fullX - x0
+		buildCliff(walls, "CliffFront", Vector3.new(side * (x0 + len / 2), 0, -COURT_HALF_Z - COURT_WALL_T / 2), Vector3.new(len, 0, COURT_WALL_T), theme, Vector3.new(0, 0, 1))
 	end
 
-	-- TrainingPad lives directly in Workspace; move the existing one, create only if missing.
-	local pad = workspace:FindFirstChild("TrainingPad")
-	if not pad then
-		local p = Instance.new("Part")
-		p.Name = "TrainingPad"
-		p.Parent = workspace
-		pad = p
+	-- props on top of the cliffs (bigger, non-colliding)
+	local zone1 = MeteorConfig.Zones[1]
+	local rng = Random.new(2025)
+	for x = -72, 72, 12 do
+		decorStyles.Meadow(decor, Vector3.new(x + rng:NextNumber(-2, 2), WALL_H, COURT_HALF_Z + rng:NextNumber(3, 8)), rng, zone1, 1.5)
 	end
-	if pad:IsA("BasePart") then
-		pad.Anchored = true
-		pad.Size = Vector3.new(16, 1, 16)
-		pad.CFrame = CFrame.new(-22, 1, 0)
-		pad.Color = Color3.fromRGB(0, 140, 255)
-		pad.Material = Enum.Material.Neon
+	for z = -44, 48, 14 do
+		for _, side in { -1, 1 } do
+			decorStyles.Meadow(decor, Vector3.new(side * (COURT_HALF_X + rng:NextNumber(3, 8)), WALL_H, z + rng:NextNumber(-2, 2)), rng, zone1, 1.5)
+		end
+	end
+
+	buildSafeGate(folder, zone1)
+
+	-- left of the passage: Pickaxe Shop + Crafting Machine; right: Speed Shop + Sell Machine
+	buildStall(folder, "PickaxeShop", Vector3.new(-27, 0, -38), Vector3.new(1, 0, 0), "PICKAXE SHOP", rgb(220, 50, 50), rgb(250, 250, 250), rgb(255, 90, 90), rgb(255, 220, 60), false)
+	buildMachine(folder, "CraftingMachine", Vector3.new(-27, 0, -18), Vector3.new(1, 0, 0), "CRAFTING MACHINE", rgb(255, 160, 40), "gear")
+	buildStall(folder, "SpeedShop", Vector3.new(27, 0, -38), Vector3.new(-1, 0, 0), "SPEED SHOP", rgb(250, 210, 40), rgb(250, 250, 250), rgb(255, 235, 80), rgb(120, 200, 255), true)
+	buildMachine(folder, "SellMachine", Vector3.new(27, 0, -18), Vector3.new(-1, 0, 0), "SELL MACHINE", rgb(90, 235, 120), "coin")
+end
+
+-- PlotSpawns ----------------------------------------------------------------------
+-- Horseshoe along the back and side cliffs. facing = direction from the base toward the courtyard.
+local PLOTS = {
+	{ pos = Vector3.new(-52, 0, -35), facing = Vector3.new(1, 0, 0) },
+	{ pos = Vector3.new(-52, 0, 1), facing = Vector3.new(1, 0, 0) },
+	{ pos = Vector3.new(-19, 0, 37), facing = Vector3.new(0, 0, -1) },
+	{ pos = Vector3.new(19, 0, 37), facing = Vector3.new(0, 0, -1) },
+	{ pos = Vector3.new(52, 0, 1), facing = Vector3.new(-1, 0, 0) },
+	{ pos = Vector3.new(52, 0, -35), facing = Vector3.new(-1, 0, 0) },
+}
+local PLOT_COLORS = {
+	rgb(235, 80, 80),
+	rgb(255, 160, 50),
+	rgb(250, 215, 60),
+	rgb(90, 200, 90),
+	rgb(70, 160, 255),
+	rgb(180, 100, 240),
+}
+
+-- Fence run between two local (x, z) points of the plot, along X or Z only.
+local function fenceRun(model: Model, o: CFrame, ax: number, az: number, bx: number, bz: number, color: Color3)
+	local len = math.abs(bx - ax) + math.abs(bz - az)
+	local mx, mz = (ax + bx) / 2, (az + bz) / 2
+	local rot = if math.abs(bx - ax) > 0.01 then 0 else math.pi / 2
+	local base = o * CFrame.new(mx, 0, mz) * CFrame.Angles(0, rot, 0)
+	makePart(model, "RailLow", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 1.1, 0), color, M.SmoothPlastic)
+	makePart(model, "RailHigh", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 2.3, 0), color, M.SmoothPlastic)
+	local posts = math.max(1, math.floor(len / 4))
+	for i = 0, posts do
+		local x = -len / 2 + len * i / posts
+		makePart(model, "FencePost", Vector3.new(0.8, 3.4, 0.8), base * CFrame.new(x, 1.7, 0), rgb(112, 76, 44), M.Wood)
 	end
 end
 
--- PlotSpawns ----------------------------------------------------------------
-
 local function buildPlots()
 	local folder = newFolder("PlotSpawns", workspace)
-	if not folder then
-		return
-	end
+	local half = PLOT_SIZE / 2
+	local wood = rgb(112, 76, 44)
 
-	for i = 1, PLOT_COUNT do
-		local angle = math.rad(-PLOT_ANGLE_MAX + (i - 1) * (2 * PLOT_ANGLE_MAX / (PLOT_COUNT - 1)))
-		local pos = Vector3.new(math.sin(angle) * PLOT_RADIUS, 0, math.cos(angle) * PLOT_RADIUS)
-		-- front (LookVector) points exactly at the plaza center
-		local cf = CFrame.lookAt(pos, CENTER)
+	for i, def in PLOTS do
+		local color = PLOT_COLORS[i]
+		local o = CFrame.lookAt(def.pos, def.pos + def.facing) -- front (-Z local) = courtyard side
 
 		local model = Instance.new("Model")
 		model.Name = "Plot_" .. i
 
-		local base = makePart(model, "Plot_" .. i, PLOT_SIZE, cf, Color3.fromRGB(85, 140, 85), Enum.Material.Grass)
-		base.Name = "Base"
+		local base = makePart(model, "Base", Vector3.new(PLOT_SIZE, 1, PLOT_SIZE), o * CFrame.new(0, -0.4, 0), rgb(124, 184, 96), M.Grass)
 		model.PrimaryPart = base
 
-		-- border around the edges
-		local half = PLOT_SIZE.X / 2
-		local borderColor = Color3.fromRGB(240, 200, 60)
-		local t = 1
-		local e = half - t / 2
-		makePart(model, "BorderFront", Vector3.new(PLOT_SIZE.X, 1, t), cf * CFrame.new(0, 1, -e), borderColor, Enum.Material.Neon)
-		makePart(model, "BorderBack", Vector3.new(PLOT_SIZE.X, 1, t), cf * CFrame.new(0, 1, e), borderColor, Enum.Material.Neon)
-		makePart(model, "BorderLeft", Vector3.new(t, 1, PLOT_SIZE.Z - 2 * t), cf * CFrame.new(-e, 1, 0), borderColor, Enum.Material.Neon)
-		makePart(model, "BorderRight", Vector3.new(t, 1, PLOT_SIZE.Z - 2 * t), cf * CFrame.new(e, 1, 0), borderColor, Enum.Material.Neon)
+		-- low coloured fence, wide entrance (16 studs) on the courtyard side
+		fenceRun(model, o, -half, half, half, half, color) -- back
+		fenceRun(model, o, -half, -half, -half, half, color) -- left
+		fenceRun(model, o, half, -half, half, half, color) -- right
+		fenceRun(model, o, -half, -half, -8, -half, color) -- front left
+		fenceRun(model, o, 8, -half, half, -half, color) -- front right
 
-		-- signpost near the front edge, readable from the plaza
-		makePart(model, "PostPole", Vector3.new(1.5, 12, 1.5), cf * CFrame.new(0, 6.5, -(half - 4)), Color3.fromRGB(60, 60, 65), Enum.Material.Metal)
-		local board = makePart(model, "PostSign", Vector3.new(14, 5, 1), cf * CFrame.new(0, 14, -(half - 4)), Color3.fromRGB(25, 25, 30), Enum.Material.SmoothPlastic)
-		addSignText(board, Enum.NormalId.Front, "BASE " .. i, Color3.fromRGB(255, 255, 255))
+		-- entrance arch + sign
+		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, 4.5, -half), wood, M.Wood)
+		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, 4.5, -half), wood, M.Wood)
+		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, 9.5, -half), color, M.SmoothPlastic)
+		local board = makePart(model, "PostSign", Vector3.new(12, 3.4, 0.6), o * CFrame.new(0, 11.7, -half), rgb(25, 25, 30), M.SmoothPlastic)
+		addSignText(board, Enum.NormalId.Front, "BASE " .. i, rgb(255, 255, 255))
+
+		-- TrainingPad in the corner next to the entrance
+		local padCf = o * CFrame.new(-10.5, PAD_SIZE.Y / 2 + 0.1, -10)
+		makePart(model, "TrainingPadFrame", Vector3.new(11.4, 0.5, 11.4), o * CFrame.new(-10.5, 0.35, -10), rgb(30, 32, 40), M.SmoothPlastic)
+		local pad = makePart(model, "TrainingPad", PAD_SIZE, padCf, rgb(0, 200, 255), M.Neon)
+		pad.CanCollide = true
+		CollectionService:AddTag(pad, PAD_TAG)
+
+		-- small blocky trees in the back corners
+		for _, sx in { -1, 1 } do
+			local t = o * CFrame.new(sx * 13.5, 0, half - 3.5)
+			makePart(model, "TreeTrunk", Vector3.new(1.2, 5, 1.2), t * CFrame.new(0, 2.5, 0), rgb(110, 75, 45), M.Wood)
+			makePart(model, "TreeLeaves", Vector3.new(5, 3, 5), t * CFrame.new(0, 6.5, 0), rgb(60, 145, 60), M.Grass)
+			makePart(model, "TreeTop", Vector3.new(3, 2.5, 3), t * CFrame.new(0, 9.2, 0), rgb(75, 165, 70), M.Grass)
+		end
 
 		model:SetAttribute("PlotIndex", i)
 		model.Parent = folder
 	end
 end
 
--- MeteorZones ---------------------------------------------------------------
--- Generated in a loop straight from MeteorConfig.Zones (one biome per entry, each further along -Z).
--- Decorations stand on side strips OUTSIDE the walking area (beyond the curbs).
+-- MeteorZones -----------------------------------------------------------------------
+-- Closed ravine from the Safe Zone line toward -Z; one biome per MeteorConfig.Zones entry.
 
-local CURB_X = ZONE_WIDTH / 2 + 1 -- curb centre
-local STRIP_WIDTH = 12
-local DECOR_X_MIN = ZONE_WIDTH / 2 + 4
-local DECOR_X_MAX = ZONE_WIDTH / 2 + 12
-local DECOR_PER_SIDE = 8
-local GROUND = 0.5 -- floor top
-
-local BLOCK = Enum.PartType.Block
-
-local function decorPart(parent: Instance, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, transparency: number?): Part
-	local p = makePart(parent, "Decor", size, cf, color, material)
-	p.Shape = shape
-	p.Transparency = transparency or 0
-	return p
-end
-
--- Each style places ONE decoration standing at ground position `at` (Y = ground).
-local decorStyles: { [string]: (Folder, Vector3, Random, MeteorConfig.Zone) -> () } = {}
-
-decorStyles.Meadow = function(f, at, rng, zone)
-	local pick = rng:NextInteger(1, 3)
-	if pick == 1 then -- pebbles
-		for _ = 1, 3 do
-			local s = rng:NextNumber(0.8, 2)
-			decorPart(f, BLOCK, Vector3.new(s * 1.3, s, s * 1.1), CFrame.new(at + Vector3.new(rng:NextNumber(-2, 2), s / 2, rng:NextNumber(-2, 2))) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color3.fromRGB(135, 135, 138), Enum.Material.Slate)
-		end
-	elseif pick == 2 then -- bush
-		local s = rng:NextNumber(3, 5)
-		decorPart(f, Enum.PartType.Ball, Vector3.one * s, CFrame.new(at + Vector3.new(0, s / 2.2, 0)), Color3.fromRGB(55, 130, 55), Enum.Material.Grass)
-		decorPart(f, Enum.PartType.Ball, Vector3.one * s * 0.65, CFrame.new(at + Vector3.new(s * 0.5, s * 0.3, s * 0.2)), Color3.fromRGB(70, 150, 65), Enum.Material.Grass)
-		decorPart(f, Enum.PartType.Ball, Vector3.one * 0.7, CFrame.new(at + Vector3.new(-s * 0.2, s * 0.85, s * 0.3)), zone.AccentColor, Enum.Material.SmoothPlastic)
-	else -- tree stump + leaves
-		local h = rng:NextNumber(5, 8)
-		decorPart(f, BLOCK, Vector3.new(1.4, h, 1.4), CFrame.new(at + Vector3.new(0, h / 2, 0)), Color3.fromRGB(110, 75, 45), Enum.Material.Wood)
-		decorPart(f, Enum.PartType.Ball, Vector3.one * 5.5, CFrame.new(at + Vector3.new(0, h + 1.5, 0)), Color3.fromRGB(60, 140, 60), Enum.Material.Grass)
-	end
-end
-
-decorStyles.Desert = function(f, at, rng, zone)
-	if rng:NextInteger(1, 2) == 1 then -- cactus
-		local h = rng:NextNumber(5, 9)
-		local green = Color3.fromRGB(70, 140, 70)
-		decorPart(f, BLOCK, Vector3.new(1.4, h, 1.4), CFrame.new(at + Vector3.new(0, h / 2, 0)), green, Enum.Material.Grass)
-		decorPart(f, BLOCK, Vector3.new(2.2, 0.9, 0.9), CFrame.new(at + Vector3.new(1.6, h * 0.5, 0)), green, Enum.Material.Grass)
-		decorPart(f, BLOCK, Vector3.new(0.9, 2.6, 0.9), CFrame.new(at + Vector3.new(2.5, h * 0.5 + 1.2, 0)), green, Enum.Material.Grass)
-		decorPart(f, BLOCK, Vector3.new(2, 0.9, 0.9), CFrame.new(at + Vector3.new(-1.5, h * 0.35, 0)), green, Enum.Material.Grass)
-		decorPart(f, BLOCK, Vector3.new(0.9, 2.2, 0.9), CFrame.new(at + Vector3.new(-2.4, h * 0.35 + 1, 0)), green, Enum.Material.Grass)
-		decorPart(f, Enum.PartType.Ball, Vector3.one * 0.8, CFrame.new(at + Vector3.new(0, h + 0.3, 0)), zone.AccentColor, Enum.Material.SmoothPlastic)
-	else -- sandstone rocks
-		local s = rng:NextNumber(3, 6)
-		decorPart(f, BLOCK, Vector3.new(s, s * 0.8, s * 0.9), CFrame.new(at + Vector3.new(0, s * 0.4, 0)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color3.fromRGB(190, 140, 90), Enum.Material.Sandstone)
-		decorPart(f, BLOCK, Vector3.new(s * 0.6, s * 0.5, s * 0.6), CFrame.new(at + Vector3.new(s * 0.7, s * 0.25, s * 0.3)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0.1), Color3.fromRGB(165, 115, 75), Enum.Material.Sandstone)
-	end
-end
-
-decorStyles.Frost = function(f, at, rng, zone)
-	local h = rng:NextNumber(7, 15)
-	local w = rng:NextNumber(1.6, 2.8)
-	decorPart(f, BLOCK, Vector3.new(w, h, w), CFrame.new(at + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color3.fromRGB(175, 225, 250), Enum.Material.Ice, 0.15)
-	-- pointed tip (rotated block = diamond top)
-	decorPart(f, BLOCK, Vector3.new(w * 0.7, w * 0.7, w * 0.7), CFrame.new(at + Vector3.new(0, h + w * 0.2, 0)) * CFrame.Angles(0.78, 0.78, 0), Color3.fromRGB(215, 245, 255), Enum.Material.Ice, 0.1)
-	decorPart(f, Enum.PartType.Ball, Vector3.one * rng:NextNumber(2.5, 4), CFrame.new(at + Vector3.new(w * 1.5, 1, 0)), Color3.fromRGB(240, 248, 255), Enum.Material.Snow)
-	if rng:NextInteger(1, 3) == 1 then
-		decorPart(f, BLOCK, Vector3.new(0.3, h * 0.6, 0.3), CFrame.new(at + Vector3.new(-w, h * 0.3, 0)), zone.AccentColor, Enum.Material.Neon, 0.2)
-	end
-end
-
-decorStyles.Volcano = function(f, at, rng, zone)
-	local s = rng:NextNumber(3.5, 7)
-	local rot = CFrame.Angles(0, rng:NextNumber(0, 3), 0)
-	decorPart(f, BLOCK, Vector3.new(s, s * 1.3, s * 0.9), CFrame.new(at + Vector3.new(0, s * 0.65, 0)) * rot * CFrame.Angles(0.05, 0, 0.08), Color3.fromRGB(50, 42, 42), Enum.Material.Basalt)
-	decorPart(f, BLOCK, Vector3.new(s * 0.55, s * 0.9, s * 0.55), CFrame.new(at + Vector3.new(s * 0.8, s * 0.45, s * 0.2)) * rot, Color3.fromRGB(35, 30, 30), Enum.Material.Slate)
-	-- glowing lava crack on the front
-	decorPart(f, BLOCK, Vector3.new(0.25, s * 0.9, 0.25), CFrame.new(at + Vector3.new(0, s * 0.65, 0)) * rot * CFrame.new(0, 0, s * 0.46) * CFrame.Angles(0, 0, 0.3), zone.AccentColor, Enum.Material.Neon)
-	if rng:NextInteger(1, 2) == 1 then
-		decorPart(f, Enum.PartType.Ball, Vector3.one * 1.1, CFrame.new(at + Vector3.new(-s * 0.6, 0.6, 0.5)), Color3.fromRGB(255, 190, 60), Enum.Material.Neon)
-	end
-end
-
-decorStyles.Void = function(f, at, rng, zone)
-	local base = decorPart(f, BLOCK, Vector3.new(3, 1, 3), CFrame.new(at + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, rng:NextNumber(0, 3), 0), Color3.fromRGB(15, 8, 28), Enum.Material.Slate)
-	local cyan = rng:NextInteger(1, 3) == 1
-	for k = 1, rng:NextInteger(3, 5) do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local len = rng:NextNumber(4, 11)
-		local dir = Vector3.new(math.cos(a) * 0.35, 1, math.sin(a) * 0.35).Unit
-		local pos = at + Vector3.new(0, 1, 0) + dir * (len / 2)
-		local color = if k % 2 == 0 and cyan then Color3.fromRGB(60, 240, 255) else zone.AccentColor
-		decorPart(f, BLOCK, Vector3.new(1.1, 1.1, len), CFrame.lookAt(pos, pos + dir), color, Enum.Material.Neon, 0.1)
-	end
-	local light = Instance.new("PointLight")
-	light.Color = zone.AccentColor
-	light.Range = 14
-	light.Brightness = 1.5
-	light.Parent = base
-end
-
-local function buildZoneDecor(model: Model, zone: MeteorConfig.Zone, zCenter: number)
-	local folder = Instance.new("Folder")
-	folder.Name = "Decor"
+local function buildZoneDecor(model: Model, zone: MeteorConfig.Zone, zStart: number)
+	local folder = subFolder("Decor", model)
 	local style = decorStyles[zone.DecorStyle] or decorStyles.Meadow
 	for _, side in { -1, 1 } do
 		local rng = Random.new(zone.Index * 1000 + (if side < 0 then 1 else 2))
-		for k = 1, DECOR_PER_SIDE do
-			-- evenly spread along the zone with jitter, kept off the very ends
-			local zOff = (k - 0.5) / DECOR_PER_SIDE * (ZONE_LENGTH - 8) - (ZONE_LENGTH - 8) / 2 + rng:NextNumber(-2, 2)
-			local x = side * rng:NextNumber(DECOR_X_MIN, DECOR_X_MAX)
-			style(folder, Vector3.new(x, GROUND, zCenter + zOff), rng, zone)
+		-- along the cliff foot (outside the meteor area, X beyond 34)
+		local ground = 7
+		for k = 1, ground do
+			local z = zStart - 8 - (k - 0.5) / ground * (ZONE_L - 12) + rng:NextNumber(-1, 1)
+			style(folder, Vector3.new(side * rng:NextNumber(34.6, 36.4), 0, z), rng, zone, 1)
 		end
+		-- on top of the cliffs
+		local top = 5
+		for k = 1, top do
+			local z = zStart - (k - 0.5) / top * ZONE_L + rng:NextNumber(-1.5, 1.5)
+			style(folder, Vector3.new(side * rng:NextNumber(40, 46), WALL_H, z), rng, zone, 1.6)
+		end
+		wallExtras(folder, zone, side, zStart, rng)
 	end
-	folder.Parent = model
 end
 
 local function buildZone(parent: Instance, zone: MeteorConfig.Zone, i: number)
-	local stride = ZONE_LENGTH + ZONE_GAP
-	local zStart = ZONE_START_Z - (i - 1) * stride -- entrance edge (closest to spawn)
-	local zCenter = zStart - ZONE_LENGTH / 2
+	local zStart = ZONE_START_Z - (i - 1) * ZONE_L -- entrance edge (closest to spawn)
+	local zCenter = zStart - ZONE_L / 2
+	local theme = WALL_THEMES[zone.DecorStyle] or WALL_THEMES.Meadow
 
 	local model = Instance.new("Model")
 	model.Name = "Zone_" .. i
 	model:SetAttribute("Zone", i)
 	model:SetAttribute("Biome", zone.Name)
 
-	local floor = makePart(model, "Floor", Vector3.new(ZONE_WIDTH, 1, ZONE_LENGTH), CFrame.new(0, 0, zCenter), zone.FloorColor, zone.FloorMaterial)
+	-- floor top = Y 0; no gaps between zones
+	local floor = makePart(model, "Floor", Vector3.new(ZONE_W, 1, ZONE_L), CFrame.new(0, -0.5, zCenter), zone.FloorColor, zone.FloorMaterial)
 	model.PrimaryPart = floor
 
-	-- invisible area used by the meteor spawner
-	local area = makePart(model, "SpawnArea", Vector3.new(ZONE_WIDTH - 10, 1, ZONE_LENGTH - 10), CFrame.new(0, 1, zCenter), zone.AccentColor, nil)
+	-- invisible area used by the meteor spawner: kept well inside the floor (decor starts at |X| = 34)
+	local area = makePart(model, "SpawnArea", Vector3.new(ZONE_W - 8, 1, ZONE_L - 6), CFrame.new(0, -0.5, zCenter), zone.AccentColor, nil)
 	area.Transparency = 1
 	area.CanCollide = false
 	area.CanQuery = false
 	area.CanTouch = false
 
-	-- link between the previous area (plaza / previous zone) and this floor, so there are no holes
-	local linkLen = if i == 1 then 10 else ZONE_GAP
-	makePart(model, "Link", Vector3.new(ZONE_WIDTH, 1, linkLen), CFrame.new(0, 0, zStart + linkLen / 2), zone.FloorColor, zone.FloorMaterial)
-
-	-- glowing accent lines along the inner floor edges + entrance
+	-- border strip at the zone entrance + glowing edges
+	local strip = makePart(model, "EntranceStrip", Vector3.new(ZONE_W, 0.1, 1.2), CFrame.new(0, 0.05, zStart - 0.6), zone.AccentColor, zone.AccentMaterial)
+	strip.CanCollide = false
 	for _, side in { -1, 1 } do
-		makePart(model, "EdgeGlow", Vector3.new(0.8, 0.2, ZONE_LENGTH), CFrame.new(side * (ZONE_WIDTH / 2 - 1), 0.55, zCenter), zone.AccentColor, zone.AccentMaterial)
+		local glow = makePart(model, "EdgeGlow", Vector3.new(0.6, 0.1, ZONE_L - 1.2), CFrame.new(side * (OPEN_HALF - 5.5), 0.05, zCenter - 0.6), zone.AccentColor, zone.AccentMaterial)
+		glow.CanCollide = false
 	end
-	makePart(model, "EntranceStrip", Vector3.new(ZONE_WIDTH, 0.2, 1), CFrame.new(0, 0.55, zStart - 0.5), zone.AccentColor, zone.AccentMaterial)
 
-	-- curbs + decoration strips on both sides (outside the walking area)
+	-- cliff walls on both sides, themed per biome
+	local walls = subFolder("Walls", model)
 	for _, side in { -1, 1 } do
-		makePart(model, "Curb", Vector3.new(2, 3, ZONE_LENGTH + linkLen), CFrame.new(side * CURB_X, 1.5, zCenter + linkLen / 2), zone.CurbColor, zone.CurbMaterial)
-		makePart(model, "SideStrip", Vector3.new(STRIP_WIDTH, 1, ZONE_LENGTH + linkLen), CFrame.new(side * (ZONE_WIDTH / 2 + 2 + STRIP_WIDTH / 2), 0, zCenter + linkLen / 2), zone.FloorColor:Lerp(zone.CurbColor, 0.3), zone.FloorMaterial)
+		buildCliff(walls, "Cliff", Vector3.new(side * (OPEN_HALF + RAVINE_WALL_T / 2), 0, zCenter), Vector3.new(RAVINE_WALL_T, 0, ZONE_L), theme, Vector3.new(-side, 0, 0))
 	end
-	buildZoneDecor(model, zone, zCenter)
 
-	-- entrance gate with a short sign (zone name only)
-	local gz = zStart - 1
-	local half = ZONE_WIDTH / 2 - 4
-	makePart(model, "GateLeft", Vector3.new(3, 16, 3), CFrame.new(-half, 8.5, gz), zone.GateColor, zone.CurbMaterial)
-	makePart(model, "GateRight", Vector3.new(3, 16, 3), CFrame.new(half, 8.5, gz), zone.GateColor, zone.CurbMaterial)
-	makePart(model, "GateBeam", Vector3.new(half * 2 + 3, 2, 3), CFrame.new(0, 17, gz), zone.GateColor, zone.CurbMaterial)
-	makePart(model, "GateAccent", Vector3.new(half * 2 + 3, 0.5, 3.2), CFrame.new(0, 15.75, gz), zone.AccentColor, zone.AccentMaterial)
-	local sign = makePart(model, "GateSign", Vector3.new(64, 7, 1), CFrame.new(0, 21.5, gz), Color3.fromRGB(18, 18, 24), Enum.Material.SmoothPlastic)
-	addSignText(sign, Enum.NormalId.Back, zone.SignText, zone.AccentColor) -- readable from the spawn side (+Z)
+	buildZoneDecor(model, zone, zStart)
+
+	-- light gate with the zone name (read from the spawn side)
+	local gz = zStart - 3
+	local px = OPEN_HALF - 2.5
+	makePart(model, "GateLeft", Vector3.new(3, 25, 3), CFrame.new(-px, 12.5, gz), zone.GateColor, zone.CurbMaterial)
+	makePart(model, "GateRight", Vector3.new(3, 25, 3), CFrame.new(px, 12.5, gz), zone.GateColor, zone.CurbMaterial)
+	makePart(model, "GateBeam", Vector3.new(OPENING - 2, 2, 3), CFrame.new(0, 25, gz), zone.GateColor, zone.CurbMaterial)
+	makePart(model, "GateAccent", Vector3.new(OPENING - 2, 0.4, 3.2), CFrame.new(0, 23.9, gz), zone.AccentColor, zone.AccentMaterial)
+	local sign = makePart(model, "GateSign", Vector3.new(34, 5, 1), CFrame.new(0, 28.6, gz), rgb(18, 18, 24), M.SmoothPlastic)
+	addSignText(sign, Enum.NormalId.Back, zone.SignText, zone.AccentColor)
 
 	model.Parent = parent
 end
@@ -331,13 +683,22 @@ end
 local function buildZones()
 	local old = workspace:FindFirstChild("MeteorZones")
 	if old then
-		old:Destroy() -- always rebuilt so the biome look matches MeteorConfig.Zones
+		old:Destroy()
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "MeteorZones"
 	for i, zone in MeteorConfig.Zones do
 		buildZone(folder, zone, i)
 	end
+
+	-- back wall closing the ravine behind the last zone
+	local count = #MeteorConfig.Zones
+	local last = MeteorConfig.Zones[count]
+	local theme = WALL_THEMES[last.DecorStyle] or WALL_THEMES.Meadow
+	local zEnd = ZONE_START_Z - count * ZONE_L
+	local walls = subFolder("EndWall", folder)
+	local width = (OPEN_HALF + RAVINE_WALL_T) * 2
+	buildCliff(walls, "CliffEnd", Vector3.new(0, 0, zEnd - RAVINE_WALL_T / 2), Vector3.new(width, 0, RAVINE_WALL_T), theme, Vector3.new(0, 0, 1))
 	folder.Parent = workspace
 end
 

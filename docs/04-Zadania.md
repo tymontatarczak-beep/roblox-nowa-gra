@@ -1,9 +1,9 @@
 # Lista zadań (Checklista MVP)
 
-- [x] **Etap 1:** Statystyki (Strength, Cash), angielski HUD, config 5 kilofów i strefa auto-treningu (`TrainingPad`).
-- [x] **Etap 1.5:** Szkielet mapy — 6 dużych baz w półkolu + 5 dużych stref.
-- [x] **Etap 2:** 5 różnych biomów (Meadow, Desert, Frost, Volcano, Void) + cykl 5-minutowego dnia + 6 deterministycznych typów meteorów na biom + ukryte nazwy/HP (sam healthbar + przycisk Mine) + skała na plecach i czerwony kwadratowy przycisk DROP.
-- [ ] **Etap 3:** Przypisywanie bazy z półkola (`Plot_1..6`) + `Incubator` (`Place Rock`) z odliczaniem `IncubatorTime` (skalowanym przez `SizeMultiplier`) i ujawnieniem `GooberName` dopiero po wykluciu (czytane z `CarriedRockZone`/`CarriedRockId`/`CarriedRockSize`). Koniec dnia teleportuje graczy na bazę zamiast na Spawn (obecnie: `SpawnLocation`).
-- [ ] **Etap 4:** Wykluwanie Gooberów na `Slot_1..6` + pasywny Cash (`BaseCashPerSec * SizeMultiplier`) + sprzedawanie (`Sell Goober`) + sklep z kilofami (`PickaxeShop`).
-- [ ] **Etap 5:** Zapis DataStore (`Strength`, `Cash`, `OwnedPickaxes`, `EquippedPickaxe`, `PlacedGoobers`; opcjonalnie `CurrentDay`).
-- [ ] **Etap 6:** Lepsze modele, dźwięki/efekty, eventy pogodowe i płatny stun za Robuxy.
+- [x] **Etap 1:** Statystyki (Strength, Cash), angielski HUD, config 5 kilofów i auto-trening.
+- [x] **Etap 2:** 5 biomów + cykl 5-minutowego dnia + 6 typów meteorów na biom + kopanie bez nazw/HP + przycisk DROP.
+- [x] **Etap 2.5:** Kompaktowa mapa otoczona wysokimi ścianami (dziedziniec Safe Zone, 6 ogrodzonych baz z własnym TrainingPad, stoiska Pickaxe/Speed Shop, Sell/Crafting Machine, udekorowane 5 biomów).
+- [ ] **Etap 3:** Przypisywanie bazy graczowi (blokada własnego TrainingPad) + działający Incubator + wykluwanie Gooberów na slotach i pasywny Cash.
+- [ ] **Etap 4:** Działające sklepy: Pickaxe Shop i Speed Shop.
+- [ ] **Etap 5:** Działające maszyny: Sell Machine i Crafting Machine + zapis DataStore.
+- [ ] **Etap 6:** Eventy pogodowe, mutacje i płatny stun za Robuxy.
