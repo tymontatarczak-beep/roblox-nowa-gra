@@ -69,6 +69,7 @@ local rng = Random.new()
 local plotBoundsByModel: { [Model]: PlotBounds } = {}
 local activeEntries: { [Model]: ActiveGooberEntry } = {}
 local lastNoticeByPlayer: { [Player]: number } = {}
+local lastEquipBestByPlayer: { [Player]: number } = {}
 local nextCelebrateId = 0
 local initialized = false
 
@@ -352,6 +353,126 @@ local function addInfoBillboard(
 	bb.Parent = primary
 end
 
+local function spawnGooberInPlot(
+	player: Player,
+	plot: Model,
+	bounds: PlotBounds,
+	item: CoreInventory.CoreItem,
+	desiredWorldPos: Vector3?,
+	lookFromPos: Vector3?
+): Model?
+	local activeFolder = getOrCreateActiveFolder(plot)
+
+	-- Build 3D Goober model scaled proportionally to hatched WeightKg (SizeLevel * ZoneWeightMult)
+	local gooberScale = GOOBER_BASE_SCALE * ZoneConfig.GetGooberVisualScale(item.SizeLevel, item.ZoneIndex)
+	local model = GooberConfig.BuildGoober(item.ZoneIndex, item.MeteorId, gooberScale, true, item.MeteorType)
+	local primary = model.PrimaryPart
+	if not primary then
+		model:Destroy()
+		return nil
+	end
+
+	for _, desc in model:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.CanTouch = false
+			desc.CanQuery = (desc == primary)
+		end
+	end
+
+	-- Compute exact standing height so feet rest flush on the plot floor (zero sinking or floating)
+	local pivot = model:GetPivot()
+	local bbCFrame, bbSize = model:GetBoundingBox()
+	local minY = bbCFrame.Position.Y - bbSize.Y * 0.5
+	local maxY = bbCFrame.Position.Y + bbSize.Y * 0.5
+	local pivotToBottom = pivot.Position.Y - minY
+	local pivotToTop = maxY - pivot.Position.Y
+	local standY = bounds.FloorTopY + pivotToBottom
+	local extraMargin = math.max(0, math.max(bbSize.X, bbSize.Z) * 0.45 - 1.0)
+
+	-- Determine initial spawn position clamped inside safe interior
+	local spawnX: number
+	local spawnZ: number
+	if desiredWorldPos and isPositionInsidePlot(desiredWorldPos, bounds, 1.0) then
+		spawnX = desiredWorldPos.X
+		spawnZ = desiredWorldPos.Z
+	else
+		local pad = math.max(0, extraMargin)
+		local minX = math.min(bounds.SafeMinX + pad, (bounds.SafeMinX + bounds.SafeMaxX) * 0.5)
+		local maxX = math.max(bounds.SafeMaxX - pad, (bounds.SafeMinX + bounds.SafeMaxX) * 0.5)
+		local minZ = math.min(bounds.SafeMinZ + pad, (bounds.SafeMinZ + bounds.SafeMaxZ) * 0.5)
+		local maxZ = math.max(bounds.SafeMaxZ - pad, (bounds.SafeMinZ + bounds.SafeMaxZ) * 0.5)
+		spawnX = rng:NextNumber(minX, maxX)
+		spawnZ = rng:NextNumber(minZ, maxZ)
+	end
+
+	local spawnPos = clampToSafeInterior(spawnX, spawnZ, standY, bounds, extraMargin)
+	local initialYaw = if lookFromPos
+		then yawToward(lookFromPos.X - spawnPos.X, lookFromPos.Z - spawnPos.Z, rng:NextNumber(-math.pi, math.pi))
+		else rng:NextNumber(-math.pi, math.pi)
+
+	local displayName = item.Name or GooberConfig.GetDisplayName(item.ZoneIndex, item.MeteorId, item.MeteorType)
+	local cashPerSec = item.CashPerSec or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, item.SizeLevel)
+	local weightKg = GooberConfig.CalculateWeightKg(item.SizeLevel, item.ZoneIndex)
+
+	model.Name = "Goober_" .. item.Id
+	model:PivotTo(CFrame.new(spawnPos) * CFrame.Angles(0, initialYaw, 0))
+
+	model:SetAttribute("GooberId", item.Id)
+	model:SetAttribute("GooberName", displayName)
+	model:SetAttribute("MeteorId", item.MeteorId)
+	model:SetAttribute("MeteorType", item.MeteorType)
+	model:SetAttribute("Rarity", item.Rarity)
+	model:SetAttribute("ZoneIndex", item.ZoneIndex)
+	model:SetAttribute("SizeLevel", item.SizeLevel)
+	model:SetAttribute("WeightKg", weightKg)
+	model:SetAttribute("CashPerSec", cashPerSec)
+	model:SetAttribute("OwnerUserId", player.UserId)
+	model:SetAttribute("PlotName", plot.Name)
+	model:SetAttribute("State", "Idle")
+	model:SetAttribute("AnchorPos", spawnPos)
+	model:SetAttribute("TargetPos", spawnPos)
+	model:SetAttribute("Yaw", initialYaw)
+	model:SetAttribute("WalkSpeed", WALK_SPEED_MIN)
+	model:SetAttribute("TopOffset", pivotToTop)
+
+	addInfoBillboard(primary, displayName, item.Rarity, weightKg, cashPerSec, pivotToTop)
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PickUpGooberPrompt"
+	prompt.ActionText = "Pick Up"
+	prompt.ObjectText = displayName
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = math.max(9, 7 + math.max(bbSize.X, bbSize.Z) * 0.65)
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = true
+	prompt.Parent = primary
+
+	model.Parent = activeFolder
+
+	local entry: ActiveGooberEntry = {
+		Model = model,
+		OwnerUserId = player.UserId,
+		Plot = plot,
+		Bounds = bounds,
+		ExtraMargin = extraMargin,
+		Item = item,
+		StandY = standY,
+		State = "Idle",
+		AnchorPos = spawnPos,
+		TargetPos = spawnPos,
+		Yaw = initialYaw,
+		WalkSpeed = rng:NextNumber(WALK_SPEED_MIN, WALK_SPEED_MAX),
+		IdleUntil = os.clock() + rng:NextNumber(0.9, 2.0),
+		CelebrateUntil = 0,
+		CelebrateTargetPos = nil,
+	}
+	activeEntries[model] = entry
+	return model
+end
+
 local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos: any)
 	if type(gooberId) ~= "string" or gooberId == "" then
 		return
@@ -435,110 +556,185 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 	end
 	HeldItem.ClearIfHolding(player, gooberId)
 
-	-- Build 3D Goober model scaled proportionally to hatched WeightKg (SizeLevel * ZoneWeightMult)
-	local gooberScale = GOOBER_BASE_SCALE * ZoneConfig.GetGooberVisualScale(removed.SizeLevel, removed.ZoneIndex)
-	local model = GooberConfig.BuildGoober(removed.ZoneIndex, removed.MeteorId, gooberScale, true, removed.MeteorType)
-	local primary = model.PrimaryPart
-	if not primary then
-		-- Safety fallback: restore Goober if model failed
+	local spawnTarget = if typeof(desiredWorldPos) == "Vector3" and isPositionInsidePlot(desiredWorldPos :: Vector3, bounds, 1.0)
+		then desiredWorldPos :: Vector3
+		else hrp.Position + hrp.CFrame.LookVector * 3.5
+
+	local spawned = spawnGooberInPlot(player, plot, bounds, removed, spawnTarget, hrp.Position)
+	if not spawned then
 		CoreInventory.RestoreGoober(player, removed)
-		model:Destroy()
 		return
 	end
 
-	for _, desc in model:GetDescendants() do
-		if desc:IsA("BasePart") then
-			desc.Anchored = true
-			desc.CanCollide = false
-			desc.CanTouch = false
-			desc.CanQuery = (desc == primary)
+	recalculatePlayerCashPerSec(player)
+end
+
+local function handleUnequipGobbler(player: Player, gooberId: any)
+	if type(gooberId) ~= "string" or gooberId == "" then
+		return
+	end
+
+	local plot = getPlayerPlot(player)
+	if not plot then
+		return
+	end
+
+	local targetModel: Model? = nil
+	local targetEntry: ActiveGooberEntry? = nil
+	for model, entry in activeEntries do
+		if entry.OwnerUserId == player.UserId and entry.Plot == plot and entry.Item.Id == gooberId and model.Parent then
+			targetModel = model
+			targetEntry = entry
+			break
 		end
 	end
 
-	-- Compute exact standing height so feet rest flush on the plot floor (zero sinking or floating)
-	local pivot = model:GetPivot()
-	local bbCFrame, bbSize = model:GetBoundingBox()
-	local minY = bbCFrame.Position.Y - bbSize.Y * 0.5
-	local maxY = bbCFrame.Position.Y + bbSize.Y * 0.5
-	local pivotToBottom = pivot.Position.Y - minY
-	local pivotToTop = maxY - pivot.Position.Y
-	local standY = bounds.FloorTopY + pivotToBottom
-	local extraMargin = math.max(0, math.max(bbSize.X, bbSize.Z) * 0.45 - 1.0)
-
-	-- Determine initial spawn position clamped inside safe interior
-	local spawnX: number
-	local spawnZ: number
-	if typeof(desiredWorldPos) == "Vector3" and isPositionInsidePlot(desiredWorldPos :: Vector3, bounds, 1.0) then
-		spawnX = (desiredWorldPos :: Vector3).X
-		spawnZ = (desiredWorldPos :: Vector3).Z
-	else
-		local ahead = hrp.Position + hrp.CFrame.LookVector * 3.5
-		spawnX = ahead.X
-		spawnZ = ahead.Z
+	if not (targetModel and targetEntry) then
+		return
 	end
 
-	local spawnPos = clampToSafeInterior(spawnX, spawnZ, standY, bounds, extraMargin)
-	local initialYaw = yawToward(hrp.Position.X - spawnPos.X, hrp.Position.Z - spawnPos.Z, rng:NextNumber(-math.pi, math.pi))
+	local restored, err = CoreInventory.RestoreGoober(player, targetEntry.Item)
+	if not restored then
+		if err == "InventoryFull" then
+			sendNoticeThrottled(player, '🎒 Bag Full! <font color="#FF6B6B">Make room in your bag</font> first! ✨')
+		end
+		return
+	end
 
-	local displayName = removed.Name or GooberConfig.GetDisplayName(removed.ZoneIndex, removed.MeteorId, removed.MeteorType)
-	local cashPerSec = removed.CashPerSec or GooberConfig.CalculateCashPerSec(removed.ZoneIndex, removed.Rarity, removed.SizeLevel)
-	local weightKg = GooberConfig.CalculateWeightKg(removed.SizeLevel, removed.ZoneIndex)
+	activeEntries[targetModel] = nil
+	targetModel:Destroy()
+	recalculatePlayerCashPerSec(player)
+end
 
-	model.Name = "Goober_" .. removed.Id
-	model:PivotTo(CFrame.new(spawnPos) * CFrame.Angles(0, initialYaw, 0))
+type EquipCandidate = {
+	Item: CoreInventory.CoreItem,
+	CashPerSec: number,
+	IsActive: boolean,
+	Entry: ActiveGooberEntry?,
+}
 
-	model:SetAttribute("GooberId", removed.Id)
-	model:SetAttribute("GooberName", displayName)
-	model:SetAttribute("MeteorType", removed.MeteorType)
-	model:SetAttribute("Rarity", removed.Rarity)
-	model:SetAttribute("ZoneIndex", removed.ZoneIndex)
-	model:SetAttribute("SizeLevel", removed.SizeLevel)
-	model:SetAttribute("WeightKg", weightKg)
-	model:SetAttribute("CashPerSec", cashPerSec)
-	model:SetAttribute("OwnerUserId", player.UserId)
-	model:SetAttribute("PlotName", plot.Name)
-	model:SetAttribute("State", "Idle")
-	model:SetAttribute("AnchorPos", spawnPos)
-	model:SetAttribute("TargetPos", spawnPos)
-	model:SetAttribute("Yaw", initialYaw)
-	model:SetAttribute("WalkSpeed", WALK_SPEED_MIN)
-	model:SetAttribute("TopOffset", pivotToTop)
+local function handleEquipBest(player: Player)
+	local now = os.clock()
+	if now - (lastEquipBestByPlayer[player] or 0) < 0.35 then
+		return
+	end
+	lastEquipBestByPlayer[player] = now
 
-	addInfoBillboard(primary, displayName, removed.Rarity, weightKg, cashPerSec, pivotToTop)
+	local plot = getPlayerPlot(player)
+	local bounds = plot and computePlotBounds(plot)
+	if not (plot and bounds) then
+		return
+	end
 
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "PickUpGooberPrompt"
-	prompt.ActionText = "Pick Up"
-	prompt.ObjectText = displayName
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = math.max(9, 7 + math.max(bbSize.X, bbSize.Z) * 0.65)
-	prompt.RequiresLineOfSight = false
-	prompt.Enabled = true
-	prompt.Parent = primary
+	local rawBaseLevel = player:GetAttribute("BaseLevel")
+	local baseLevel = if type(rawBaseLevel) == "number" then rawBaseLevel else 1
+	local maxGobblers = BaseUpgradeConfig.GetMaxGobblers(baseLevel)
 
-	model.Parent = activeFolder
+	-- Collect all Gobblers (both active in pen and stored in inventory)
+	local candidates: { EquipCandidate } = {}
+	local activeById: { [string]: ActiveGooberEntry } = {}
 
-	local entry: ActiveGooberEntry = {
-		Model = model,
-		OwnerUserId = player.UserId,
-		Plot = plot,
-		Bounds = bounds,
-		ExtraMargin = extraMargin,
-		Item = removed,
-		StandY = standY,
-		State = "Idle",
-		AnchorPos = spawnPos,
-		TargetPos = spawnPos,
-		Yaw = initialYaw,
-		WalkSpeed = rng:NextNumber(WALK_SPEED_MIN, WALK_SPEED_MAX),
-		IdleUntil = os.clock() + rng:NextNumber(0.9, 2.0),
-		CelebrateUntil = 0,
-		CelebrateTargetPos = nil,
-	}
-	activeEntries[model] = entry
+	for model, entry in activeEntries do
+		if entry.OwnerUserId == player.UserId and entry.Plot == plot and model.Parent then
+			local cps = entry.Item.CashPerSec
+				or GooberConfig.CalculateCashPerSec(entry.Item.ZoneIndex, entry.Item.Rarity, entry.Item.SizeLevel)
+			activeById[entry.Item.Id] = entry
+			table.insert(candidates, {
+				Item = entry.Item,
+				CashPerSec = cps,
+				IsActive = true,
+				Entry = entry,
+			})
+		end
+	end
+
+	for _, item in CoreInventory.GetAll(player) do
+		if item.ItemKind == "Goober" and not activeById[item.Id] then
+			local cps = item.CashPerSec or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, item.SizeLevel)
+			table.insert(candidates, {
+				Item = item,
+				CashPerSec = cps,
+				IsActive = false,
+				Entry = nil,
+			})
+		end
+	end
+
+	if #candidates == 0 then
+		if noticeRemote then
+			noticeRemote:FireClient(player, '🐾 You have no Gobblers yet! <font color="#FFD43B">Hatch an Orb</font> first!')
+		end
+		return
+	end
+
+	-- Sort descending by CashPerSec, then SizeLevel, preferring already-active on exact ties to avoid pointless respawns
+	table.sort(candidates, function(a: EquipCandidate, b: EquipCandidate)
+		if a.CashPerSec ~= b.CashPerSec then
+			return a.CashPerSec > b.CashPerSec
+		end
+		if a.Item.SizeLevel ~= b.Item.SizeLevel then
+			return a.Item.SizeLevel > b.Item.SizeLevel
+		end
+		if a.IsActive ~= b.IsActive then
+			return a.IsActive
+		end
+		return a.Item.Id < b.Item.Id
+	end)
+
+	local topCount = math.min(maxGobblers, #candidates)
+	local desiredIds: { [string]: boolean } = {}
+	local equipIds: { string } = {}
+	for i = 1, topCount do
+		local c = candidates[i]
+		desiredIds[c.Item.Id] = true
+		if not c.IsActive then
+			table.insert(equipIds, c.Item.Id)
+		end
+	end
+
+	local toUnequip: { ActiveGooberEntry } = {}
+	for id, entry in activeById do
+		if not desiredIds[id] then
+			table.insert(toUnequip, entry)
+		end
+	end
+
+	-- Best set is already 100% equipped — skip unnecessary respawn
+	if #toUnequip == 0 and #equipIds == 0 then
+		if noticeRemote then
+			noticeRemote:FireClient(player, "✅ Your best Gobblers are already equipped!")
+		end
+		return
+	end
+
+	-- Step 1: Remove incoming best Gobblers from inventory first so bag space is freed before restoring weaker ones
+	local removedForEquip = if #equipIds > 0 then CoreInventory.RemoveBatchByIds(player, equipIds, "Goober") else {}
+	for _, item in removedForEquip do
+		HeldItem.ClearIfHolding(player, item.Id)
+	end
+
+	-- Step 2: Return weaker active Gobblers to inventory
+	for _, entry in toUnequip do
+		local restored = CoreInventory.RestoreGoober(player, entry.Item)
+		if restored then
+			activeEntries[entry.Model] = nil
+			entry.Model:Destroy()
+		end
+	end
+
+	-- Step 3: Spawn the newly equipped best Gobblers in the pen
+	for _, item in removedForEquip do
+		local spawned = spawnGooberInPlot(player, plot, bounds, item, nil, nil)
+		if not spawned then
+			CoreInventory.RestoreGoober(player, item)
+		end
+	end
 
 	recalculatePlayerCashPerSec(player)
+
+	if noticeRemote then
+		noticeRemote:FireClient(player, '✨ <font color="#52FF7A">Equipped Best</font> Gobblers! 🚀')
+	end
 end
 
 local function handlePickUpPrompt(prompt: ProximityPrompt, player: Player)
@@ -687,8 +883,12 @@ function BaseGoobers.Init()
 
 	noticeRemote = Remotes.Get("Notice")
 	local placeGooberRemote = Remotes.Get("PlaceGoober")
+	local unequipGobblerRemote = Remotes.Get("UnequipGobblerRequest")
+	local equipBestRemote = Remotes.Get("EquipBestRequest")
 
 	placeGooberRemote.OnServerEvent:Connect(handlePlaceGoober)
+	unequipGobblerRemote.OnServerEvent:Connect(handleUnequipGobbler)
+	equipBestRemote.OnServerEvent:Connect(handleEquipBest)
 
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
 		if prompt.Name == "PickUpGooberPrompt" then
@@ -707,6 +907,7 @@ function BaseGoobers.Init()
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastNoticeByPlayer[player] = nil
+		lastEquipBestByPlayer[player] = nil
 		player:SetAttribute("CashPerSec", 0)
 
 		local plotsFolder = workspace:FindFirstChild("PlotSpawns")

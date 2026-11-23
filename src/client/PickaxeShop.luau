@@ -799,14 +799,22 @@ function PickaxeShop.Init()
 	speedEmblemInner.Parent = speedEmblem
 	addCorner(speedEmblemInner, 999)
 
-	-- 3D winged neon lightning bolt model inside ViewportFrame
+	-- 3D candy running Speed Boots pair inside ViewportFrame
 	local function createSpeedPreviewModel(): (Model, Vector3)
 		local model = Instance.new("Model")
-		model.Name = "SpeedBoltPreview"
+		model.Name = "SpeedBootsPreview"
 
-		local function makePart(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
+		local function makePart(
+			name: string,
+			size: Vector3,
+			cf: CFrame,
+			color: Color3,
+			material: Enum.Material,
+			shape: Enum.PartType?
+		): Part
 			local p = Instance.new("Part")
 			p.Name = name
+			p.Shape = shape or Enum.PartType.Block
 			p.Size = size
 			p.CFrame = cf
 			p.Color = color
@@ -822,88 +830,138 @@ function PickaxeShop.Init()
 			return p
 		end
 
-		local boltYellow = rgb(255, 232, 36)
-		local boltGold = rgb(255, 174, 16)
-		local coreWhite = rgb(255, 255, 238)
-		local wingWhite = rgb(248, 252, 255)
-		local wingCyan = rgb(165, 246, 255)
+		local bootRed = rgb(255, 52, 76)
+		local bootRedDark = rgb(214, 24, 52)
+		local bootGold = rgb(255, 212, 42)
+		local soleWhite = rgb(252, 254, 255)
+		local soleCyan = rgb(72, 238, 255)
+		local wingWhite = rgb(250, 253, 255)
+		local sparkYellow = rgb(255, 236, 54)
+		local sparkWhite = rgb(255, 255, 236)
 
-		-- Upper lightning shaft
-		local upperCf = CFrame.new(0.20, 0.72, 0) * CFrame.Angles(0, 0, math.rad(-26))
-		local primary = makePart("BoltUpper", Vector3.new(0.66, 1.48, 0.40), upperCf, boltYellow, Enum.Material.Neon)
-		makePart("BoltUpperCore", Vector3.new(0.24, 1.24, 0.46), upperCf, coreWhite, Enum.Material.Neon)
-		makePart("BoltUpperTrim", Vector3.new(0.76, 1.54, 0.24), upperCf, boltGold, Enum.Material.SmoothPlastic)
+		-- Anchor part at model center so pivot/rotation feels balanced
+		local rootAnchor = makePart("CenterAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(0, 0, 0), bootGold, Enum.Material.SmoothPlastic)
+		rootAnchor.Transparency = 1
+		model.PrimaryPart = rootAnchor
 
-		-- Middle lightning bridge
-		local midCf = CFrame.new(0.02, 0.04, 0) * CFrame.Angles(0, 0, math.rad(14))
-		makePart("BoltMid", Vector3.new(1.18, 0.46, 0.42), midCf, boltYellow, Enum.Material.Neon)
-		makePart("BoltMidCore", Vector3.new(0.92, 0.18, 0.48), midCf, coreWhite, Enum.Material.Neon)
-		makePart("BoltMidTrim", Vector3.new(1.26, 0.54, 0.26), midCf, boltGold, Enum.Material.SmoothPlastic)
+		local function buildSingleBoot(prefix: string, baseCf: CFrame, wingSide: number)
+			-- Chunky rounded white rubber sole (heel + mid + rounded toe)
+			makePart(prefix .. "_SoleMid", Vector3.new(0.96, 0.34, 1.56), baseCf * CFrame.new(0, -0.58, -0.05), soleWhite, Enum.Material.SmoothPlastic)
+			makePart(prefix .. "_SoleToe", Vector3.new(0.92, 0.34, 0.78), baseCf * CFrame.new(0, -0.57, 0.74), soleWhite, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+			makePart(prefix .. "_SoleHeel", Vector3.new(0.94, 0.38, 0.68), baseCf * CFrame.new(0, -0.56, -0.78), soleWhite, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+			-- Neon cyan midsole speed accent
+			makePart(prefix .. "_SoleStripe", Vector3.new(1.00, 0.11, 1.66), baseCf * CFrame.new(0, -0.46, 0.0), soleCyan, Enum.Material.Neon)
 
-		-- Lower lightning strike + sharp point
-		local lowerCf = CFrame.new(-0.14, -0.58, 0) * CFrame.Angles(0, 0, math.rad(-28))
-		makePart("BoltLower", Vector3.new(0.56, 1.12, 0.38), lowerCf, boltYellow, Enum.Material.Neon)
-		makePart("BoltLowerCore", Vector3.new(0.20, 0.90, 0.44), lowerCf, coreWhite, Enum.Material.Neon)
-		makePart("BoltLowerTrim", Vector3.new(0.64, 1.18, 0.22), lowerCf, boltGold, Enum.Material.SmoothPlastic)
+			-- Rounded sporty red upper (heel, vamp, toe cap)
+			makePart(prefix .. "_UpperMid", Vector3.new(0.86, 0.66, 1.24), baseCf * CFrame.new(0, -0.10, -0.10), bootRed, Enum.Material.SmoothPlastic)
+			makePart(prefix .. "_ToeCap", Vector3.new(0.84, 0.56, 0.88), baseCf * CFrame.new(0, -0.18, 0.68), bootRed, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+			makePart(prefix .. "_HeelCup", Vector3.new(0.88, 0.78, 0.72), baseCf * CFrame.new(0, 0.04, -0.68), bootRedDark, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
 
-		local tipCf = CFrame.new(-0.42, -1.16, 0) * CFrame.Angles(0, 0, math.rad(-32))
-		makePart("BoltTip", Vector3.new(0.30, 0.76, 0.30), tipCf, boltYellow, Enum.Material.Neon)
-		makePart("BoltTipCore", Vector3.new(0.12, 0.56, 0.36), tipCf, coreWhite, Enum.Material.Neon)
-
-		-- Swept-back 3D candy speed wings (Left & Right)
-		local featherSpecs = {
-			{ x = 1.02, y = 0.48, z = -0.22, len = 1.48, h = 0.34, d = 0.18, rotZ = 24, rotY = -16 },
-			{ x = 0.92, y = 0.08, z = -0.26, len = 1.22, h = 0.30, d = 0.16, rotZ = 10, rotY = -18 },
-			{ x = 0.78, y = -0.28, z = -0.30, len = 0.90, h = 0.26, d = 0.15, rotZ = -5, rotY = -20 },
-		}
-		for _, side in { -1, 1 } do
-			local hubCf = CFrame.new(side * 0.48, 0.12, -0.14) * CFrame.Angles(0, side * math.rad(-12), side * math.rad(10))
+			-- High-top ankle cuff + gold collar trim + tongue
+			makePart(prefix .. "_AnkleCuff", Vector3.new(0.84, 0.68, 0.82), baseCf * CFrame.new(0, 0.42, -0.46), bootRed, Enum.Material.SmoothPlastic)
+			makePart(prefix .. "_CollarPad", Vector3.new(0.92, 0.22, 0.90), baseCf * CFrame.new(0, 0.76, -0.46), bootGold, Enum.Material.SmoothPlastic)
+			makePart(prefix .. "_CollarHole", Vector3.new(0.62, 0.10, 0.60), baseCf * CFrame.new(0, 0.84, -0.46), rgb(44, 18, 28), Enum.Material.SmoothPlastic)
 			makePart(
-				if side < 0 then "WingHubL" else "WingHubR",
-				Vector3.new(0.36, 0.74, 0.24),
-				hubCf,
-				boltGold,
+				prefix .. "_Tongue",
+				Vector3.new(0.56, 0.54, 0.22),
+				baseCf * CFrame.new(0, 0.46, -0.02) * CFrame.Angles(math.rad(-22), 0, 0),
+				bootGold,
 				Enum.Material.SmoothPlastic
 			)
+			-- Gold pull-tab on back of heel
+			makePart(
+				prefix .. "_HeelTab",
+				Vector3.new(0.24, 0.34, 0.18),
+				baseCf * CFrame.new(0, 0.78, -0.90) * CFrame.Angles(math.rad(22), 0, 0),
+				bootGold,
+				Enum.Material.Neon
+			)
 
-			for idx, spec in featherSpecs do
-				local fCf = CFrame.new(side * spec.x, spec.y, spec.z)
-					* CFrame.Angles(0, side * math.rad(spec.rotY), side * math.rad(spec.rotZ))
+			-- Side neon gold speed chevron stripes on both sides
+			for _, s in { -1, 1 } do
 				makePart(
-					string.format("Feather_%s_%d", if side < 0 then "L" else "R", idx),
-					Vector3.new(spec.len, spec.h, spec.d),
+					prefix .. "_SideBolt_" .. (if s < 0 then "L" else "R"),
+					Vector3.new(0.08, 0.20, 0.92),
+					baseCf * CFrame.new(s * 0.44, -0.08, 0.06) * CFrame.Angles(math.rad(-14), 0, 0),
+					bootGold,
+					Enum.Material.Neon
+				)
+			end
+
+			-- Crisp white sporty shoelaces (3 bars across the vamp)
+			local lacePositions = {
+				{ y = 0.26, z = 0.12, w = 0.64 },
+				{ y = 0.16, z = 0.34, w = 0.68 },
+				{ y = 0.06, z = 0.56, w = 0.66 },
+			}
+			for lIdx, lp in lacePositions do
+				makePart(
+					prefix .. "_Lace_" .. tostring(lIdx),
+					Vector3.new(lp.w, 0.10, 0.12),
+					baseCf * CFrame.new(0, lp.y, lp.z) * CFrame.Angles(math.rad(24), 0, 0),
+					soleWhite,
+					Enum.Material.SmoothPlastic
+				)
+			end
+
+			-- Small white candy speed wing on the outer ankle (3 swept-back feathers + gold clasp)
+			makePart(
+				prefix .. "_WingClasp",
+				Vector3.new(0.16, 0.36, 0.26),
+				baseCf * CFrame.new(wingSide * 0.47, 0.32, -0.50),
+				bootGold,
+				Enum.Material.SmoothPlastic
+			)
+			local feathers = {
+				{ y = 0.52, z = -0.84, len = 0.78, h = 0.22, rotX = 18, rotY = 18 },
+				{ y = 0.34, z = -0.80, len = 0.64, h = 0.20, rotX = 6, rotY = 20 },
+				{ y = 0.18, z = -0.74, len = 0.48, h = 0.18, rotX = -6, rotY = 22 },
+			}
+			for fIdx, f in feathers do
+				local fCf = baseCf
+					* CFrame.new(wingSide * (0.56 + fIdx * 0.03), f.y, f.z)
+					* CFrame.Angles(math.rad(f.rotX), wingSide * math.rad(-f.rotY), wingSide * math.rad(-14))
+				makePart(
+					prefix .. "_Wing_" .. tostring(fIdx),
+					Vector3.new(0.14, f.h, f.len),
 					fCf,
 					wingWhite,
 					Enum.Material.SmoothPlastic
 				)
-				local accentCf = fCf * CFrame.new(side * (spec.len * 0.14), spec.h * 0.26, 0.02)
 				makePart(
-					string.format("FeatherGlow_%s_%d", if side < 0 then "L" else "R", idx),
-					Vector3.new(spec.len * 0.72, spec.h * 0.34, spec.d + 0.04),
-					accentCf,
-					wingCyan,
+					prefix .. "_WingTip_" .. tostring(fIdx),
+					Vector3.new(0.16, f.h * 0.45, f.len * 0.55),
+					fCf * CFrame.new(0, f.h * 0.2, -f.len * 0.16),
+					soleCyan,
 					Enum.Material.Neon
 				)
 			end
 		end
 
-		-- Floating white/cyan neon sparkle diamonds
-		makePart(
-			"SparkTopLeft",
-			Vector3.new(0.22, 0.22, 0.22),
-			CFrame.new(-0.92, 1.12, 0.34) * CFrame.Angles(math.rad(45), math.rad(45), 0),
-			coreWhite,
-			Enum.Material.Neon
-		)
-		makePart(
-			"SparkBottomRight",
-			Vector3.new(0.18, 0.18, 0.18),
-			CFrame.new(0.86, -0.96, 0.32) * CFrame.Angles(math.rad(45), math.rad(45), 0),
-			wingCyan,
-			Enum.Material.Neon
-		)
+		-- Dynamic mid-stride pair of Speed Boots (facing +Z/+X slightly for a hero 3D silhouette)
+		local leftBootCf = CFrame.new(-0.72, 0.14, 0.24) * CFrame.Angles(math.rad(-12), math.rad(14), math.rad(4))
+		local rightBootCf = CFrame.new(0.72, -0.14, -0.26) * CFrame.Angles(math.rad(16), math.rad(-10), math.rad(-5))
+		buildSingleBoot("LeftBoot", leftBootCf, -1)
+		buildSingleBoot("RightBoot", rightBootCf, 1)
 
-		model.PrimaryPart = primary
+		-- Floating yellow & white neon speed sparkles around the boots
+		local sparkSpecs = {
+			{ name = "Spark1", pos = Vector3.new(-1.42, 0.92, 0.35), sz = 0.24, color = sparkYellow },
+			{ name = "Spark2", pos = Vector3.new(1.46, 0.78, -0.22), sz = 0.20, color = sparkWhite },
+			{ name = "Spark3", pos = Vector3.new(1.32, -0.82, 0.48), sz = 0.22, color = sparkYellow },
+			{ name = "Spark4", pos = Vector3.new(-1.26, -0.68, -0.52), sz = 0.18, color = soleCyan },
+			{ name = "Spark5", pos = Vector3.new(0.08, 1.16, -0.35), sz = 0.20, color = sparkYellow },
+		}
+		for _, sp in sparkSpecs do
+			makePart(
+				sp.name,
+				Vector3.new(sp.sz, sp.sz, sp.sz),
+				CFrame.new(sp.pos) * CFrame.Angles(math.rad(45), math.rad(45), 0),
+				sp.color,
+				Enum.Material.Neon
+			)
+		end
+
 		local bbCf = model:GetBoundingBox()
 		local centerOffset = model:GetPivot():ToObjectSpace(bbCf).Position
 		return model, centerOffset
@@ -913,24 +971,24 @@ function PickaxeShop.Init()
 	speedViewport.Name = "SpeedViewport"
 	speedViewport.AnchorPoint = Vector2.new(0.5, 0.5)
 	speedViewport.Position = UDim2.fromScale(0.5, 0.5)
-	speedViewport.Size = UDim2.fromScale(1.16, 1.16)
+	speedViewport.Size = UDim2.fromScale(1.18, 1.18)
 	speedViewport.BackgroundTransparency = 1
 	speedViewport.BorderSizePixel = 0
-	speedViewport.Ambient = rgb(232, 240, 255)
-	speedViewport.LightColor = rgb(255, 255, 255)
-	speedViewport.LightDirection = Vector3.new(-0.8, -1, -1)
+	speedViewport.Ambient = rgb(236, 242, 255)
+	speedViewport.LightColor = rgb(255, 254, 248)
+	speedViewport.LightDirection = Vector3.new(-0.8, -1, -0.9)
 	speedViewport.ZIndex = 7
 	speedViewport.Parent = speedEmblem
 
 	local speedCam = Instance.new("Camera")
-	speedCam.FieldOfView = 34
-	speedCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.28, 5.45), Vector3.new(0, 0, 0))
+	speedCam.FieldOfView = 36
+	speedCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.75, 5.85), Vector3.new(0, 0, 0))
 	speedCam.Parent = speedViewport
 	speedViewport.CurrentCamera = speedCam
 
 	local speedPreviewModel, speedPreviewCenterOffset = createSpeedPreviewModel()
 	speedPreviewModel.Parent = speedViewport
-	speedPreviewModel:PivotTo(CFrame.Angles(math.rad(8), 0, 0) * CFrame.new(-speedPreviewCenterOffset))
+	speedPreviewModel:PivotTo(CFrame.Angles(math.rad(12), math.rad(28), math.rad(-5)) * CFrame.new(-speedPreviewCenterOffset))
 
 	-- 4 decorative UI sparkles around the emblem (yellow & white)
 	type SparkleRef = { Scale: UIScale, Phase: number }
@@ -989,6 +1047,17 @@ function PickaxeShop.Init()
 	speedLevelPillGloss.Parent = speedLevelPill
 	addCorner(speedLevelPillGloss, 999)
 
+	local function addTextGradient(parent: TextLabel, topColor: Color3, bottomColor: Color3): UIGradient
+		local grad = Instance.new("UIGradient")
+		grad.Rotation = 90
+		grad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, topColor),
+			ColorSequenceKeypoint.new(1, bottomColor),
+		})
+		grad.Parent = parent
+		return grad
+	end
+
 	local speedLevelLbl = Instance.new("TextLabel")
 	speedLevelLbl.Name = "LevelText"
 	speedLevelLbl.Size = UDim2.new(0.90, 0, 0.84, 0)
@@ -996,11 +1065,12 @@ function PickaxeShop.Init()
 	speedLevelLbl.BackgroundTransparency = 1
 	speedLevelLbl.Font = Enum.Font.FredokaOne
 	speedLevelLbl.Text = "⭐ LEVEL 0 / 10"
-	speedLevelLbl.TextColor3 = rgb(255, 224, 66)
+	speedLevelLbl.TextColor3 = Color3.new(1, 1, 1)
 	speedLevelLbl.TextScaled = true
 	speedLevelLbl.ZIndex = 9
 	speedLevelLbl.Parent = speedLevelPill
-	addStroke(speedLevelLbl, 3.2, rgb(11, 13, 18))
+	addStroke(speedLevelLbl, 4.4, rgb(8, 10, 16))
+	local speedLevelGrad = addTextGradient(speedLevelLbl, rgb(255, 254, 210), rgb(255, 194, 34))
 
 	local speedLevelConstraint = Instance.new("UITextSizeConstraint")
 	speedLevelConstraint.MaxTextSize = 24
@@ -1032,7 +1102,8 @@ function PickaxeShop.Init()
 	speedTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	speedTitleLbl.ZIndex = 6
 	speedTitleLbl.Parent = speedRightCol
-	addStroke(speedTitleLbl, 5, rgb(11, 13, 18))
+	addStroke(speedTitleLbl, 5.2, rgb(8, 10, 16))
+	addTextGradient(speedTitleLbl, rgb(255, 255, 255), rgb(255, 236, 128))
 
 	local speedTitleConstraint = Instance.new("UITextSizeConstraint")
 	speedTitleConstraint.MaxTextSize = 46
@@ -1046,12 +1117,13 @@ function PickaxeShop.Init()
 	speedSubtitleLbl.BackgroundTransparency = 1
 	speedSubtitleLbl.Font = Enum.Font.FredokaOne
 	speedSubtitleLbl.Text = "Run faster across the map!"
-	speedSubtitleLbl.TextColor3 = rgb(235, 250, 255)
+	speedSubtitleLbl.TextColor3 = Color3.new(1, 1, 1)
 	speedSubtitleLbl.TextScaled = true
 	speedSubtitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	speedSubtitleLbl.ZIndex = 6
 	speedSubtitleLbl.Parent = speedRightCol
-	addStroke(speedSubtitleLbl, 3, rgb(11, 13, 18))
+	addStroke(speedSubtitleLbl, 4.2, rgb(8, 10, 16))
+	addTextGradient(speedSubtitleLbl, rgb(255, 255, 255), rgb(164, 244, 255))
 
 	local speedSubConstraint = Instance.new("UITextSizeConstraint")
 	speedSubConstraint.MaxTextSize = 22
@@ -1090,11 +1162,12 @@ function PickaxeShop.Init()
 	speedCurStatLbl.BackgroundTransparency = 1
 	speedCurStatLbl.Font = Enum.Font.FredokaOne
 	speedCurStatLbl.Text = "100%"
-	speedCurStatLbl.TextColor3 = rgb(224, 248, 255)
+	speedCurStatLbl.TextColor3 = Color3.new(1, 1, 1)
 	speedCurStatLbl.TextScaled = true
 	speedCurStatLbl.ZIndex = 8
 	speedCurStatLbl.Parent = speedStatCapsule
-	addStroke(speedCurStatLbl, 4.2, rgb(11, 13, 18))
+	addStroke(speedCurStatLbl, 4.8, rgb(8, 10, 16))
+	addTextGradient(speedCurStatLbl, rgb(255, 255, 255), rgb(156, 238, 255))
 
 	local speedCurLimit = Instance.new("UITextSizeConstraint")
 	speedCurLimit.MaxTextSize = 42
@@ -1109,11 +1182,12 @@ function PickaxeShop.Init()
 	speedArrowLbl.BackgroundTransparency = 1
 	speedArrowLbl.Font = Enum.Font.FredokaOne
 	speedArrowLbl.Text = ">>>"
-	speedArrowLbl.TextColor3 = rgb(255, 220, 56)
+	speedArrowLbl.TextColor3 = Color3.new(1, 1, 1)
 	speedArrowLbl.TextScaled = true
 	speedArrowLbl.ZIndex = 8
 	speedArrowLbl.Parent = speedStatCapsule
-	addStroke(speedArrowLbl, 4, rgb(11, 13, 18))
+	addStroke(speedArrowLbl, 4.6, rgb(8, 10, 16))
+	addTextGradient(speedArrowLbl, rgb(255, 252, 168), rgb(255, 178, 26))
 
 	local speedArrowLimit = Instance.new("UITextSizeConstraint")
 	speedArrowLimit.MaxTextSize = 36
@@ -1131,11 +1205,12 @@ function PickaxeShop.Init()
 	speedNextStatLbl.BackgroundTransparency = 1
 	speedNextStatLbl.Font = Enum.Font.FredokaOne
 	speedNextStatLbl.Text = "110%"
-	speedNextStatLbl.TextColor3 = rgb(92, 255, 106) -- #5CFF6A
+	speedNextStatLbl.TextColor3 = Color3.new(1, 1, 1)
 	speedNextStatLbl.TextScaled = true
 	speedNextStatLbl.ZIndex = 8
 	speedNextStatLbl.Parent = speedStatCapsule
-	addStroke(speedNextStatLbl, 4.2, rgb(11, 13, 18))
+	addStroke(speedNextStatLbl, 4.8, rgb(8, 10, 16))
+	addTextGradient(speedNextStatLbl, rgb(224, 255, 224), rgb(52, 255, 92))
 
 	local speedNextLimit = Instance.new("UITextSizeConstraint")
 	speedNextLimit.MaxTextSize = 42
@@ -1149,12 +1224,13 @@ function PickaxeShop.Init()
 	speedMaxStatLbl.BackgroundTransparency = 1
 	speedMaxStatLbl.Font = Enum.Font.FredokaOne
 	speedMaxStatLbl.Text = "🔥 200% MAX!"
-	speedMaxStatLbl.TextColor3 = rgb(255, 232, 76)
+	speedMaxStatLbl.TextColor3 = Color3.new(1, 1, 1)
 	speedMaxStatLbl.TextScaled = true
 	speedMaxStatLbl.Visible = false
 	speedMaxStatLbl.ZIndex = 8
 	speedMaxStatLbl.Parent = speedStatCapsule
-	addStroke(speedMaxStatLbl, 4.5, rgb(11, 13, 18))
+	addStroke(speedMaxStatLbl, 5.0, rgb(8, 10, 16))
+	addTextGradient(speedMaxStatLbl, rgb(255, 254, 198), rgb(255, 174, 28))
 
 	local speedMaxLimit = Instance.new("UITextSizeConstraint")
 	speedMaxLimit.MaxTextSize = 42
@@ -1290,7 +1366,8 @@ function PickaxeShop.Init()
 	speedBuyLbl.TextScaled = true
 	speedBuyLbl.ZIndex = 9
 	speedBuyLbl.Parent = speedBuyBtn
-	addStroke(speedBuyLbl, 4.2, rgb(11, 13, 18))
+	addStroke(speedBuyLbl, 4.8, rgb(8, 10, 16))
+	addTextGradient(speedBuyLbl, rgb(255, 255, 255), rgb(255, 244, 174))
 
 	local speedBuyTextLimit = Instance.new("UITextSizeConstraint")
 	speedBuyTextLimit.MaxTextSize = 36
@@ -1365,7 +1442,11 @@ function PickaxeShop.Init()
 			speedEmblemStroke.Color = rgb(255, 246, 186)
 			speedLevelPill.BackgroundColor3 = rgb(72, 36, 10)
 			speedLevelLbl.Text = "👑 MAX LEVEL"
-			speedLevelLbl.TextColor3 = rgb(255, 244, 148)
+			speedLevelLbl.TextColor3 = Color3.new(1, 1, 1)
+			speedLevelGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 224)),
+				ColorSequenceKeypoint.new(1, rgb(255, 214, 68)),
+			})
 
 			speedStatCapsule.BackgroundColor3 = rgb(78, 36, 10)
 			speedCurStatLbl.Visible = false
@@ -1392,7 +1473,11 @@ function PickaxeShop.Init()
 			speedEmblemStroke.Color = rgb(224, 252, 255)
 			speedLevelPill.BackgroundColor3 = rgb(16, 32, 68)
 			speedLevelLbl.Text = string.format("⭐ LEVEL %d / %d", lvl, SpeedConfig.MAX_LEVEL)
-			speedLevelLbl.TextColor3 = rgb(255, 224, 66)
+			speedLevelLbl.TextColor3 = Color3.new(1, 1, 1)
+			speedLevelGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 254, 210)),
+				ColorSequenceKeypoint.new(1, rgb(255, 194, 34)),
+			})
 
 			speedStatCapsule.BackgroundColor3 = rgb(14, 34, 78)
 			speedCurStatLbl.Visible = true
@@ -1654,12 +1739,11 @@ function PickaxeShop.Init()
 					)
 				end
 			else
-				local yaw = elapsed * 1.45
-				local bobY = math.sin(elapsed * 2.6) * 0.12
+				local yaw = elapsed * 1.35
+				local bobY = math.sin(elapsed * 2.8) * 0.12
 				speedPreviewModel:PivotTo(
 					CFrame.new(0, bobY, 0)
-						* CFrame.Angles(0, yaw, 0)
-						* CFrame.Angles(math.rad(8), 0, 0)
+						* CFrame.Angles(math.rad(12), yaw, math.rad(-5))
 						* CFrame.new(-speedPreviewCenterOffset)
 				)
 				if speedArrowLbl.Visible then

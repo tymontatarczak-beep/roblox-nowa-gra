@@ -14,7 +14,6 @@ local MeteorSpawner = require(script.Parent.MeteorSpawner)
 local Mining = require(script.Parent.Mining)
 local PlotManager = require(script.Parent.PlotManager)
 local Remotes = require(script.Parent.Remotes)
-local Training = require(script.Parent.Training)
 
 local DayCycle = {}
 
@@ -54,25 +53,91 @@ local function ensureString(parent: Instance, name: string, value: string): Stri
 	return str
 end
 
--- Safely moves every player to their assigned base entrance (falling back to SpawnLocation).
+local function isInsideAnyPlayerPlot(pos: Vector3): boolean
+	local plotsFolder = workspace:FindFirstChild("PlotSpawns")
+	if not plotsFolder then
+		return false
+	end
+	for _, plot in plotsFolder:GetChildren() do
+		if not plot:IsA("Model") then
+			continue
+		end
+		local base = plot.PrimaryPart or plot:FindFirstChild("Base")
+		if base and base:IsA("BasePart") then
+			local localPos = base.CFrame:PointToObjectSpace(pos)
+			local halfX = base.Size.X * 0.5 + 2.0
+			local halfZ = base.Size.Z * 0.5 + 2.0
+			if math.abs(localPos.X) <= halfX and math.abs(localPos.Z) <= halfZ then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function isInMeteorZone(pos: Vector3): boolean
+	if isInsideAnyPlayerPlot(pos) then
+		return false
+	end
+
+	local zonesFolder = workspace:FindFirstChild("MeteorZones")
+	local rawBarrierZ = if zonesFolder then zonesFolder:GetAttribute("BarrierZ") else nil
+	local barrierZ = if type(rawBarrierZ) == "number" then rawBarrierZ else -90
+
+	-- Check explicit bounds of every Zone_1, Zone_2, ... model (with small doorway margin so nobody gets stuck in the barrier)
+	if zonesFolder then
+		for _, zoneModel in zonesFolder:GetChildren() do
+			if not zoneModel:IsA("Model") then
+				continue
+			end
+			local minX = zoneModel:GetAttribute("MinX")
+			local maxX = zoneModel:GetAttribute("MaxX")
+			local minZ = zoneModel:GetAttribute("MinZ")
+			local maxZ = zoneModel:GetAttribute("MaxZ")
+			if type(minX) == "number" and type(maxX) == "number" and type(minZ) == "number" and type(maxZ) == "number" then
+				if pos.X >= (minX - 2) and pos.X <= (maxX + 2) and pos.Z >= (minZ - 2) and pos.Z <= (maxZ + 1.5) then
+					return true
+				end
+			end
+		end
+	end
+
+	-- Fallback: anything beyond the Safe Zone barrier line (toward -Z ravine)
+	return pos.Z < (barrierZ + 1.5)
+end
+
+-- Teleports ONLY players currently inside meteor zones (outside Safe Zone & player bases) back to Spawn / Safe Zone.
 -- Carried rocks on the player's back are preserved.
-local function teleportAll()
+local function teleportZonePlayersToSafeZone(noticeRemote: RemoteEvent)
 	local spawn = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
 	for _, player in Players:GetPlayers() do
-		if PlotManager.TeleportToBase(player) then
-			continue
-		end
-		if not spawn then
-			continue
-		end
 		local character = player.Character
 		local hrp = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if character and hrp and hrp:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+		if not (character and hrp and hrp:IsA("BasePart") and humanoid and humanoid.Health > 0) then
+			continue
+		end
+
+		if not isInMeteorZone(hrp.Position) then
+			continue
+		end
+
+		local teleported = false
+		if spawn then
 			local offset = Vector3.new(rng:NextNumber(-4, 4), spawn.Size.Y / 2 + 3.5, rng:NextNumber(-4, 4))
 			character:PivotTo(spawn.CFrame * CFrame.new(offset))
 			hrp.AssemblyLinearVelocity = Vector3.zero
 			hrp.AssemblyAngularVelocity = Vector3.zero
+			teleported = true
+		else
+			teleported = PlotManager.TeleportToBase(player)
+		end
+
+		if teleported then
+			noticeRemote:FireClient(
+				player,
+				'☄️ <font color="#FF8E3C">Meteor Shower started!</font> Teleported to <font color="#52FF7A">Safe Zone</font>!'
+			)
 		end
 	end
 end
@@ -219,6 +284,7 @@ function DayCycle.Init()
 	local currentDay = ensureInt(state, "CurrentDay", 1)
 
 	local impactRemote = Remotes.Get("MeteorImpact")
+	local noticeRemote = Remotes.Get("Notice")
 
 	setupStudioCommand(phase, timeLeft)
 
@@ -230,8 +296,7 @@ function DayCycle.Init()
 			if timeLeft.Value <= 0 then
 				-- Begin 10-second Meteor Shower event
 				Mining.StopAll()
-				Training.StopAll()
-				teleportAll()
+				teleportZonePlayersToSafeZone(noticeRemote)
 
 				local showerDuration = MeteorConfig.SHOWER_DURATION
 				local barrier = createShowerBarrier(showerDuration)
