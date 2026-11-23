@@ -70,8 +70,9 @@ function RockCarry.Give(player: Player, zone: number, id: number, size: number, 
 		headTopLocalY = headLocal.Y + head.Size.Y * 0.5
 	end
 
-	local overheadY = headTopLocalY + bbSize.Y * 0.5 + 0.18
-	model:PivotTo(hrp.CFrame * CFrame.new(0, overheadY, -0.1))
+	local overheadY = headTopLocalY + bbSize.Y * 0.5 + 0.22
+	local forwardZ = -0.1 - math.max(0, bbSize.Z - 2.0) * 0.15
+	model:PivotTo(hrp.CFrame * CFrame.new(0, overheadY, forwardZ))
 
 	model.Parent = character
 	for _, d in model:GetDescendants() do

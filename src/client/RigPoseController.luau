@@ -1,8 +1,9 @@
 --!strict
 -- Unified procedural rig pose controller for all players (R15 & R6).
--- Strict priority order: Carry > Training > Mining > Idle.
+-- Strict priority order: Carry > Training > Mining > Hold > Idle.
 -- Runs on RunService.Stepped (after Animator updates Motor6D.Transform, before physics/render)
 -- so default animations never fight our poses, while untouched joints (e.g. legs) animate normally.
+-- Also drives smooth 60 FPS "Steal an Egg" front-carry animation (idle bob + running lean/bounce/sway) on HeldItemMotor.
 -- On transition to Idle (or between states), original Motor6D.C0 values are immediately restored.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,7 +14,13 @@ local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 
 local RigPoseController = {}
 
-export type PoseState = "Carry" | "Training" | "Mining" | "Idle"
+export type PoseState = "Carry" | "Training" | "Mining" | "Hold" | "Idle"
+
+type HoldAnimState = {
+	Elapsed: number,
+	CurrentOffset: CFrame,
+	Motor: Motor6D?,
+}
 
 type PlayerRigState = {
 	Phase: number,
@@ -38,6 +45,7 @@ type SwingPose = {
 }
 
 local states: { [Player]: PlayerRigState } = {}
+local holdAnimStates: { [Player]: HoldAnimState } = {}
 local initialized = false
 
 local MINING_SWING_SPEED = 1 / MeteorConfig.MineTick
@@ -48,6 +56,11 @@ end
 
 local function isCarrying(player: Player): boolean
 	return player:GetAttribute("CarriedRockZone") ~= nil or player:GetAttribute("CarriedRockId") ~= nil
+end
+
+local function isHoldingHotbarItem(player: Player): boolean
+	local id = player:GetAttribute("HeldHotbarItemId")
+	return type(id) == "string" and id ~= ""
 end
 
 local function getOrCreateState(player: Player): PlayerRigState
@@ -174,6 +187,77 @@ local function applyCarryPose(state: PlayerRigState, character: Model, usedThisF
 			usedThisFrame,
 			torso:FindFirstChild("Left Shoulder"),
 			CFrame.Angles(math.rad(14), 0, math.rad(-164))
+		)
+	end
+end
+
+-- Front-carry pose ("Steal an Egg" style): both arms gently outstretched forward as if holding/guiding the Orb or Gobbler in front of the chest.
+-- Legs and torso remain completely free for natural running.
+local function applyHoldPose(state: PlayerRigState, character: Model, usedThisFrame: { [Motor6D]: boolean })
+	local upperTorso = character:FindFirstChild("UpperTorso")
+	if upperTorso then
+		-- R15 rig
+		local rightUpperArm = character:FindFirstChild("RightUpperArm")
+		local rightLowerArm = character:FindFirstChild("RightLowerArm")
+		local rightHand = character:FindFirstChild("RightHand")
+		local leftUpperArm = character:FindFirstChild("LeftUpperArm")
+		local leftLowerArm = character:FindFirstChild("LeftLowerArm")
+		local leftHand = character:FindFirstChild("LeftHand")
+
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			rightUpperArm and rightUpperArm:FindFirstChild("RightShoulder"),
+			CFrame.Angles(math.rad(68), 0, math.rad(-10))
+		)
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			rightLowerArm and rightLowerArm:FindFirstChild("RightElbow"),
+			CFrame.Angles(math.rad(22), 0, 0)
+		)
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			rightHand and rightHand:FindFirstChild("RightWrist"),
+			CFrame.Angles(math.rad(8), 0, 0)
+		)
+
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			leftUpperArm and leftUpperArm:FindFirstChild("LeftShoulder"),
+			CFrame.Angles(math.rad(68), 0, math.rad(10))
+		)
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			leftLowerArm and leftLowerArm:FindFirstChild("LeftElbow"),
+			CFrame.Angles(math.rad(22), 0, 0)
+		)
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			leftHand and leftHand:FindFirstChild("LeftWrist"),
+			CFrame.Angles(math.rad(8), 0, 0)
+		)
+		return
+	end
+
+	-- R6 rig
+	local torso = character:FindFirstChild("Torso")
+	if torso then
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			torso:FindFirstChild("Right Shoulder"),
+			CFrame.Angles(math.rad(-10), 0, math.rad(72))
+		)
+		applyJointOffset(
+			state,
+			usedThisFrame,
+			torso:FindFirstChild("Left Shoulder"),
+			CFrame.Angles(math.rad(10), 0, math.rad(-72))
 		)
 	end
 end
@@ -356,6 +440,9 @@ local function resolvePose(player: Player, state: PlayerRigState?): PoseState
 	if player:GetAttribute("IsMining") == true or (state ~= nil and state.OneShotRemaining > 0) then
 		return "Mining"
 	end
+	if isHoldingHotbarItem(player) then
+		return "Hold"
+	end
 	return "Idle"
 end
 
@@ -421,9 +508,13 @@ function RigPoseController.Init()
 		player:GetAttributeChangedSignal("CarriedRockId"):Connect(function()
 			checkImmediateRestore(player)
 		end)
+		player:GetAttributeChangedSignal("HeldHotbarItemId"):Connect(function()
+			checkImmediateRestore(player)
+		end)
 		player.CharacterRemoving:Connect(function()
 			RigPoseController.RestorePlayer(player)
 			states[player] = nil
+			holdAnimStates[player] = nil
 		end)
 	end
 
@@ -438,6 +529,7 @@ function RigPoseController.Init()
 			restoreAllJoints(state)
 			states[player] = nil
 		end
+		holdAnimStates[player] = nil
 	end)
 
 	RunService.Stepped:Connect(function(_time: number, dt: number)
@@ -500,9 +592,72 @@ function RigPoseController.Init()
 					states[player] = nil
 					continue
 				end
+			elseif desired == "Hold" then
+				applyHoldPose(activeState, character, usedThisFrame)
 			end
 
 			restoreUnusedJoints(activeState, usedThisFrame)
+		end
+	end)
+
+	-- Smooth 60 FPS "Steal an Egg" animation for front-carried Orbs & Gobblers (idle bobbing + run forward lean, bounce & sway)
+	RunService.RenderStepped:Connect(function(dt: number)
+		local alpha = math.clamp(dt * 12, 0, 1)
+		for _, player in Players:GetPlayers() do
+			local character = player.Character
+			local heldModel = character and character:FindFirstChild("HeldHotbarItem")
+			local gripRoot = heldModel and heldModel:FindFirstChild("GripRoot")
+			local motor = gripRoot and gripRoot:FindFirstChild("HeldItemMotor")
+			local hrp = character and character:FindFirstChild("HumanoidRootPart")
+
+			if not (motor and motor:IsA("Motor6D") and hrp and hrp:IsA("BasePart")) then
+				holdAnimStates[player] = nil
+				continue
+			end
+
+			local anim = holdAnimStates[player]
+			if not anim or anim.Motor ~= motor then
+				anim = {
+					Elapsed = 0,
+					CurrentOffset = CFrame.identity,
+					Motor = motor,
+				}
+				holdAnimStates[player] = anim
+			end
+			anim.Elapsed += dt
+
+			local baseX = motor:GetAttribute("BaseX")
+			local baseY = motor:GetAttribute("BaseY")
+			local baseZ = motor:GetAttribute("BaseZ")
+			local baseC0 = if type(baseX) == "number" and type(baseY) == "number" and type(baseZ) == "number"
+				then CFrame.new(baseX, baseY, baseZ)
+				else motor.C0
+
+			local vel = hrp.AssemblyLinearVelocity
+			local moveSpeed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+			local t = anim.Elapsed
+
+			local targetOffset: CFrame
+			if moveSpeed < 1.0 then
+				-- Calm idle floating bobbing
+				local idleBobY = math.sin(t * 2.6) * 0.12
+				targetOffset = CFrame.new(0, idleBobY, 0)
+			else
+				-- Dynamic running animation: forward lean (-10°..-16°), rhythmic bounce, side roll (±4°..6°), and subtle jitter
+				local speedRatio = math.clamp((moveSpeed - 1.0) / 18.0, 0, 1)
+				local pitchDeg = -(10 + 6 * speedRatio)
+				local bounceAmp = 0.65 + 0.35 * speedRatio
+				local bounceY = math.abs(math.sin(t * 11)) * 0.35 * bounceAmp
+				local rollDeg = math.sin(t * 11) * (4.2 + 1.8 * speedRatio)
+				local jitterX = math.sin(t * 23) * 0.05 * bounceAmp
+				local jitterZ = math.cos(t * 19) * 0.035 * bounceAmp
+
+				targetOffset = CFrame.new(jitterX, bounceY, jitterZ)
+					* CFrame.Angles(math.rad(pitchDeg), 0, math.rad(rollDeg))
+			end
+
+			anim.CurrentOffset = anim.CurrentOffset:Lerp(targetOffset, alpha)
+			motor.C0 = baseC0 * anim.CurrentOffset
 		end
 	end)
 end

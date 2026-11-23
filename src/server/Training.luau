@@ -28,11 +28,13 @@ type Session = {
 	Character: Model,
 	Humanoid: Humanoid,
 	Root: BasePart,
+	ExitCFrame: CFrame,
 	NextHitAt: number,
 	BoostEndsAt: number,
 	LastBoostAt: number,
 	Highlight: Highlight?,
 	DiedConn: RBXScriptConnection?,
+	JumpConn: RBXScriptConnection?,
 }
 
 local Training = {}
@@ -97,13 +99,20 @@ function Training.Stop(player: Player)
 		session.DiedConn:Disconnect()
 		session.DiedConn = nil
 	end
+	if session.JumpConn then
+		session.JumpConn:Disconnect()
+		session.JumpConn = nil
+	end
 
 	clearBoostHighlight(session)
 
 	if session.Root.Parent then
-		session.Root.Anchored = false
+		if session.Character.Parent and session.Humanoid.Parent and session.Humanoid.Health > 0 then
+			session.Character:PivotTo(session.ExitCFrame)
+		end
 		session.Root.AssemblyLinearVelocity = Vector3.zero
 		session.Root.AssemblyAngularVelocity = Vector3.zero
+		session.Root.Anchored = false
 	end
 
 	if session.Humanoid.Parent then
@@ -171,15 +180,31 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 	if (lookTarget - standPos).Magnitude < 0.05 then
 		lookTarget = standPos + belt.CFrame.LookVector * 4
 	end
+
+	-- Compute a safe step-off CFrame right beside/behind the treadmill for clean exit on Mobile & PC
+	local forwardDir = (lookTarget - standPos).Unit
+	local flatFromBelt = Vector3.new(hrp.Position.X - belt.Position.X, 0, hrp.Position.Z - belt.Position.Z)
+	local exitDir = if flatFromBelt.Magnitude >= 2.2 then flatFromBelt.Unit else -forwardDir
+	local exitDist = math.max(belt.Size.X, belt.Size.Z) * 0.5 + 3.2
+	local floorStandY = (belt.Position.Y - belt.Size.Y * 0.5) + standOffset + 0.15
+	local exitPos = Vector3.new(
+		belt.Position.X + exitDir.X * exitDist,
+		floorStandY,
+		belt.Position.Z + exitDir.Z * exitDist
+	)
+	local exitCFrame = CFrame.lookAt(exitPos, exitPos + exitDir)
+
 	character:PivotTo(CFrame.lookAt(standPos, lookTarget))
 	hrp.AssemblyLinearVelocity = Vector3.zero
 	hrp.AssemblyAngularVelocity = Vector3.zero
 	hrp.Anchored = true
 
+	-- Keep JumpPower & JumpHeight intact so Roblox's mobile TouchJump button stays visible and active!
 	humanoid.WalkSpeed = 0
-	humanoid.JumpPower = 0
-	humanoid.JumpHeight = 0
+	humanoid.JumpPower = DEFAULT_JUMP_POWER
+	humanoid.JumpHeight = DEFAULT_JUMP_HEIGHT
 	humanoid.AutoRotate = false
+	humanoid.Jump = false
 
 	station:SetAttribute("IsInUse", true)
 	player:SetAttribute("IsTraining", true)
@@ -191,16 +216,25 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 		Character = character,
 		Humanoid = humanoid,
 		Root = hrp,
+		ExitCFrame = exitCFrame,
 		NextHitAt = now + 0.75,
 		BoostEndsAt = 0,
 		LastBoostAt = 0,
 		Highlight = nil,
 		DiedConn = nil,
+		JumpConn = nil,
 	}
 	sessions[player] = session
 
 	session.DiedConn = humanoid.Died:Connect(function()
 		Training.Stop(player)
+	end)
+
+	-- Server-side fallback: if Humanoid.Jump flips true (e.g. mobile TouchJump), immediately exit treadmill
+	session.JumpConn = humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
+		if humanoid.Jump and sessions[player] == session then
+			Training.Stop(player)
+		end
 	end)
 
 	task.spawn(function()

@@ -1,6 +1,7 @@
 --!strict
--- Server-authoritative 3D held item in the player's right hand (visible to all players):
+-- Server-authoritative 3D held item carried in front of the player's chest ("Steal an Egg" style, visible to all players):
 -- Equips the exact selected Orb (Core) or Goober from CoreInventory via EquipHotbarItem RemoteEvent.
+-- Attached to HumanoidRootPart via Motor6D with size-proportional forward/upward clearance and animated client-side.
 -- Automatically cleans up on pickaxe equip, deselect, incubator placement, Carry Mode, training, death, or respawn.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,8 +15,8 @@ local RockCarry = require(script.Parent.RockCarry)
 local Remotes = require(script.Parent.Remotes)
 
 local MODEL_NAME = "HeldHotbarItem"
-local TARGET_ORB_SIZE = 1.4 -- ~1.4 studs diameter in hand
-local TARGET_GOOBER_SIZE = 1.6 -- ~1.6 studs size in hand
+local TARGET_ORB_SIZE = 1.6 -- base diameter at 1.0x hand scale (scales proportionally with WeightKg)
+local TARGET_GOOBER_SIZE = 1.8 -- base size at 1.0x hand scale (scales proportionally with WeightKg)
 
 local HeldItem = {}
 
@@ -51,25 +52,26 @@ function HeldItem.ClearIfHolding(player: Player, itemId: string)
 	end
 end
 
-local function buildHeldModel(item: CoreInventory.CoreItem, targetCFrame: CFrame): (Model?, BasePart?)
+local function buildHeldModel(item: CoreInventory.CoreItem): (Model?, BasePart?, Vector3)
 	local rawModel: Model?
 	local targetExtent: number
 
-	local handScale = ZoneConfig.GetHandVisualScale(item.SizeLevel)
 	if item.ItemKind == "Goober" then
+		local handScale = ZoneConfig.GetHandVisualScale(item.SizeLevel, item.ZoneIndex)
 		rawModel = GooberConfig.BuildGoober(item.ZoneIndex, item.MeteorId, 1.0, true, item.MeteorType)
 		targetExtent = TARGET_GOOBER_SIZE * handScale
 	else
+		local handScale = ZoneConfig.GetHandVisualScale(item.SizeLevel, nil)
 		rawModel = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1.0, true)
 		targetExtent = TARGET_ORB_SIZE * handScale
 	end
 
 	if not rawModel then
-		return nil, nil
+		return nil, nil, Vector3.zero
 	end
 	rawModel.Name = MODEL_NAME
 
-	-- Normalize size nicely for hand holding
+	-- Scale proportionally to actual WeightKg / SizeLevel
 	local bbCFrame, bbSize = rawModel:GetBoundingBox()
 	local maxAxis = math.max(bbSize.X, bbSize.Y, bbSize.Z, 0.01)
 	local scaleFactor = targetExtent / maxAxis
@@ -83,6 +85,9 @@ local function buildHeldModel(item: CoreInventory.CoreItem, targetCFrame: CFrame
 			desc.CFrame = desc.CFrame - centerOffset
 		end
 	end
+
+	-- Measure final model extents for dynamic front-carry spacing
+	local extents = rawModel:GetExtentsSize()
 
 	-- Create invisible GripRoot at model center and set as PrimaryPart
 	local gripRoot = Instance.new("Part")
@@ -98,11 +103,14 @@ local function buildHeldModel(item: CoreInventory.CoreItem, targetCFrame: CFrame
 	gripRoot.Parent = rawModel
 
 	rawModel.PrimaryPart = gripRoot
+	return rawModel, gripRoot, extents
+end
 
-	-- Move the ENTIRE model rigidly to the hand target CFrame BEFORE creating any WeldConstraints
-	rawModel:PivotTo(targetCFrame)
+local function finalizeAndAttachHeldModel(rawModel: Model, gripRoot: BasePart, hrp: BasePart, baseC0: CFrame)
+	-- Move the ENTIRE model rigidly to the front-carry CFrame BEFORE welding
+	rawModel:PivotTo(hrp.CFrame * baseC0)
 
-	-- Configure physics flags on every BasePart and weld all sub-parts to GripRoot
+	-- Guarantee physics safety on every BasePart (CanCollide=false, Massless=true, Anchored=false) and weld to GripRoot
 	for _, desc in rawModel:GetDescendants() do
 		if desc:IsA("BasePart") then
 			desc.CanCollide = false
@@ -120,7 +128,17 @@ local function buildHeldModel(item: CoreInventory.CoreItem, targetCFrame: CFrame
 		end
 	end
 
-	return rawModel, gripRoot
+	-- Attach GripRoot to HumanoidRootPart via Motor6D so client can smoothly animate idle bob + running lean/bounce/sway
+	local motor = Instance.new("Motor6D")
+	motor.Name = "HeldItemMotor"
+	motor.Part0 = hrp
+	motor.Part1 = gripRoot
+	motor.C0 = baseC0
+	motor.C1 = CFrame.identity
+	motor:SetAttribute("BaseX", baseC0.Position.X)
+	motor:SetAttribute("BaseY", baseC0.Position.Y)
+	motor:SetAttribute("BaseZ", baseC0.Position.Z)
+	motor.Parent = gripRoot
 end
 
 function HeldItem.Equip(player: Player, itemId: string?)
@@ -158,42 +176,28 @@ function HeldItem.Equip(player: Player, itemId: string?)
 	destroyHandModel(character)
 	humanoid:UnequipTools()
 
-	-- Locate RightHand (R15) or Right Arm (R6)
-	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-	if not (hand and hand:IsA("BasePart")) then
+	-- Locate HumanoidRootPart for front-of-chest carry
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if not (hrp and hrp:IsA("BasePart")) then
 		HeldItem.Clear(player)
 		return
 	end
 
-	-- Compute target hand position before welding
-	local gripAttachment = hand:FindFirstChild("RightGripAttachment")
-	local baseCFrame = if gripAttachment and gripAttachment:IsA("Attachment")
-		then gripAttachment.WorldCFrame
-		else hand.CFrame * CFrame.new(0, -0.35, -0.65)
-
-	-- Orient upright and facing the player's forward look direction (Goober front is -Z, matching HumanoidRootPart -Z)
-	local hrp = character:FindFirstChild("HumanoidRootPart")
-	local facingRotation = if hrp and hrp:IsA("BasePart") then hrp.CFrame.Rotation else hand.CFrame.Rotation
-	local targetCFrame: CFrame
-	if gripAttachment and gripAttachment:IsA("Attachment") then
-		targetCFrame = CFrame.new(baseCFrame.Position) * facingRotation * CFrame.new(0, 0.1, -0.35)
-	else
-		targetCFrame = CFrame.new(baseCFrame.Position) * facingRotation
-	end
-
-	local model, gripRoot = buildHeldModel(item, targetCFrame)
+	-- Build and scale the model first so we know its exact extents for dynamic front-carry spacing
+	local model, gripRoot, extents = buildHeldModel(item)
 	if not (model and gripRoot) then
 		HeldItem.Clear(player)
 		return
 	end
 
-	-- Weld GripRoot to hand ONLY AFTER PivotTo has positioned the entire model at the hand
-	local handWeld = Instance.new("WeldConstraint")
-	handWeld.Name = "HeldItemHandWeld"
-	handWeld.Part0 = hand
-	handWeld.Part1 = gripRoot
-	handWeld.Parent = gripRoot
+	-- Dynamic spacing directly in front of the player's chest (HRP -Z is LookVector):
+	--   Forward: 2.2 + (extents.Z * 0.55) so even giant 5k–12k Kg models clear the player's body cleanly
+	--   Upward:  at chest level for small models, rising smoothly so the bottom edge of giant models stays well above ground
+	local forwardDist = 2.2 + (extents.Z * 0.55)
+	local upOffset = math.max(0.35, extents.Y * 0.5 - 1.45)
+	local baseC0 = CFrame.new(0, upOffset, -forwardDist)
 
+	finalizeAndAttachHeldModel(model, gripRoot, hrp, baseC0)
 	model.Parent = character
 
 	heldItemByPlayer[player] = item.Id

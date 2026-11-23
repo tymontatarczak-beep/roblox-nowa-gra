@@ -176,14 +176,24 @@ function ZoneConfig.GetOrbVisualScale(size: number): number
 	return evalScaleCurve(size, 0.45, 1.1, 2.65)
 end
 
--- Capped Carry Mode overhead scale so 10,000 Kg cores feel hefty without blocking the camera.
+-- Proportional Carry Mode overhead scale so micro orbs are tiny and 5,000–10,000 Kg orbs are impressively huge.
 function ZoneConfig.GetCarryVisualScale(size: number): number
-	return evalScaleCurve(size, 0.42, 0.85, 1.35)
+	return evalScaleCurve(size, 0.38, 1.15, 3.4)
 end
 
--- Capped right-hand held item scale multiplier so giant Goobers/Orbs never obscure the screen.
-function ZoneConfig.GetHandVisualScale(size: number): number
-	return evalScaleCurve(size, 0.55, 1.0, 1.45)
+-- Proportional right-hand held item scale based on actual Size / WeightKg:
+--   Micro (1–100 Kg)    -> tiny in hand (~0.35x–0.46x)
+--   Normal (2,500 Kg)   -> solid (~1.25x)
+--   Huge (5,000–10,000) -> colossal (~2.2x–3.8x)
+--   Zone 2+ (>10,000)   -> scales smoothly above 3.8x (e.g. 12,000 Kg -> ~4.16x)
+function ZoneConfig.GetHandVisualScale(size: number, zoneIndex: number?): number
+	local weightKg = if type(zoneIndex) == "number"
+		then ZoneConfig.CalculateWeightKg(size, zoneIndex)
+		else ZoneConfig.ClampSize(size)
+	if weightKg <= MAX_SIZE then
+		return evalScaleCurve(weightKg, 0.35, 1.25, 3.8)
+	end
+	return 3.8 * ((weightKg / MAX_SIZE) ^ 0.5)
 end
 
 return ZoneConfig

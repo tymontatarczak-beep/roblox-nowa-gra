@@ -212,6 +212,43 @@ local function addLight(parent: Instance, color: Color3, range: number, brightne
 	return light
 end
 
+-- Subtle minimalist particle aura (delicate luminous sparkles drifting/falling softly around the Gobbler)
+local function addMinimalistAura(
+	parent: Instance,
+	name: string,
+	colorSeq: ColorSequence,
+	rate: number,
+	floatUp: boolean?
+): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = name
+	emitter.Color = colorSeq
+	emitter.LightEmission = 0.9
+	emitter.LightInfluence = 0
+	emitter.Rate = math.clamp(rate, 6, 14)
+	emitter.Lifetime = NumberRange.new(1.2, 2.0)
+	emitter.Speed = NumberRange.new(0.35, 0.95)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Drag = 1.6
+	emitter.Acceleration = if floatUp then Vector3.new(0, 0.45, 0) else Vector3.new(0, -0.55, 0)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.14),
+		NumberSequenceKeypoint.new(0.65, 0.08),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.2, 0.2),
+		NumberSequenceKeypoint.new(0.75, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Shape = Enum.ParticleEmitterShape.Sphere
+	emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	emitter.Parent = parent
+	return emitter
+end
+
 -- Adds cute kawaii eyes with white specular shine + soft cheeks + tiny smile on the -Z face
 local function addCuteFace(
 	model: Model,
@@ -445,25 +482,16 @@ gooberBuilders.AquaCrystal = function(model, s, withEffects)
 
 	if withEffects then
 		addLight(body, rgb(68, 214, 255), 10 * s, 1.35)
-		local bubbles = Instance.new("ParticleEmitter")
-		bubbles.Name = "GooberBubbles"
-		bubbles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(196, 252, 255)),
-			ColorSequenceKeypoint.new(1, rgb(64, 196, 255)),
-		})
-		bubbles.LightEmission = 0.85
-		bubbles.Rate = 8
-		bubbles.Lifetime = NumberRange.new(0.65, 1.2)
-		bubbles.Speed = NumberRange.new(1.2, 2.5)
-		bubbles.EmissionDirection = Enum.NormalId.Top
-		bubbles.SpreadAngle = Vector2.new(35, 35)
-		bubbles.Acceleration = Vector3.new(0, 2.2, 0)
-		bubbles.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.16 * s),
-			NumberSequenceKeypoint.new(0.7, 0.22 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		bubbles.Parent = body
+		addMinimalistAura(
+			body,
+			"GooberBubbles",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(196, 252, 255)),
+				ColorSequenceKeypoint.new(1, rgb(64, 196, 255)),
+			}),
+			7,
+			true
+		)
 	end
 	return body
 end
@@ -496,23 +524,17 @@ gooberBuilders.AmethystGeode = function(model, s, withEffects)
 
 	if withEffects then
 		addLight(body, rgb(198, 76, 255), 11 * s, 1.5)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "GooberAmethystSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 178, 255)),
-			ColorSequenceKeypoint.new(0.5, rgb(202, 74, 255)),
-			ColorSequenceKeypoint.new(1, rgb(134, 42, 238)),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 12
-		sparks.Lifetime = NumberRange.new(0.5, 1.0)
-		sparks.Speed = NumberRange.new(1.4, 3.2)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.28 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = body
+		addMinimalistAura(
+			body,
+			"GooberAmethystSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 178, 255)),
+				ColorSequenceKeypoint.new(0.5, rgb(202, 74, 255)),
+				ColorSequenceKeypoint.new(1, rgb(134, 42, 238)),
+			}),
+			9,
+			false
+		)
 	end
 	return body
 end
@@ -545,23 +567,17 @@ gooberBuilders.SolarRelic = function(model, s, withEffects)
 
 	if withEffects then
 		addLight(body, rgb(255, 218, 72), 13 * s, 1.7)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "GooberSolarSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 224)),
-			ColorSequenceKeypoint.new(0.5, rgb(255, 216, 56)),
-			ColorSequenceKeypoint.new(1, rgb(255, 162, 28)),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 16
-		sparks.Lifetime = NumberRange.new(0.55, 1.2)
-		sparks.Speed = NumberRange.new(1.6, 3.6)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.34 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = body
+		addMinimalistAura(
+			body,
+			"GooberSolarSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 224)),
+				ColorSequenceKeypoint.new(0.5, rgb(255, 216, 56)),
+				ColorSequenceKeypoint.new(1, rgb(255, 162, 28)),
+			}),
+			11,
+			false
+		)
 	end
 	return body
 end
@@ -891,23 +907,16 @@ gooberBuilders.MummyGobbler = function(model, s, withEffects)
 
 	if withEffects then
 		addLight(body, eyeCyan, 9.5 * s, 1.25)
-		local motes = Instance.new("ParticleEmitter")
-		motes.Name = "GooberMummyMotes"
-		motes.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(210, 252, 255)),
-			ColorSequenceKeypoint.new(1, eyeCyan),
-		})
-		motes.LightEmission = 0.9
-		motes.Rate = 8
-		motes.Lifetime = NumberRange.new(0.65, 1.25)
-		motes.Speed = NumberRange.new(1.0, 2.2)
-		motes.EmissionDirection = Enum.NormalId.Top
-		motes.SpreadAngle = Vector2.new(45, 45)
-		motes.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.2 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		motes.Parent = body
+		addMinimalistAura(
+			body,
+			"GooberMummyMotes",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(210, 252, 255)),
+				ColorSequenceKeypoint.new(1, eyeCyan),
+			}),
+			7,
+			true
+		)
 	end
 	return body
 end
@@ -965,23 +974,17 @@ gooberBuilders.PharaohGobbler = function(model, s, withEffects)
 
 	if withEffects then
 		addLight(body, rgb(255, 212, 58), 11 * s, 1.45)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "GooberPharaohSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 250, 195)),
-			ColorSequenceKeypoint.new(0.6, royalGold),
-			ColorSequenceKeypoint.new(1, turquoiseGem),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 12
-		sparks.Lifetime = NumberRange.new(0.55, 1.1)
-		sparks.Speed = NumberRange.new(1.4, 3.0)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.28 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = body
+		addMinimalistAura(
+			body,
+			"GooberPharaohSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 250, 195)),
+				ColorSequenceKeypoint.new(0.6, royalGold),
+				ColorSequenceKeypoint.new(1, turquoiseGem),
+			}),
+			9,
+			false
+		)
 	end
 	return body
 end
@@ -1056,23 +1059,17 @@ gooberBuilders.SolarSphinx = function(model, s, withEffects)
 
 	if withEffects then
 		addLight(body, rgb(255, 204, 58), 14 * s, 1.8)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "GooberSolarSphinxSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, solarWhite),
-			ColorSequenceKeypoint.new(0.45, solarBright),
-			ColorSequenceKeypoint.new(1, solarFire),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 18
-		sparks.Lifetime = NumberRange.new(0.55, 1.2)
-		sparks.Speed = NumberRange.new(1.6, 3.8)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.34 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = body
+		addMinimalistAura(
+			body,
+			"GooberSolarSphinxSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, solarWhite),
+				ColorSequenceKeypoint.new(0.45, solarBright),
+				ColorSequenceKeypoint.new(1, solarFire),
+			}),
+			11,
+			false
+		)
 	end
 	return body
 end
@@ -1158,26 +1155,19 @@ gooberBuilders.NebulaGobbler = function(model, s, withEffects)
 	end
 
 	if withEffects then
-		addLight(body, cosmicNeon, 15 * s, 1.95)
-		local stardust = Instance.new("ParticleEmitter")
-		stardust.Name = "GooberNebulaStardust"
-		stardust.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, pureWhite),
-			ColorSequenceKeypoint.new(0.35, cyanStar),
-			ColorSequenceKeypoint.new(0.7, coreNeon),
-			ColorSequenceKeypoint.new(1, Color3.fromHex("#A83BFF")),
-		})
-		stardust.LightEmission = 1
-		stardust.Rate = 24
-		stardust.Lifetime = NumberRange.new(0.65, 1.35)
-		stardust.Speed = NumberRange.new(1.8, 4.0)
-		stardust.SpreadAngle = Vector2.new(180, 180)
-		stardust.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.36 * s),
-			NumberSequenceKeypoint.new(0.6, 0.22 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		stardust.Parent = body
+		addLight(body, cosmicNeon, 15 * s, 1.85)
+		addMinimalistAura(
+			body,
+			"GooberNebulaStardust",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.35, cyanStar),
+				ColorSequenceKeypoint.new(0.7, coreNeon),
+				ColorSequenceKeypoint.new(1, Color3.fromHex("#A83BFF")),
+			}),
+			13,
+			false
+		)
 	end
 	return body
 end
@@ -1220,23 +1210,18 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 
 	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Cosmic") then
 		addLight(body, accentCol, 9.5 * s, 1.3)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "GooberSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(0.5, accentCol),
-			ColorSequenceKeypoint.new(1, rarityColor),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 10
-		sparks.Lifetime = NumberRange.new(0.5, 1.0)
-		sparks.Speed = NumberRange.new(1.2, 2.8)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.26 * s),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = body
+		local auraRate = if rarity == "Cosmic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
+		addMinimalistAura(
+			body,
+			"GooberSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(0.5, accentCol),
+				ColorSequenceKeypoint.new(1, rarityColor),
+			}),
+			auraRate,
+			false
+		)
 	end
 
 	return body

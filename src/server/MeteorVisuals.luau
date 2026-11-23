@@ -4,7 +4,7 @@
 --   Layer 1: Core (nested inside center, revealed as shell breaks, picked up overhead on break)
 --   Layer 2: ShellChunks (6 interlocking mini-models with attached rock/plant/crystal details that break off at 80/60/40/20% HP)
 -- Zones 2..5 continue using the procedural ShapeStyle builders cleanly.
--- ZERO external rbxassetid:// assets — SmoothPlastic, Neon, PointLight, ParticleEmitter, Beam, and primitives only.
+-- ZERO external rbxassetid:// assets — SmoothPlastic, Neon, PointLight, ParticleEmitter, and primitives only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -83,6 +83,43 @@ local function addLight(parent: Instance, color: Color3, range: number, brightne
 	return light
 end
 
+-- Subtle minimalist particle aura (delicate luminous sparkles drifting/falling softly around the model)
+local function addMinimalistAura(
+	parent: Instance,
+	name: string,
+	colorSeq: ColorSequence,
+	rate: number,
+	floatUp: boolean?
+): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = name
+	emitter.Color = colorSeq
+	emitter.LightEmission = 0.9
+	emitter.LightInfluence = 0
+	emitter.Rate = math.clamp(rate, 6, 14)
+	emitter.Lifetime = NumberRange.new(1.3, 2.2)
+	emitter.Speed = NumberRange.new(0.4, 1.1)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Drag = 1.6
+	emitter.Acceleration = if floatUp then Vector3.new(0, 0.5, 0) else Vector3.new(0, -0.6, 0)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.65, 0.09),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.2, 0.2),
+		NumberSequenceKeypoint.new(0.75, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Shape = Enum.ParticleEmitterShape.Sphere
+	emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	emitter.Parent = parent
+	return emitter
+end
+
 local function markPulseCrystal(part: BasePart)
 	part:SetAttribute("PulseCrystal", true)
 	part:SetAttribute("BaseColor", part.Color)
@@ -158,25 +195,16 @@ coreBuilders.AquaCrystal = function(coreModel, r, withEffects)
 	makeWedge(coreModel, Vector3.new(0.46 * r, 0.58 * r, 0.46 * r), CFrame.new(0, 0.66 * r, 0) * A(0.1, 0.4, -0.1), rgb(168, 250, 255), M.Neon, 0.08)
 	if withEffects then
 		addLight(main, rgb(68, 210, 255), 10.5 * r, 1.35)
-		local bubbles = Instance.new("ParticleEmitter")
-		bubbles.Name = "CoreBubbles"
-		bubbles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(175, 248, 255)),
-			ColorSequenceKeypoint.new(1, rgb(62, 190, 255)),
-		})
-		bubbles.LightEmission = 0.85
-		bubbles.Rate = 7
-		bubbles.Lifetime = NumberRange.new(0.7, 1.25)
-		bubbles.Speed = NumberRange.new(1.4, 2.8)
-		bubbles.EmissionDirection = Enum.NormalId.Top
-		bubbles.SpreadAngle = Vector2.new(30, 30)
-		bubbles.Acceleration = Vector3.new(0, 2.5, 0)
-		bubbles.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.18 * r),
-			NumberSequenceKeypoint.new(0.7, 0.24 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		bubbles.Parent = main
+		addMinimalistAura(
+			main,
+			"CoreBubbles",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(175, 248, 255)),
+				ColorSequenceKeypoint.new(1, rgb(62, 190, 255)),
+			}),
+			7,
+			true
+		)
 	end
 	return main
 end
@@ -207,23 +235,17 @@ coreBuilders.AmethystGeode = function(coreModel, r, withEffects)
 
 	if withEffects then
 		addLight(main, rgb(195, 75, 255), 11.5 * r, 1.5)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "AmethystSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 170, 255)),
-			ColorSequenceKeypoint.new(0.5, rgb(195, 72, 255)),
-			ColorSequenceKeypoint.new(1, rgb(128, 42, 235)),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 14
-		sparks.Lifetime = NumberRange.new(0.55, 1.1)
-		sparks.Speed = NumberRange.new(1.6, 3.6)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.34 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = main
+		addMinimalistAura(
+			main,
+			"AmethystSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 170, 255)),
+				ColorSequenceKeypoint.new(0.5, rgb(195, 72, 255)),
+				ColorSequenceKeypoint.new(1, rgb(128, 42, 235)),
+			}),
+			9,
+			false
+		)
 	end
 	return main
 end
@@ -248,23 +270,17 @@ coreBuilders.SolarRelic = function(coreModel, r, withEffects)
 
 	if withEffects then
 		addLight(main, rgb(255, 212, 60), 13.5 * r, 1.7)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "SolarSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 215)),
-			ColorSequenceKeypoint.new(0.5, rgb(255, 212, 48)),
-			ColorSequenceKeypoint.new(1, rgb(255, 155, 25)),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 18
-		sparks.Lifetime = NumberRange.new(0.65, 1.35)
-		sparks.Speed = NumberRange.new(1.8, 4.2)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.42 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = main
+		addMinimalistAura(
+			main,
+			"SolarSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 215)),
+				ColorSequenceKeypoint.new(0.5, rgb(255, 212, 48)),
+				ColorSequenceKeypoint.new(1, rgb(255, 155, 25)),
+			}),
+			11,
+			false
+		)
 	end
 	return main
 end
@@ -770,28 +786,22 @@ candyMeteorDecorators.AmethystGeode = function(model, body, r, withEffects)
 
 	if withEffects then
 		addLight(body, rgb(195, 75, 255), 15.5 * r, 1.65)
-		local mist = Instance.new("ParticleEmitter")
-		mist.Name = "GeodeGlow"
-		mist.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 165, 255)),
-			ColorSequenceKeypoint.new(0.5, rgb(198, 72, 255)),
-			ColorSequenceKeypoint.new(1, rgb(138, 42, 238)),
-		})
-		mist.LightEmission = 1
-		mist.Rate = 14
-		mist.Lifetime = NumberRange.new(0.8, 1.5)
-		mist.Speed = NumberRange.new(1.3, 3.0)
-		mist.SpreadAngle = Vector2.new(180, 180)
-		mist.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.42 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		mist.Parent = body
+		addMinimalistAura(
+			body,
+			"GeodeGlow",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 165, 255)),
+				ColorSequenceKeypoint.new(0.5, rgb(198, 72, 255)),
+				ColorSequenceKeypoint.new(1, rgb(138, 42, 238)),
+			}),
+			9,
+			false
+		)
 	end
 end
 
 -- 8. SolarRelic (Legendary - gold): white-marble & gold carved shell with neon gold runes, TWO counter-rotating thin neon rings,
--- 4 orbiting golden shards, vertical golden light pillar (Beam + particles), and strong golden PointLight
+-- 4 orbiting golden shards, minimalist golden sparkle aura, and warm golden PointLight
 candyMeteorDecorators.SolarRelic = function(model, body, r, withEffects)
 	local marbleWhite = rgb(248, 245, 236)
 	local marbleWarm = rgb(232, 226, 210)
@@ -845,61 +855,18 @@ candyMeteorDecorators.SolarRelic = function(model, body, r, withEffects)
 	end
 
 	if withEffects then
-		addLight(body, rgb(255, 215, 65), 22 * r, 2.15)
-
-		-- Subtle vertical golden light pillar (Beam between Attachments — zero rbxassetid:// and zero GetBoundingBox bloat)
-		local beamBot = Instance.new("Attachment")
-		beamBot.Name = "SolarBeamBot"
-		beamBot.Position = Vector3.new(0, -0.6 * r, 0)
-		beamBot.Parent = body
-
-		local beamTop = Instance.new("Attachment")
-		beamTop.Name = "SolarBeamTop"
-		beamTop.Position = Vector3.new(0, 7.2 * r, 0)
-		beamTop.Parent = body
-
-		local beam = Instance.new("Beam")
-		beam.Name = "SolarPillar"
-		beam.Attachment0 = beamBot
-		beam.Attachment1 = beamTop
-		beam.FaceCamera = true
-		beam.LightEmission = 1
-		beam.LightInfluence = 0
-		beam.Width0 = 2.0 * r
-		beam.Width1 = 0.65 * r
-		beam.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 224, 72)),
-			ColorSequenceKeypoint.new(0.55, rgb(255, 242, 145)),
-			ColorSequenceKeypoint.new(1, rgb(255, 255, 220)),
-		})
-		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.72),
-			NumberSequenceKeypoint.new(0.35, 0.8),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		beam.Parent = body
-
-		-- Prominent golden sparkle pillar + aura visible from afar
-		local aura = Instance.new("ParticleEmitter")
-		aura.Name = "SolarAura"
-		aura.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 218)),
-			ColorSequenceKeypoint.new(0.45, rgb(255, 215, 52)),
-			ColorSequenceKeypoint.new(1, rgb(255, 165, 25)),
-		})
-		aura.LightEmission = 1
-		aura.Rate = 24
-		aura.Lifetime = NumberRange.new(1.1, 2.1)
-		aura.Speed = NumberRange.new(2.4, 5.2)
-		aura.EmissionDirection = Enum.NormalId.Top
-		aura.SpreadAngle = Vector2.new(38, 38)
-		aura.Acceleration = Vector3.new(0, 2.6, 0)
-		aura.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.54 * r),
-			NumberSequenceKeypoint.new(0.6, 0.36 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		aura.Parent = body
+		addLight(body, rgb(255, 215, 65), 20 * r, 1.85)
+		addMinimalistAura(
+			body,
+			"SolarAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 218)),
+				ColorSequenceKeypoint.new(0.45, rgb(255, 215, 52)),
+				ColorSequenceKeypoint.new(1, rgb(255, 165, 25)),
+			}),
+			12,
+			false
+		)
 	end
 end
 
@@ -1198,24 +1165,18 @@ candyMeteorDecorators.PharaohGobbler = function(model, body, r, withEffects)
 	end)
 
 	if withEffects then
-		addLight(body, neonGold, 15.5 * r, 1.65)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "PharaohHieroglyphSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 252, 200)),
-			ColorSequenceKeypoint.new(0.55, royalGold),
-			ColorSequenceKeypoint.new(1, turquoiseGem),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 15
-		sparks.Lifetime = NumberRange.new(0.8, 1.5)
-		sparks.Speed = NumberRange.new(1.4, 3.2)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.38 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = body
+		addLight(body, neonGold, 15.5 * r, 1.6)
+		addMinimalistAura(
+			body,
+			"PharaohHieroglyphSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 252, 200)),
+				ColorSequenceKeypoint.new(0.55, royalGold),
+				ColorSequenceKeypoint.new(1, turquoiseGem),
+			}),
+			10,
+			false
+		)
 	end
 end
 
@@ -1279,59 +1240,18 @@ candyMeteorDecorators.SolarSphinx = function(model, body, r, withEffects)
 	end
 
 	if withEffects then
-		addLight(body, rgb(255, 200, 52), 23 * r, 2.2)
-
-		local beamBot = Instance.new("Attachment")
-		beamBot.Name = "SolarBeamBot"
-		beamBot.Position = Vector3.new(0, -0.6 * r, 0)
-		beamBot.Parent = body
-
-		local beamTop = Instance.new("Attachment")
-		beamTop.Name = "SolarBeamTop"
-		beamTop.Position = Vector3.new(0, 7.6 * r, 0)
-		beamTop.Parent = body
-
-		local beam = Instance.new("Beam")
-		beam.Name = "SolarSphinxPillar"
-		beam.Attachment0 = beamBot
-		beam.Attachment1 = beamTop
-		beam.FaceCamera = true
-		beam.LightEmission = 1
-		beam.LightInfluence = 0
-		beam.Width0 = 2.1 * r
-		beam.Width1 = 0.7 * r
-		beam.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, solarFire),
-			ColorSequenceKeypoint.new(0.5, neonSun),
-			ColorSequenceKeypoint.new(1, rgb(255, 255, 224)),
-		})
-		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.68),
-			NumberSequenceKeypoint.new(0.4, 0.78),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		beam.Parent = body
-
-		local aura = Instance.new("ParticleEmitter")
-		aura.Name = "SolarSphinxAura"
-		aura.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 220)),
-			ColorSequenceKeypoint.new(0.45, neonSun),
-			ColorSequenceKeypoint.new(1, solarFire),
-		})
-		aura.LightEmission = 1
-		aura.Rate = 25
-		aura.Lifetime = NumberRange.new(1.1, 2.1)
-		aura.Speed = NumberRange.new(2.5, 5.4)
-		aura.EmissionDirection = Enum.NormalId.Top
-		aura.SpreadAngle = Vector2.new(38, 38)
-		aura.Acceleration = Vector3.new(0, 2.6, 0)
-		aura.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.56 * r),
-			NumberSequenceKeypoint.new(0.6, 0.36 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		aura.Parent = body
+		addLight(body, rgb(255, 200, 52), 20 * r, 1.85)
+		addMinimalistAura(
+			body,
+			"SolarSphinxAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 220)),
+				ColorSequenceKeypoint.new(0.45, neonSun),
+				ColorSequenceKeypoint.new(1, solarFire),
+			}),
+			12,
+			false
+		)
 	end
 end
 
@@ -1421,84 +1341,19 @@ candyMeteorDecorators.NebulaGobbler = function(model, body, r, withEffects)
 	end
 
 	if withEffects then
-		addLight(body, cosmicNeon, 26 * r, 2.55)
-
-		-- Tall vivid purple cosmic light pillar shooting into the sky so players immediately see a Cosmic drop!
-		local beamBot = Instance.new("Attachment")
-		beamBot.Name = "CosmicBeamBot"
-		beamBot.Position = Vector3.new(0, -0.6 * r, 0)
-		beamBot.Parent = body
-
-		local beamTop = Instance.new("Attachment")
-		beamTop.Name = "CosmicBeamTop"
-		beamTop.Position = Vector3.new(0, 11.5 * r, 0)
-		beamTop.Parent = body
-
-		local beam = Instance.new("Beam")
-		beam.Name = "CosmicPillar"
-		beam.Attachment0 = beamBot
-		beam.Attachment1 = beamTop
-		beam.FaceCamera = true
-		beam.LightEmission = 1
-		beam.LightInfluence = 0
-		beam.Width0 = 2.6 * r
-		beam.Width1 = 0.85 * r
-		beam.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, cosmicBright),
-			ColorSequenceKeypoint.new(0.5, cosmicNeon),
-			ColorSequenceKeypoint.new(1, cyanStar),
-		})
-		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.52),
-			NumberSequenceKeypoint.new(0.45, 0.66),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		beam.Parent = body
-
-		-- Secondary bright inner core beam for extra cosmic punch
-		local innerBeam = Instance.new("Beam")
-		innerBeam.Name = "CosmicPillarCore"
-		innerBeam.Attachment0 = beamBot
-		innerBeam.Attachment1 = beamTop
-		innerBeam.FaceCamera = true
-		innerBeam.LightEmission = 1
-		innerBeam.LightInfluence = 0
-		innerBeam.Width0 = 1.1 * r
-		innerBeam.Width1 = 0.28 * r
-		innerBeam.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
-			ColorSequenceKeypoint.new(0.6, cosmicNeon),
-			ColorSequenceKeypoint.new(1, pinkNeon),
-		})
-		innerBeam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.45),
-			NumberSequenceKeypoint.new(0.5, 0.65),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		innerBeam.Parent = body
-
-		-- Floating starry cosmic particles
-		local stardust = Instance.new("ParticleEmitter")
-		stardust.Name = "CosmicStardustAura"
-		stardust.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
-			ColorSequenceKeypoint.new(0.35, cyanStar),
-			ColorSequenceKeypoint.new(0.7, cosmicNeon),
-			ColorSequenceKeypoint.new(1, cosmicBright),
-		})
-		stardust.LightEmission = 1
-		stardust.Rate = 32
-		stardust.Lifetime = NumberRange.new(1.3, 2.4)
-		stardust.Speed = NumberRange.new(2.8, 6.2)
-		stardust.EmissionDirection = Enum.NormalId.Top
-		stardust.SpreadAngle = Vector2.new(42, 42)
-		stardust.Acceleration = Vector3.new(0, 3.0, 0)
-		stardust.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.62 * r),
-			NumberSequenceKeypoint.new(0.55, 0.42 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		stardust.Parent = body
+		addLight(body, cosmicNeon, 22 * r, 2.0)
+		addMinimalistAura(
+			body,
+			"CosmicStardustAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+				ColorSequenceKeypoint.new(0.35, cyanStar),
+				ColorSequenceKeypoint.new(0.7, cosmicNeon),
+				ColorSequenceKeypoint.new(1, cosmicBright),
+			}),
+			14,
+			false
+		)
 	end
 end
 
@@ -1642,16 +1497,7 @@ function MeteorVisuals.Build(zone: number, id: number, scale: number, withEffect
 
 	if withEffects and cfg.HasParticles then
 		addLight(body, cfg.AccentColor, 10 * scale, 1.2)
-		local emitter = Instance.new("ParticleEmitter")
-		emitter.Name = "Sparkle"
-		emitter.Color = ColorSequence.new(cfg.AccentColor)
-		emitter.LightEmission = 1
-		emitter.Rate = 10
-		emitter.Lifetime = NumberRange.new(1, 2)
-		emitter.Speed = NumberRange.new(1, 3)
-		emitter.SpreadAngle = Vector2.new(180, 180)
-		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5 * scale), NumberSequenceKeypoint.new(1, 0) })
-		emitter.Parent = body
+		addMinimalistAura(body, "Sparkle", ColorSequence.new(cfg.AccentColor), 8, false)
 	end
 	return model
 end

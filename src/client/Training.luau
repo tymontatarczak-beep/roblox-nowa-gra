@@ -380,29 +380,8 @@ function Training.Init()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "TrainingGui"
 	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
-
-	-- Subtle bottom hint shown ONLY while training (positioned well above the pickaxe bar & DROP button)
-	local hintLabel = Instance.new("TextLabel")
-	hintLabel.Name = "StopHint"
-	hintLabel.AnchorPoint = Vector2.new(0.5, 1)
-	hintLabel.Position = UDim2.new(0.5, 0, 1, -115)
-	hintLabel.Size = UDim2.fromOffset(320, 32)
-	hintLabel.BackgroundTransparency = 1
-	hintLabel.Font = Enum.Font.FredokaOne
-	hintLabel.TextSize = 20
-	hintLabel.Text = "Press SPACE to stop"
-	hintLabel.TextColor3 = Color3.fromRGB(245, 245, 255)
-	hintLabel.TextTransparency = 0.15
-	hintLabel.Visible = false
-	hintLabel.Parent = gui
-
-	local hintStroke = Instance.new("UIStroke")
-	hintStroke.Color = Color3.fromRGB(14, 14, 22)
-	hintStroke.Thickness = 2.5
-	hintStroke.Transparency = 0.25
-	hintStroke.LineJoinMode = Enum.LineJoinMode.Round
-	hintStroke.Parent = hintLabel
 
 	local isLocalTraining = false
 	local sessionToken = 0
@@ -505,7 +484,6 @@ function Training.Init()
 			return
 		end
 		isLocalTraining = nowTraining
-		hintLabel.Visible = nowTraining
 		sessionToken += 1
 		local myToken = sessionToken
 
@@ -529,13 +507,34 @@ function Training.Init()
 	localPlayer:GetAttributeChangedSignal("IsTraining"):Connect(updateLocalTrainingState)
 	updateLocalTrainingState()
 
-	-- Exit training on SPACE (desktop) or JumpRequest (mobile/gamepad)
+	-- Exit training on JumpRequest (mobile jump button / gamepad / PC), SPACE, or Humanoid.Jump state
 	local function requestStop()
 		if not isLocalTraining then
 			return
 		end
 		RigPoseController.RestorePlayer(localPlayer)
 		stopRemote:FireServer()
+	end
+
+	local jumpPropConn: RBXScriptConnection? = nil
+	local function hookCharacterJump(character: Model)
+		if jumpPropConn then
+			jumpPropConn:Disconnect()
+			jumpPropConn = nil
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
+		if humanoid and humanoid:IsA("Humanoid") then
+			jumpPropConn = humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
+				if humanoid.Jump and isLocalTraining then
+					requestStop()
+				end
+			end)
+		end
+	end
+
+	localPlayer.CharacterAdded:Connect(hookCharacterJump)
+	if localPlayer.Character then
+		task.spawn(hookCharacterJump, localPlayer.Character)
 	end
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)

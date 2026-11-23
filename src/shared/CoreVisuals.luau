@@ -77,6 +77,43 @@ local function addLight(parent: Instance, color: Color3, range: number, brightne
 	return light
 end
 
+-- Subtle minimalist particle aura (delicate luminous sparkles drifting/falling softly around the orb)
+local function addMinimalistAura(
+	parent: Instance,
+	name: string,
+	colorSeq: ColorSequence,
+	rate: number,
+	floatUp: boolean?
+): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = name
+	emitter.Color = colorSeq
+	emitter.LightEmission = 0.9
+	emitter.LightInfluence = 0
+	emitter.Rate = math.clamp(rate, 6, 14)
+	emitter.Lifetime = NumberRange.new(1.2, 2.0)
+	emitter.Speed = NumberRange.new(0.35, 0.95)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Drag = 1.6
+	emitter.Acceleration = if floatUp then Vector3.new(0, 0.45, 0) else Vector3.new(0, -0.55, 0)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.14),
+		NumberSequenceKeypoint.new(0.65, 0.08),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.2, 0.2),
+		NumberSequenceKeypoint.new(0.75, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Shape = Enum.ParticleEmitterShape.Sphere
+	emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	emitter.Parent = parent
+	return emitter
+end
+
 -- ============================================================================
 -- DEDICATED ZONE 1 CORE BUILDERS
 -- ============================================================================
@@ -139,25 +176,16 @@ coreBuilders.AquaCrystal = function(coreModel, r, withEffects)
 	makeWedge(coreModel, Vector3.new(0.46 * r, 0.58 * r, 0.46 * r), CFrame.new(0, 0.66 * r, 0) * A(0.1, 0.4, -0.1), rgb(168, 250, 255), M.Neon, 0.08)
 	if withEffects then
 		addLight(main, rgb(68, 210, 255), 10.5 * r, 1.35)
-		local bubbles = Instance.new("ParticleEmitter")
-		bubbles.Name = "CoreBubbles"
-		bubbles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(175, 248, 255)),
-			ColorSequenceKeypoint.new(1, rgb(62, 190, 255)),
-		})
-		bubbles.LightEmission = 0.85
-		bubbles.Rate = 7
-		bubbles.Lifetime = NumberRange.new(0.7, 1.25)
-		bubbles.Speed = NumberRange.new(1.4, 2.8)
-		bubbles.EmissionDirection = Enum.NormalId.Top
-		bubbles.SpreadAngle = Vector2.new(30, 30)
-		bubbles.Acceleration = Vector3.new(0, 2.5, 0)
-		bubbles.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.18 * r),
-			NumberSequenceKeypoint.new(0.7, 0.24 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		bubbles.Parent = main
+		addMinimalistAura(
+			main,
+			"CoreBubbles",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(175, 248, 255)),
+				ColorSequenceKeypoint.new(1, rgb(62, 190, 255)),
+			}),
+			7,
+			true
+		)
 	end
 	return main
 end
@@ -186,23 +214,17 @@ coreBuilders.AmethystGeode = function(coreModel, r, withEffects)
 
 	if withEffects then
 		addLight(main, rgb(195, 75, 255), 11.5 * r, 1.5)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "AmethystSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 170, 255)),
-			ColorSequenceKeypoint.new(0.5, rgb(195, 72, 255)),
-			ColorSequenceKeypoint.new(1, rgb(128, 42, 235)),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 14
-		sparks.Lifetime = NumberRange.new(0.55, 1.1)
-		sparks.Speed = NumberRange.new(1.6, 3.6)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.34 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = main
+		addMinimalistAura(
+			main,
+			"AmethystSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 170, 255)),
+				ColorSequenceKeypoint.new(0.5, rgb(195, 72, 255)),
+				ColorSequenceKeypoint.new(1, rgb(128, 42, 235)),
+			}),
+			9,
+			false
+		)
 	end
 	return main
 end
@@ -225,23 +247,17 @@ coreBuilders.SolarRelic = function(coreModel, r, withEffects)
 
 	if withEffects then
 		addLight(main, rgb(255, 212, 60), 13.5 * r, 1.7)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "SolarSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 255, 215)),
-			ColorSequenceKeypoint.new(0.5, rgb(255, 212, 48)),
-			ColorSequenceKeypoint.new(1, rgb(255, 155, 25)),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 18
-		sparks.Lifetime = NumberRange.new(0.65, 1.35)
-		sparks.Speed = NumberRange.new(1.8, 4.2)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.42 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = main
+		addMinimalistAura(
+			main,
+			"SolarSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 215)),
+				ColorSequenceKeypoint.new(0.5, rgb(255, 212, 48)),
+				ColorSequenceKeypoint.new(1, rgb(255, 155, 25)),
+			}),
+			11,
+			false
+		)
 	end
 	return main
 end
@@ -345,23 +361,16 @@ coreBuilders.MummyGobbler = function(coreModel, r, withEffects)
 
 	if withEffects then
 		addLight(main, eyeCyan, 10.5 * r, 1.35)
-		local motes = Instance.new("ParticleEmitter")
-		motes.Name = "CoreMummyMotes"
-		motes.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(210, 252, 255)),
-			ColorSequenceKeypoint.new(1, eyeCyan),
-		})
-		motes.LightEmission = 0.9
-		motes.Rate = 7
-		motes.Lifetime = NumberRange.new(0.7, 1.25)
-		motes.Speed = NumberRange.new(1.2, 2.5)
-		motes.EmissionDirection = Enum.NormalId.Top
-		motes.SpreadAngle = Vector2.new(35, 35)
-		motes.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.2 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		motes.Parent = main
+		addMinimalistAura(
+			main,
+			"CoreMummyMotes",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(210, 252, 255)),
+				ColorSequenceKeypoint.new(1, eyeCyan),
+			}),
+			7,
+			true
+		)
 	end
 	return main
 end
@@ -398,23 +407,17 @@ coreBuilders.PharaohGobbler = function(coreModel, r, withEffects)
 
 	if withEffects then
 		addLight(main, neonGold, 11.5 * r, 1.5)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "PharaohOrbSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 252, 200)),
-			ColorSequenceKeypoint.new(0.6, royalGold),
-			ColorSequenceKeypoint.new(1, turquoiseNeon),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 14
-		sparks.Lifetime = NumberRange.new(0.55, 1.1)
-		sparks.Speed = NumberRange.new(1.5, 3.4)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.32 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = main
+		addMinimalistAura(
+			main,
+			"PharaohOrbSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 252, 200)),
+				ColorSequenceKeypoint.new(0.6, royalGold),
+				ColorSequenceKeypoint.new(1, turquoiseNeon),
+			}),
+			9,
+			false
+		)
 	end
 	return main
 end
@@ -448,23 +451,17 @@ coreBuilders.SolarSphinx = function(coreModel, r, withEffects)
 
 	if withEffects then
 		addLight(main, solarGold, 14 * r, 1.8)
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Name = "SolarSphinxOrbSparks"
-		sparks.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, solarWhite),
-			ColorSequenceKeypoint.new(0.5, solarGold),
-			ColorSequenceKeypoint.new(1, solarFire),
-		})
-		sparks.LightEmission = 1
-		sparks.Rate = 18
-		sparks.Lifetime = NumberRange.new(0.65, 1.35)
-		sparks.Speed = NumberRange.new(1.8, 4.2)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.42 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sparks.Parent = main
+		addMinimalistAura(
+			main,
+			"SolarSphinxOrbSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, solarWhite),
+				ColorSequenceKeypoint.new(0.5, solarGold),
+				ColorSequenceKeypoint.new(1, solarFire),
+			}),
+			11,
+			false
+		)
 	end
 	return main
 end
@@ -525,26 +522,19 @@ coreBuilders.NebulaGobbler = function(coreModel, r, withEffects)
 	end
 
 	if withEffects then
-		addLight(main, cosmicNeon, 16 * r, 2.1)
-		local stardust = Instance.new("ParticleEmitter")
-		stardust.Name = "CosmicOrbStardust"
-		stardust.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, pureWhite),
-			ColorSequenceKeypoint.new(0.35, cyanStar),
-			ColorSequenceKeypoint.new(0.7, cosmicNeon),
-			ColorSequenceKeypoint.new(1, cosmicShell),
-		})
-		stardust.LightEmission = 1
-		stardust.Rate = 24
-		stardust.Lifetime = NumberRange.new(0.65, 1.35)
-		stardust.Speed = NumberRange.new(1.8, 4.4)
-		stardust.SpreadAngle = Vector2.new(180, 180)
-		stardust.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.42 * r),
-			NumberSequenceKeypoint.new(0.6, 0.24 * r),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		stardust.Parent = main
+		addLight(main, cosmicNeon, 15 * r, 1.85)
+		addMinimalistAura(
+			main,
+			"CosmicOrbStardust",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.35, cyanStar),
+				ColorSequenceKeypoint.new(0.7, cosmicNeon),
+				ColorSequenceKeypoint.new(1, cosmicShell),
+			}),
+			13,
+			false
+		)
 	end
 	return main
 end
@@ -589,16 +579,7 @@ function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffe
 	)
 	if withEffects and cfg.HasParticles then
 		addLight(primary, cfg.AccentColor, 9 * r, 1.2)
-		local emitter = Instance.new("ParticleEmitter")
-		emitter.Name = "CoreSparkle"
-		emitter.Color = ColorSequence.new(cfg.AccentColor)
-		emitter.LightEmission = 1
-		emitter.Rate = 10
-		emitter.Lifetime = NumberRange.new(0.6, 1.2)
-		emitter.Speed = NumberRange.new(1, 2.5)
-		emitter.SpreadAngle = Vector2.new(180, 180)
-		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35 * r), NumberSequenceKeypoint.new(1, 0) })
-		emitter.Parent = primary
+		addMinimalistAura(primary, "CoreSparkle", ColorSequence.new(cfg.AccentColor), 8, false)
 	end
 	coreModel.PrimaryPart = primary
 	return coreModel
