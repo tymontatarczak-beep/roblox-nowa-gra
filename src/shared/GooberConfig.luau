@@ -100,6 +100,29 @@ function GooberConfig.CalculateCashPerSec(zoneIndex: number, rarity: MeteorConfi
 	return math.max(1, math.round(base * zoneMult * sizeMult))
 end
 
+-- Maps SizeLevel (1..1000) directly to display weight in Kg (e.g. 420Kg).
+function GooberConfig.CalculateWeightKg(sizeLevel: number): number
+	return math.clamp(math.round(sizeLevel), 1, 1000)
+end
+
+-- Server-authoritative sell value:
+--   Goober: exactly 20 seconds of its CashPerSec (floor(cashPerSec * 20))
+--   Core / Egg: x5 of estimated base CashPerSec (minimum $5)
+function GooberConfig.CalculateSellPrice(
+	itemKind: string,
+	zoneIndex: number,
+	rarity: MeteorConfig.Rarity,
+	sizeLevel: number,
+	cashPerSec: number?
+): number
+	if itemKind == "Goober" then
+		local cps = cashPerSec or GooberConfig.CalculateCashPerSec(zoneIndex, rarity, sizeLevel)
+		return math.max(1, math.floor(cps * 20))
+	end
+	local estimatedCps = GooberConfig.CalculateCashPerSec(zoneIndex, rarity, sizeLevel)
+	return math.max(5, math.floor(estimatedCps * 5))
+end
+
 -- ============================================================================
 -- PRIMITIVE HELPERS
 -- ============================================================================

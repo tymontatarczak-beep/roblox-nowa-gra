@@ -33,6 +33,8 @@ export type ClientInventoryItem = {
 	Rarity: MeteorConfig.Rarity,
 	Name: string?,
 	CashPerSec: number?,
+	WeightKg: number,
+	SellPrice: number,
 }
 
 local MAX_ITEMS = 24
@@ -76,7 +78,7 @@ local function cloneList(list: { CoreItem }): { CoreItem }
 	return copy
 end
 
--- Client payload intentionally strips SizeLevel so size numbers are never exposed in UI.
+-- Client payload strips raw SizeLevel, exposing derived WeightKg and SellPrice for the Sell Shop.
 local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
 	local copy: { ClientInventoryItem } = table.create(#list)
 	for i, item in list do
@@ -89,6 +91,8 @@ local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
 			Rarity = item.Rarity,
 			Name = item.Name,
 			CashPerSec = item.CashPerSec,
+			WeightKg = GooberConfig.CalculateWeightKg(item.SizeLevel),
+			SellPrice = GooberConfig.CalculateSellPrice(item.ItemKind, item.ZoneIndex, item.Rarity, item.SizeLevel, item.CashPerSec),
 		}
 	end
 	return copy
@@ -222,6 +226,32 @@ function CoreInventory.RemoveGooberById(player: Player, gooberId: string): CoreI
 		end
 	end
 	return nil
+end
+
+-- Removes multiple deduplicated items matching expectedKind in a single pass and syncs once.
+function CoreInventory.RemoveBatchByIds(player: Player, itemIds: { string }, expectedKind: ItemKind): { CoreItem }
+	local wantSet: { [string]: boolean } = {}
+	for _, id in itemIds do
+		if type(id) == "string" and id ~= "" then
+			wantSet[id] = true
+		end
+	end
+
+	local list = getOrCreateList(player)
+	local removed: { CoreItem } = {}
+	for i = #list, 1, -1 do
+		local item = list[i]
+		if wantSet[item.Id] and item.ItemKind == expectedKind then
+			wantSet[item.Id] = nil
+			table.insert(removed, item)
+			table.remove(list, i)
+		end
+	end
+
+	if #removed > 0 then
+		CoreInventory.Sync(player)
+	end
+	return removed
 end
 
 -- Restores a previously placed Goober back into inventory, preserving its exact Id and stats.

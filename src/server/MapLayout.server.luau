@@ -794,83 +794,251 @@ local function buildFuseMachine(parent: Instance, pos: Vector3, faceDir: Vector3
 	model.Parent = parent
 end
 
--- 2 & 3. Wooden market stall (SellShop / UpgradeShop): 4 posts, horizontal counter, slanted striped awning, ground glow & BillboardGui
-local function buildMarketStall(
-	parent: Instance,
-	name: string,
-	pos: Vector3,
-	faceDir: Vector3,
-	titleText: string,
-	titleColor: Color3,
-	stripeA: Color3,
-	stripeB: Color3,
-	glowColor: Color3
-)
+-- Candy 3D Sell Shop stall: green-and-gold theme, green-white striped awning, blocky candy seller NPC,
+-- spinning 3D cash & gold coin stack above roof, outlined "💰 SELL SHOP" sign, and glowing SellShopPad.
+local function buildSellShopStall(parent: Instance, pos: Vector3, faceDir: Vector3)
 	local model = Instance.new("Model")
-	model.Name = name
+	model.Name = "SellShop"
 	local o = CFrame.lookAt(pos, pos + faceDir) -- local -Z = front toward courtyard
 
-	local woodMain = rgb(186, 126, 70)
-	local woodDark = rgb(146, 94, 48)
-	local woodLight = rgb(212, 152, 92)
+	local pillarGreen = rgb(36, 174, 72)
+	local counterBody = rgb(24, 128, 54)
+	local counterTop = rgb(238, 255, 240)
+	local goldTrim = rgb(255, 206, 48)
+	local stripeGreen = rgb(58, 214, 72)
+	local stripeWhite = rgb(255, 255, 255)
+	local neonLime = rgb(92, 255, 72)
+	local neonEmerald = rgb(38, 224, 92)
 
-	-- 4 wooden corner posts (seated solidly at Y = 0)
+	-- 4 candy pillars (seated solidly at Y = 0)
 	local postCoords = {
-		{ "PostFrontLeft", 5.2, -2.1 },
-		{ "PostFrontRight", -5.2, -2.1 },
-		{ "PostBackLeft", 5.2, 2.3 },
-		{ "PostBackRight", -5.2, 2.3 },
+		{ "PostFrontLeft", 5.4, -2.1 },
+		{ "PostFrontRight", -5.4, -2.1 },
+		{ "PostBackLeft", 5.4, 2.4 },
+		{ "PostBackRight", -5.4, 2.4 },
 	}
 	for _, pc in postCoords do
-		makePart(model, pc[1] :: string, Vector3.new(0.85, 8.8, 0.85), o * CFrame.new(pc[2] :: number, 4.4, pc[3] :: number), woodDark, M.SmoothPlastic)
+		makePart(model, pc[1] :: string, Vector3.new(0.95, 9.0, 0.95), o * CFrame.new(pc[2] :: number, 4.5, pc[3] :: number), pillarGreen, M.SmoothPlastic)
+		makePart(model, (pc[1] :: string) .. "Base", Vector3.new(1.3, 0.55, 1.3), o * CFrame.new(pc[2] :: number, 0.275, pc[3] :: number), goldTrim, M.SmoothPlastic)
 	end
 
-	-- Horizontal counter + overhanging tabletop + side/back planks
-	local counter = makePart(model, "Counter", Vector3.new(10.8, 3.1, 2.8), o * CFrame.new(0, 1.55, -1.2), woodMain, M.SmoothPlastic)
-	makePart(model, "CounterTop", Vector3.new(11.6, 0.45, 3.5), o * CFrame.new(0, 3.325, -1.35), woodLight, M.SmoothPlastic)
-	makePart(model, "CounterTrim", Vector3.new(11.1, 0.35, 0.3), o * CFrame.new(0, 2.55, -2.68), woodDark, M.SmoothPlastic)
-	makePart(model, "BackRail", Vector3.new(10.4, 2.2, 0.45), o * CFrame.new(0, 1.1, 2.3), woodMain, M.SmoothPlastic)
-	makePart(model, "TopCrossFront", Vector3.new(11.2, 0.55, 0.55), o * CFrame.new(0, 8.55, -2.1), woodDark, M.SmoothPlastic)
-	makePart(model, "TopCrossBack", Vector3.new(11.2, 0.55, 0.55), o * CFrame.new(0, 9.25, 2.3), woodDark, M.SmoothPlastic)
+	-- Candy green-and-gold counter + crisp mint-white top + golden trim + neon lime strip
+	local counter = makePart(model, "Counter", Vector3.new(11.2, 3.1, 2.9), o * CFrame.new(0, 1.55, -1.2), counterBody, M.SmoothPlastic)
+	makePart(model, "CounterTop", Vector3.new(12.2, 0.5, 3.6), o * CFrame.new(0, 3.35, -1.35), counterTop, M.SmoothPlastic)
+	makePart(model, "CounterTrim", Vector3.new(11.6, 0.36, 0.32), o * CFrame.new(0, 2.55, -2.72), goldTrim, M.SmoothPlastic)
+	local neonBar = makePart(model, "CounterNeon", Vector3.new(10.6, 0.22, 0.24), o * CFrame.new(0, 1.35, -2.70), neonLime, M.Neon)
+	neonBar.CanCollide = false
+	makePart(model, "BackRail", Vector3.new(10.8, 2.3, 0.48), o * CFrame.new(0, 1.15, 2.4), counterBody, M.SmoothPlastic)
+	makePart(model, "TopCrossFront", Vector3.new(11.6, 0.58, 0.58), o * CFrame.new(0, 8.75, -2.1), pillarGreen, M.SmoothPlastic)
+	makePart(model, "TopCrossBack", Vector3.new(11.6, 0.58, 0.58), o * CFrame.new(0, 9.45, 2.4), pillarGreen, M.SmoothPlastic)
 
-	-- Slanted bold striped awning (8 separate SmoothPlastic blocks) + front hanging valance
-	local awningWidth = 13.2
+	-- Slanted green-and-white striped awning (8 SmoothPlastic stripes) + hanging valance
+	local awningWidth = 13.8
 	local stripes = 8
 	local stripeW = awningWidth / stripes
 	for i = 0, stripes - 1 do
-		local color = if i % 2 == 0 then stripeA else stripeB
+		local color = if i % 2 == 0 then stripeGreen else stripeWhite
 		local lx = -awningWidth / 2 + stripeW / 2 + i * stripeW
 		makePart(
 			model,
 			"AwningStripe_" .. (i + 1),
-			Vector3.new(stripeW, 0.55, 7.6),
-			o * CFrame.new(lx, 9.45, -0.3) * CFrame.Angles(math.rad(-11), 0, 0),
+			Vector3.new(stripeW, 0.58, 7.8),
+			o * CFrame.new(lx, 9.65, -0.3) * CFrame.Angles(math.rad(-11), 0, 0),
 			color,
 			M.SmoothPlastic
 		)
 		makePart(
 			model,
 			"AwningValance_" .. (i + 1),
-			Vector3.new(stripeW, 1.25, 0.32),
-			o * CFrame.new(lx, 8.2, -4.1),
+			Vector3.new(stripeW, 1.3, 0.34),
+			o * CFrame.new(lx, 8.35, -4.2),
 			color,
 			M.SmoothPlastic
 		)
 	end
 
-	-- Flat glowing neon circle on the ground at Y = 0.2 (CanCollide = false)
-	buildGroundGlowCircle(model, o * CFrame.new(0, 0, -2.6), 14.2, glowColor)
+	-- Blocky candy seller NPC behind the counter (animated gently on client)
+	local npc = Instance.new("Model")
+	npc.Name = "SellerNPC"
+	local npcOrigin = o * CFrame.new(0, 0, 0.85) -- behind counter, facing -Z (courtyard)
+	local skinColor = rgb(255, 218, 178)
+	local shirtColor = rgb(44, 198, 78)
+	local apronColor = rgb(250, 255, 248)
+	local capColor = rgb(46, 206, 74)
+	local capBrimColor = rgb(24, 142, 54)
+	local eyeBlack = rgb(16, 16, 22)
+	local eyeWhite = rgb(255, 255, 255)
 
-	-- Floating BillboardGui above the stall
-	local anchor = makePart(model, "LabelAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 11.2, -0.8), woodMain, M.SmoothPlastic)
-	anchor.Transparency = 1
-	anchor.CanCollide = false
-	anchor.CanQuery = false
-	anchor.CanTouch = false
+	local torso = makePart(npc, "Torso", Vector3.new(2.1, 2.2, 1.2), npcOrigin * CFrame.new(0, 3.1, 0), shirtColor, M.SmoothPlastic)
+	makePart(npc, "Apron", Vector3.new(1.5, 1.85, 0.16), npcOrigin * CFrame.new(0, 2.95, -0.62), apronColor, M.SmoothPlastic)
+	makePart(npc, "ApronPocket", Vector3.new(0.95, 0.55, 0.08), npcOrigin * CFrame.new(0, 2.55, -0.71), goldTrim, M.SmoothPlastic)
+	makePart(npc, "LegLeft", Vector3.new(0.85, 2.0, 0.95), npcOrigin * CFrame.new(0.52, 1.0, 0), rgb(38, 86, 56), M.SmoothPlastic)
+	makePart(npc, "LegRight", Vector3.new(0.85, 2.0, 0.95), npcOrigin * CFrame.new(-0.52, 1.0, 0), rgb(38, 86, 56), M.SmoothPlastic)
+	makePart(npc, "ArmLeft", Vector3.new(0.78, 1.9, 0.82), npcOrigin * CFrame.new(1.48, 3.25, -0.18) * CFrame.Angles(math.rad(-22), 0, math.rad(8)), skinColor, M.SmoothPlastic)
+	makePart(npc, "ArmRight", Vector3.new(0.78, 1.9, 0.82), npcOrigin * CFrame.new(-1.48, 3.25, -0.18) * CFrame.Angles(math.rad(-22), 0, math.rad(-8)), skinColor, M.SmoothPlastic)
 
-	local bbWidth = if #titleText > 8 then 16 else 10
-	local bb = makeFloatingBillboard(anchor, "ShopBillboard", 1.8, UDim2.fromScale(bbWidth, 3.2))
-	addOutlinedText(bb, titleText, titleColor, Enum.Font.FredokaOne, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 5)
+	local head = makePart(npc, "Head", Vector3.new(1.85, 1.85, 1.85), npcOrigin * CFrame.new(0, 5.18, 0), skinColor, M.SmoothPlastic)
+	-- Cute black eyes with white sparkle highlights (on -Z face)
+	makePart(npc, "EyeLeft", Vector3.new(0.28, 0.34, 0.12), npcOrigin * CFrame.new(0.42, 5.26, -0.92), eyeBlack, M.SmoothPlastic)
+	makePart(npc, "EyeRight", Vector3.new(0.28, 0.34, 0.12), npcOrigin * CFrame.new(-0.42, 5.26, -0.92), eyeBlack, M.SmoothPlastic)
+	makePart(npc, "EyeGlintLeft", Vector3.new(0.11, 0.11, 0.08), npcOrigin * CFrame.new(0.47, 5.36, -0.97), eyeWhite, M.Neon)
+	makePart(npc, "EyeGlintRight", Vector3.new(0.11, 0.11, 0.08), npcOrigin * CFrame.new(-0.37, 5.36, -0.97), eyeWhite, M.Neon)
+	makePart(npc, "BlushLeft", Vector3.new(0.26, 0.14, 0.08), npcOrigin * CFrame.new(0.64, 4.98, -0.92), rgb(255, 138, 168), M.SmoothPlastic)
+	makePart(npc, "BlushRight", Vector3.new(0.26, 0.14, 0.08), npcOrigin * CFrame.new(-0.64, 4.98, -0.92), rgb(255, 138, 168), M.SmoothPlastic)
+	makePart(npc, "Smile", Vector3.new(0.48, 0.12, 0.08), npcOrigin * CFrame.new(0, 4.86, -0.92), eyeBlack, M.SmoothPlastic)
+
+	-- Green seller cap with visor & golden emblem
+	makePart(npc, "CapCrown", Vector3.new(2.02, 0.72, 2.02), npcOrigin * CFrame.new(0, 6.32, 0.04), capColor, M.SmoothPlastic)
+	makePart(npc, "CapBrim", Vector3.new(2.06, 0.24, 1.05), npcOrigin * CFrame.new(0, 6.02, -1.18), capBrimColor, M.SmoothPlastic)
+	makePart(npc, "CapBadge", Vector3.new(0.42, 0.42, 0.16), npcOrigin * CFrame.new(0, 6.36, -0.98), goldTrim, M.Neon)
+
+	for _, desc in npc:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
+	npc.PrimaryPart = torso
+	npc.Parent = model
+	head.Name = "Head"
+
+	-- Spinning 3D stack of banknotes & golden coins mounted above the roof (animated on client)
+	local cashStack = Instance.new("Model")
+	cashStack.Name = "RoofCashStack"
+	local stackOrigin = o * CFrame.new(0, 13.6, -0.4)
+	local billGreen = rgb(62, 218, 86)
+	local billDark = rgb(34, 168, 58)
+	local billBand = rgb(255, 224, 72)
+	local coinGold = rgb(255, 206, 38)
+	local coinGlow = rgb(255, 236, 108)
+
+	local stackCore = makePart(cashStack, "StackCore", Vector3.new(3.6, 0.52, 1.9), stackOrigin * CFrame.new(0, -0.55, 0), billGreen, M.SmoothPlastic)
+	makePart(cashStack, "BillBand1", Vector3.new(0.75, 0.58, 1.98), stackOrigin * CFrame.new(0, -0.55, 0), billBand, M.SmoothPlastic)
+
+	makePart(cashStack, "BillLayer2", Vector3.new(3.6, 0.52, 1.9), stackOrigin * CFrame.new(0.1, 0.02, 0) * CFrame.Angles(0, math.rad(14), 0), billDark, M.SmoothPlastic)
+	makePart(cashStack, "BillBand2", Vector3.new(0.75, 0.58, 1.98), stackOrigin * CFrame.new(0.1, 0.02, 0) * CFrame.Angles(0, math.rad(14), 0), billBand, M.SmoothPlastic)
+
+	makePart(cashStack, "BillLayer3", Vector3.new(3.6, 0.52, 1.9), stackOrigin * CFrame.new(-0.08, 0.58, 0) * CFrame.Angles(0, math.rad(-10), 0), billGreen, M.SmoothPlastic)
+	makePart(cashStack, "BillBand3", Vector3.new(0.75, 0.58, 1.98), stackOrigin * CFrame.new(-0.08, 0.58, 0) * CFrame.Angles(0, math.rad(-10), 0), billBand, M.SmoothPlastic)
+
+	-- Stacked chunky golden coins next to & on top of the banknote bundles
+	local coinOffsets = {
+		{ x = 1.65, y = -0.58, z = 0.72, d = 1.35 },
+		{ x = 1.65, y = -0.22, z = 0.72, d = 1.35 },
+		{ x = 1.65, y = 0.14, z = 0.72, d = 1.35 },
+		{ x = -1.55, y = -0.58, z = -0.68, d = 1.25 },
+		{ x = -1.55, y = -0.22, z = -0.68, d = 1.25 },
+		{ x = 0.35, y = 1.06, z = 0.12, d = 1.45 },
+		{ x = 0.35, y = 1.44, z = 0.12, d = 1.45 },
+	}
+	for idx, c in coinOffsets do
+		local coin = makePart(
+			cashStack,
+			"GoldCoin_" .. idx,
+			Vector3.new(0.32, c.d, c.d),
+			stackOrigin * CFrame.new(c.x, c.y, c.z) * CFrame.Angles(0, 0, math.pi / 2),
+			if idx >= 6 then coinGlow else coinGold,
+			if idx >= 6 then M.Neon else M.SmoothPlastic
+		)
+		coin.Shape = Enum.PartType.Cylinder
+	end
+
+	-- Upright glowing gold coin crown at the top
+	local topCoin = makePart(
+		cashStack,
+		"TopGoldCoin",
+		Vector3.new(0.28, 1.65, 1.65),
+		stackOrigin * CFrame.new(-0.55, 1.65, -0.15) * CFrame.Angles(0, math.rad(20), math.rad(16)),
+		coinGlow,
+		M.Neon
+	)
+	topCoin.Shape = Enum.PartType.Cylinder
+
+	for _, desc in cashStack:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
+	cashStack.PrimaryPart = stackCore
+	cashStack.Parent = model
+
+	-- Clean outlined floating sign above the spinning cash stack (NO dark box)
+	local signAnchor = makePart(model, "SignAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 17.6, -0.4), stripeGreen, M.SmoothPlastic)
+	signAnchor.Transparency = 1
+	signAnchor.CanCollide = false
+	signAnchor.CanQuery = false
+	signAnchor.CanTouch = false
+
+	local bb = makeFloatingBillboard(signAnchor, "ShopBillboard", 0.6, UDim2.fromScale(16.5, 3.6), 210)
+	addOutlinedText(bb, "💰 SELL SHOP", rgb(142, 255, 76), Enum.Font.FredokaOne, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 6)
+
+	-- Flat, low glowing neon-green trigger circle on the ground in front of the counter (zero Z-fighting)
+	local padCenterCf = o * CFrame.new(0, 0, -6.6)
+	local outerH = 0.14
+	local outerRing = makePart(
+		model,
+		"SellShopPadOuter",
+		Vector3.new(outerH, 10.6, 10.6),
+		padCenterCf * CFrame.new(0, 0.04 + outerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		neonEmerald,
+		M.Neon
+	)
+	outerRing.Shape = Enum.PartType.Cylinder
+	outerRing.Transparency = 0.12
+	outerRing.CanCollide = false
+	outerRing.CanQuery = false
+	outerRing.CanTouch = false
+
+	local innerH = 0.12
+	local pad = makePart(
+		model,
+		"SellShopPad",
+		Vector3.new(innerH, 8.6, 8.6),
+		padCenterCf * CFrame.new(0, 0.10 + innerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		neonLime,
+		M.Neon
+	)
+	pad.Shape = Enum.PartType.Cylinder
+	pad.Transparency = 0.28
+	pad.CanCollide = false
+	pad.CanQuery = false
+	pad.CanTouch = false
+
+	local padLight = Instance.new("PointLight")
+	padLight.Color = neonLime
+	padLight.Brightness = 1.6
+	padLight.Range = 14
+	padLight.Parent = pad
+
+	-- Gentle upward green sparkles around the glowing pad (default built-in texture, zero rbxassetid)
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Name = "PadSparkles"
+	sparkles.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, neonEmerald),
+		ColorSequenceKeypoint.new(0.5, neonLime),
+		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+	})
+	sparkles.LightEmission = 1
+	sparkles.LightInfluence = 0
+	sparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0.6, 0.30),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparkles.Lifetime = NumberRange.new(0.9, 1.5)
+	sparkles.Rate = 12
+	sparkles.Speed = NumberRange.new(1.8, 3.2)
+	sparkles.EmissionDirection = Enum.NormalId.Right -- Cylinder local +X points world +Y after Z=90deg rotation
+	sparkles.SpreadAngle = Vector2.new(18, 18)
+	sparkles.Parent = pad
 
 	model.PrimaryPart = counter
 	model.Parent = parent
@@ -1543,17 +1711,7 @@ local function buildSpawnZone()
 	local faceCourtyard = Vector3.new(0, 0, 1)
 	-- Left side of entrance (left cliff -> gate): FuseMachine, SellShop
 	buildFuseMachine(folder, Vector3.new(-98.5, 0, -81.5), faceCourtyard)
-	buildMarketStall(
-		folder,
-		"SellShop",
-		Vector3.new(-74, 0, -80),
-		faceCourtyard,
-		"SELL",
-		rgb(255, 58, 68),
-		rgb(242, 56, 66),
-		rgb(255, 255, 255),
-		rgb(42, 238, 224)
-	)
+	buildSellShopStall(folder, Vector3.new(-66, 0, -79), faceCourtyard)
 	-- Right side of entrance (gate -> right cliff): PickaxeShop, GroupReward, MostMoneyLeaderboard
 	buildPickaxeShopStall(folder, Vector3.new(66, 0, -79), faceCourtyard)
 	buildGroupReward(folder, Vector3.new(89.5, 0, -79.5), faceCourtyard)
