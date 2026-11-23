@@ -457,7 +457,7 @@ local function playHatchSequence(
 	-- =========================================================================
 	spawnShatterEffects(coreCenter, deckTopY, rarityColor, math.min(endScale * 0.65, 1.8))
 
-	local hatchGooberScale = math.clamp(ZoneConfig.GetGooberVisualScale(sizeLevel), 0.48, 2.2) * 1.25
+	local hatchGooberScale = math.clamp(ZoneConfig.GetGooberVisualScale(sizeLevel, zoneIndex), 0.48, 2.6) * 1.25
 	local gooberModel = GooberConfig.BuildGoober(zoneIndex, meteorId, hatchGooberScale, true, meteorType)
 	gooberModel.Name = "HatchedGooberFX"
 	local gooberHalfH = recenterModel(gooberModel)

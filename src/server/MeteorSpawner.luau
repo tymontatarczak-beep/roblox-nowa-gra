@@ -260,13 +260,14 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 	local targetCf = model:GetPivot() + Vector3.new(0, groundY - (bbCf.Position.Y - bbSize.Y / 2), 0)
 	model:PivotTo(targetCf)
 
-	local maxHp = MeteorConfig.CalculateHP(zoneIdx, cfg.Rarity, sizeLevel)
-	local weightKg = ZoneConfig.CalculateWeightKg(sizeLevel, zoneIdx)
+	-- Meteors on every map always have base Size in 1..10,000 (ZoneWeightMult applies ONLY on Orb -> Gobbler hatch).
+	local baseSize = ZoneConfig.ClampSize(sizeLevel)
+	local maxHp = MeteorConfig.CalculateHP(zoneIdx, cfg.Rarity, baseSize)
 	model:SetAttribute("Zone", zoneIdx)
 	model:SetAttribute("MeteorId", cfg.Id)
 	model:SetAttribute("Rarity", cfg.Rarity)
-	model:SetAttribute("SizeLevel", sizeLevel)
-	model:SetAttribute("WeightKg", weightKg)
+	model:SetAttribute("SizeLevel", baseSize)
+	model:SetAttribute("WeightKg", baseSize)
 	model:SetAttribute("SizeMultiplier", visualScale)
 	model:SetAttribute("MaxHP", maxHp)
 	model:SetAttribute("HP", maxHp)

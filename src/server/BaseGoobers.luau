@@ -12,11 +12,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
+local BaseUpgradeConfig = require(Shared:WaitForChild("BaseUpgradeConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local HeldItem = require(script.Parent.HeldItem)
 local Remotes = require(script.Parent.Remotes)
-
-local MAX_BASE_GOOBERS = 10
 
 local GOOBER_BASE_SCALE = 1.32
 local PLOT_SAFE_MARGIN = 3.5
@@ -87,10 +86,12 @@ local function sendNoticeThrottled(player: Player, message: string)
 	noticeRemote:FireClient(player, message)
 end
 
-local function computePlotBounds(plot: Model): PlotBounds?
-	local cached = plotBoundsByModel[plot]
-	if cached and cached.Base.Parent then
-		return cached
+local function computePlotBounds(plot: Model, forceRefresh: boolean?): PlotBounds?
+	if not forceRefresh then
+		local cached = plotBoundsByModel[plot]
+		if cached and cached.Base.Parent then
+			return cached
+		end
 	end
 
 	local base = plot.PrimaryPart or plot:FindFirstChild("Base")
@@ -98,29 +99,50 @@ local function computePlotBounds(plot: Model): PlotBounds?
 		return nil
 	end
 
-	-- Plots are axis-aligned squares (42x42), so Base.Position +/- Base.Size * 0.5 gives exact world bounds.
+	-- Compute exact world-space AABB from all 4 local corners so rotated & lengthened plots are always accurate.
 	local halfX = base.Size.X * 0.5
 	local halfZ = base.Size.Z * 0.5
-	local cx = base.Position.X
-	local cz = base.Position.Z
+	local cf = base.CFrame
+	local c1 = cf:PointToWorldSpace(Vector3.new(-halfX, 0, -halfZ))
+	local c2 = cf:PointToWorldSpace(Vector3.new(halfX, 0, -halfZ))
+	local c3 = cf:PointToWorldSpace(Vector3.new(-halfX, 0, halfZ))
+	local c4 = cf:PointToWorldSpace(Vector3.new(halfX, 0, halfZ))
+
+	local minX = math.min(c1.X, c2.X, c3.X, c4.X)
+	local maxX = math.max(c1.X, c2.X, c3.X, c4.X)
+	local minZ = math.min(c1.Z, c2.Z, c3.Z, c4.Z)
+	local maxZ = math.max(c1.Z, c2.Z, c3.Z, c4.Z)
 	local floorTopY = base.Position.Y + base.Size.Y * 0.5
 
 	local bounds: PlotBounds = {
 		Plot = plot,
 		Base = base,
 		FloorTopY = floorTopY,
-		FullMinX = cx - halfX,
-		FullMaxX = cx + halfX,
-		FullMinZ = cz - halfZ,
-		FullMaxZ = cz + halfZ,
-		SafeMinX = cx - halfX + PLOT_SAFE_MARGIN,
-		SafeMaxX = cx + halfX - PLOT_SAFE_MARGIN,
-		SafeMinZ = cz - halfZ + PLOT_SAFE_MARGIN,
-		SafeMaxZ = cz + halfZ - PLOT_SAFE_MARGIN,
+		FullMinX = minX,
+		FullMaxX = maxX,
+		FullMinZ = minZ,
+		FullMaxZ = maxZ,
+		SafeMinX = minX + PLOT_SAFE_MARGIN,
+		SafeMaxX = maxX - PLOT_SAFE_MARGIN,
+		SafeMinZ = minZ + PLOT_SAFE_MARGIN,
+		SafeMaxZ = maxZ - PLOT_SAFE_MARGIN,
 	}
 
 	plotBoundsByModel[plot] = bounds
 	return bounds
+end
+
+-- Refreshes cached world bounds after a plot is upgraded / lengthened and updates all active Goobers on it.
+function BaseGoobers.RefreshPlotBounds(plot: Model)
+	local newBounds = computePlotBounds(plot, true)
+	if not newBounds then
+		return
+	end
+	for _, entry in activeEntries do
+		if entry.Plot == plot then
+			entry.Bounds = newBounds
+		end
+	end
 end
 
 local function getOrCreateActiveFolder(plot: Model): Folder
@@ -379,11 +401,30 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 		end
 	end
 
-	if currentCount >= MAX_BASE_GOOBERS then
-		sendNoticeThrottled(
-			player,
-			string.format('🐾 Base Full! (<font color="#FFD43B">%d/%d</font>) Pick up a Goober first! ✨', currentCount, MAX_BASE_GOOBERS)
-		)
+	local rawBaseLevel = player:GetAttribute("BaseLevel")
+	local baseLevel = if type(rawBaseLevel) == "number" then rawBaseLevel else 1
+	local maxGobblers = BaseUpgradeConfig.GetMaxGobblers(baseLevel)
+
+	if currentCount >= maxGobblers then
+		if baseLevel < BaseUpgradeConfig.MAX_LEVEL then
+			sendNoticeThrottled(
+				player,
+				string.format(
+					'⚠️ Pen full! (<font color="#FFD43B">%d/%d Gobblers</font>) — Upgrade your Pen!',
+					currentCount,
+					maxGobblers
+				)
+			)
+		else
+			sendNoticeThrottled(
+				player,
+				string.format(
+					'⚠️ Pen full! (<font color="#FFD43B">%d/%d Gobblers</font>) Pick up a Gobbler first!',
+					currentCount,
+					maxGobblers
+				)
+			)
+		end
 		return
 	end
 
@@ -394,8 +435,8 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 	end
 	HeldItem.ClearIfHolding(player, gooberId)
 
-	-- Build 3D Goober model scaled from SizeLevel (0.35x micro -> 1.0x at 2,500 -> 3.2x giant)
-	local gooberScale = GOOBER_BASE_SCALE * ZoneConfig.GetGooberVisualScale(removed.SizeLevel)
+	-- Build 3D Goober model scaled proportionally to hatched WeightKg (SizeLevel * ZoneWeightMult)
+	local gooberScale = GOOBER_BASE_SCALE * ZoneConfig.GetGooberVisualScale(removed.SizeLevel, removed.ZoneIndex)
 	local model = GooberConfig.BuildGoober(removed.ZoneIndex, removed.MeteorId, gooberScale, true, removed.MeteorType)
 	local primary = model.PrimaryPart
 	if not primary then
@@ -544,15 +585,16 @@ local function handlePickUpPrompt(prompt: ProximityPrompt, player: Player)
 	recalculatePlayerCashPerSec(player)
 end
 
--- Switches all Goobers currently standing in the given plot into "Celebrate" state for 2.8 seconds.
-function BaseGoobers.CelebratePlot(plot: Model?, padPos: Vector3)
+-- Switches all Goobers currently standing in the given plot into "Celebrate" state.
+function BaseGoobers.CelebratePlot(plot: Model?, padPos: Vector3, durationOverride: number?)
 	if not plot then
 		return
 	end
 
 	nextCelebrateId += 1
 	local now = os.clock()
-	local celebrateUntil = now + CELEBRATE_DURATION
+	local duration = if type(durationOverride) == "number" and durationOverride > 0 then durationOverride else CELEBRATE_DURATION
+	local celebrateUntil = now + duration
 
 	for model, entry in activeEntries do
 		if entry.Plot == plot and model.Parent then

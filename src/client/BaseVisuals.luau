@@ -1,19 +1,18 @@
 --!strict
 -- Client-only visuals for bases and training stations:
--- 1) Dynamic visibility of Workspace/TrainingStations (own always visible, others visible only while IsInUse).
+-- 1) Dynamic visibility of Workspace/TrainingStations (own always visible, others' treadmill visible only while IsInUse;
+--    UpgradeSign is strictly owner-only and always hidden on other players' stations).
 -- 2) Floating circular avatar + bold nickname above every occupied base (no signs on free bases).
 -- 3) Client-only "MY BASE" home marker above the LocalPlayer's assigned plot (positioned above the avatar).
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 
 local BaseVisuals = {}
 
 type PartDefaults = {
 	Transparency: number,
 	CanCollide: boolean,
+	CanQuery: boolean,
+	CanTouch: boolean,
 }
 
 local partDefaults: { [BasePart]: PartDefaults } = setmetatable({}, { __mode = "k" }) :: any
@@ -26,6 +25,8 @@ local function cachePart(part: BasePart): PartDefaults
 		cached = {
 			Transparency = part.Transparency,
 			CanCollide = part.CanCollide,
+			CanQuery = part.CanQuery,
+			CanTouch = part.CanTouch,
 		}
 		partDefaults[part] = cached
 	end
@@ -36,31 +37,33 @@ local function applyStationVisibility(station: Model, localUserId: number)
 	local ownerId = station:GetAttribute("OwnerUserId")
 	local isInUse = station:GetAttribute("IsInUse") == true
 	local isUpgrading = station:GetAttribute("IsUpgrading") == true
-	local rawLevel = station:GetAttribute("TrainingLevel")
-	local level = if type(rawLevel) == "number" then rawLevel else 1
 	local isOwn = ownerId == localUserId
 	local visible = isOwn or isInUse
+	local upgradeSign = station:FindFirstChild("UpgradeSign")
 
 	for _, desc in station:GetDescendants() do
+		local isSignDescendant = upgradeSign ~= nil and desc:IsDescendantOf(upgradeSign)
+		local descVisible = if isSignDescendant then isOwn else visible
+
 		if desc:IsA("BasePart") then
 			local defaults = cachePart(desc)
-			if visible then
+			if descVisible then
 				desc.Transparency = defaults.Transparency
 				desc.CanCollide = defaults.CanCollide
+				desc.CanQuery = defaults.CanQuery
+				desc.CanTouch = defaults.CanTouch
 			else
 				desc.Transparency = 1
 				desc.CanCollide = false
+				desc.CanQuery = false
+				desc.CanTouch = false
 			end
-		elseif desc:IsA("BillboardGui") then
-			desc.Enabled = visible
+		elseif desc:IsA("SurfaceGui") or desc:IsA("BillboardGui") then
+			desc.Enabled = descVisible
 		elseif desc:IsA("PointLight") then
-			desc.Enabled = visible
+			desc.Enabled = descVisible
 		elseif desc:IsA("ProximityPrompt") then
-			if desc.Name == "UpgradePrompt" then
-				desc.Enabled = isOwn and not isUpgrading and level < TrainingConfig.MAX_LEVEL
-			else
-				desc.Enabled = isOwn and not isInUse and not isUpgrading
-			end
+			desc.Enabled = isOwn and not isInUse and not isUpgrading
 		elseif desc:IsA("ParticleEmitter") then
 			desc.Enabled = false
 		end

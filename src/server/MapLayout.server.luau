@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
+local BaseUpgradeConfig = require(Shared:WaitForChild("BaseUpgradeConfig"))
 
 -- Remove default Baseplate so it can never Z-fight with the map floor
 local defaultBaseplate = workspace:FindFirstChild("Baseplate")
@@ -25,8 +26,9 @@ end
 -- Layout ---------------------------------------------------------------------
 local WALL_H = 32
 local CAP_H = 3
-local COURT_HALF_X = 115 -- courtyard 230 (X) x 180 (Z)
-local COURT_HALF_Z = 90
+local COURT_HALF_X = 150 -- extended +35 studs on -X/+X behind side plots (300 wide)
+local COURT_MIN_Z = -90 -- front edge (Zone 1 entrance & shops stay fixed here)
+local COURT_MAX_Z = 130 -- extended +40 studs behind back plots (220 deep)
 local COURT_WALL_T = 10
 local OPENING = 156 -- passage on the -Z side == ravine width
 local OPEN_HALF = OPENING / 2
@@ -36,7 +38,7 @@ local ZONE_W = OPENING -- 156 (12 cols x 13 studs)
 local ZONE_L = 105 -- 105 (7 rows x 15 studs)
 local ZONE_TILE_COLS = 12
 local ZONE_TILE_ROWS = 7
-local ZONE_START_Z = -COURT_HALF_Z
+local ZONE_START_Z = COURT_MIN_Z
 
 local SPAWN_Z = 10
 local PLOT_SIZE = 42
@@ -1254,14 +1256,14 @@ local function buildPickaxeShopStall(parent: Instance, pos: Vector3, faceDir: Ve
 	-- Keep head reference accessible via attribute or name
 	head.Name = "Head"
 
-	-- Spinning 3D golden pickaxe mounted above the roof (animated on client)
-	local roofPickaxe = PickaxeModel.CreatePreviewModel("SolarPickaxe", 2.05, true)
+	-- Spinning 3D golden pickaxe mounted above the roof (animated on client; scaled down ~0.65x so it never clips the sign)
+	local roofPickaxe = PickaxeModel.CreatePreviewModel("SolarPickaxe", 1.33, true)
 	roofPickaxe.Name = "RoofPickaxe"
-	roofPickaxe:PivotTo(o * CFrame.new(0, 14.0, -0.4) * CFrame.Angles(0, 0, math.rad(18)))
+	roofPickaxe:PivotTo(o * CFrame.new(0, 13.4, -0.4) * CFrame.Angles(0, 0, math.rad(18)))
 	roofPickaxe.Parent = model
 
-	-- Clean outlined floating sign above the spinning pickaxe (NO dark box)
-	local signAnchor = makePart(model, "SignAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 17.8, -0.4), stripePurple, M.SmoothPlastic)
+	-- Clean outlined floating sign positioned snugly above the spinning pickaxe (NO dark box, natural tight clearance)
+	local signAnchor = makePart(model, "SignAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 18.4, -0.4), stripePurple, M.SmoothPlastic)
 	signAnchor.Transparency = 1
 	signAnchor.CanCollide = false
 	signAnchor.CanQuery = false
@@ -1704,19 +1706,21 @@ local function buildSpawnZone()
 	local folder = newFolder("SpawnZone", workspace)
 	folder:SetAttribute("MinX", -COURT_HALF_X)
 	folder:SetAttribute("MaxX", COURT_HALF_X)
-	folder:SetAttribute("MinZ", -COURT_HALF_Z)
-	folder:SetAttribute("MaxZ", COURT_HALF_Z)
+	folder:SetAttribute("MinZ", COURT_MIN_Z)
+	folder:SetAttribute("MaxZ", COURT_MAX_Z)
 	local ground = subFolder("Ground", folder)
 	local walls = subFolder("Walls", folder)
 	local decor = subFolder("Decor", folder)
 
 	-- Bright lime-green SmoothPlastic checkerboard, non-overlapping 10 x 10 tiles (top Y = 0.0)
 	local tile = 10
-	local cols, rows = (COURT_HALF_X * 2) // tile, (COURT_HALF_Z * 2) // tile
+	local courtDepth = COURT_MAX_Z - COURT_MIN_Z
+	local courtCenterZ = (COURT_MIN_Z + COURT_MAX_Z) / 2
+	local cols, rows = (COURT_HALF_X * 2) // tile, courtDepth // tile
 	for ix = 0, cols - 1 do
 		for iz = 0, rows - 1 do
 			local c = if (ix + iz) % 2 == 0 then rgb(116, 226, 76) else rgb(100, 210, 64)
-			makePart(ground, "Tile", Vector3.new(tile, 1, tile), CFrame.new(-COURT_HALF_X + tile / 2 + ix * tile, -0.5, -COURT_HALF_Z + tile / 2 + iz * tile), c, M.SmoothPlastic)
+			makePart(ground, "Tile", Vector3.new(tile, 1, tile), CFrame.new(-COURT_HALF_X + tile / 2 + ix * tile, -0.5, COURT_MIN_Z + tile / 2 + iz * tile), c, M.SmoothPlastic)
 		end
 	end
 
@@ -1735,13 +1739,13 @@ local function buildSpawnZone()
 	-- cliffs around the courtyard (opening of OPENING studs on the -Z side)
 	local theme = WALL_THEMES.Meadow
 	local fullX = COURT_HALF_X + COURT_WALL_T
-	buildCliff(walls, "CliffBack", Vector3.new(0, 0, COURT_HALF_Z + COURT_WALL_T / 2), Vector3.new(fullX * 2, 0, COURT_WALL_T), theme, Vector3.new(0, 0, -1))
+	buildCliff(walls, "CliffBack", Vector3.new(0, 0, COURT_MAX_Z + COURT_WALL_T / 2), Vector3.new(fullX * 2, 0, COURT_WALL_T), theme, Vector3.new(0, 0, -1))
 	for _, side in { -1, 1 } do
-		buildCliff(walls, "CliffSide", Vector3.new(side * (COURT_HALF_X + COURT_WALL_T / 2), 0, 0), Vector3.new(COURT_WALL_T, 0, COURT_HALF_Z * 2), theme, Vector3.new(-side, 0, 0))
+		buildCliff(walls, "CliffSide", Vector3.new(side * (COURT_HALF_X + COURT_WALL_T / 2), 0, courtCenterZ), Vector3.new(COURT_WALL_T, 0, courtDepth), theme, Vector3.new(-side, 0, 0))
 		-- front segment from the ravine wall (X = OPEN_HALF + RAVINE_WALL_T) to the outer corner
 		local x0 = OPEN_HALF + RAVINE_WALL_T
 		local len = fullX - x0
-		buildCliff(walls, "CliffFront", Vector3.new(side * (x0 + len / 2), 0, -COURT_HALF_Z - COURT_WALL_T / 2), Vector3.new(len, 0, COURT_WALL_T), theme, Vector3.new(0, 0, 1))
+		buildCliff(walls, "CliffFront", Vector3.new(side * (x0 + len / 2), 0, COURT_MIN_Z - COURT_WALL_T / 2), Vector3.new(len, 0, COURT_WALL_T), theme, Vector3.new(0, 0, 1))
 	end
 
 	-- Varied, organically grouped props/trees on top of the cliffs (non-colliding)
@@ -1765,16 +1769,16 @@ local function buildSpawnZone()
 		end
 	end
 
-	scatterCliffLine(Vector3.new(-COURT_HALF_X, 0, COURT_HALF_Z), Vector3.new(COURT_HALF_X, 0, COURT_HALF_Z), Vector3.new(0, 0, 1))
+	scatterCliffLine(Vector3.new(-COURT_HALF_X, 0, COURT_MAX_Z), Vector3.new(COURT_HALF_X, 0, COURT_MAX_Z), Vector3.new(0, 0, 1))
 	for _, side in { -1, 1 } do
 		scatterCliffLine(
-			Vector3.new(side * COURT_HALF_X, 0, -COURT_HALF_Z + 8),
-			Vector3.new(side * COURT_HALF_X, 0, COURT_HALF_Z - 4),
+			Vector3.new(side * COURT_HALF_X, 0, COURT_MIN_Z + 8),
+			Vector3.new(side * COURT_HALF_X, 0, COURT_MAX_Z - 4),
 			Vector3.new(side, 0, 0)
 		)
 		scatterCliffLine(
-			Vector3.new(side * (OPEN_HALF + RAVINE_WALL_T + 4), 0, -COURT_HALF_Z),
-			Vector3.new(side * (COURT_HALF_X + 2), 0, -COURT_HALF_Z),
+			Vector3.new(side * (OPEN_HALF + RAVINE_WALL_T + 4), 0, COURT_MIN_Z),
+			Vector3.new(side * (COURT_HALF_X + 2), 0, COURT_MIN_Z),
 			Vector3.new(0, 0, -1)
 		)
 	end
@@ -1826,29 +1830,131 @@ local PLOTS = {
 	{ pos = Vector3.new(76, 0, -24), facing = Vector3.new(-1, 0, 0), stationSide = 1 },
 }
 
--- Uniform starter look across all 6 bases (SmoothPlastic candy style)
-local STARTER_FLOOR_COLOR = rgb(142, 234, 98)
-local STARTER_RAIL_COLOR = rgb(246, 224, 182)
-local STARTER_POST_COLOR = rgb(188, 134, 82)
-
 -- Fence run between two local (x, z) points of the plot, along X or Z only.
-local function fenceRun(model: Model, o: CFrame, ax: number, az: number, bx: number, bz: number)
+-- Stored inside a named sub-folder so BaseUpgrade can smoothly lengthen & recolor fences.
+local function buildFenceSegment(
+	parent: Instance,
+	segmentName: string,
+	o: CFrame,
+	ax: number,
+	az: number,
+	bx: number,
+	bz: number,
+	railColor: Color3,
+	postColor: Color3,
+	accentColor: Color3,
+	accentMat: Enum.Material
+)
+	local segFolder = subFolder(segmentName, parent)
 	local len = math.abs(bx - ax) + math.abs(bz - az)
 	local mx, mz = (ax + bx) / 2, (az + bz) / 2
 	local rot = if math.abs(bx - ax) > 0.01 then 0 else math.pi / 2
 	local base = o * CFrame.new(mx, PLOT_FLOOR_TOP, mz) * CFrame.Angles(0, rot, 0)
-	makePart(model, "RailLow", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 1.1, 0), STARTER_RAIL_COLOR, M.SmoothPlastic)
-	makePart(model, "RailHigh", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 2.3, 0), STARTER_RAIL_COLOR, M.SmoothPlastic)
+
+	makePart(segFolder, "RailLow", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 1.1, 0), railColor, M.SmoothPlastic)
+	makePart(segFolder, "RailHigh", Vector3.new(len, 0.5, 0.4), base * CFrame.new(0, 2.3, 0), railColor, M.SmoothPlastic)
+
+	local postsFolder = subFolder("Posts", segFolder)
 	local posts = math.max(1, math.floor(len / 4))
 	for i = 0, posts do
 		local x = -len / 2 + len * i / posts
-		makePart(model, "FencePost", Vector3.new(0.8, 3.4, 0.8), base * CFrame.new(x, 1.7, 0), STARTER_POST_COLOR, M.SmoothPlastic)
+		makePart(postsFolder, "FencePost", Vector3.new(0.8, 3.4, 0.8), base * CFrame.new(x, 1.7, 0), postColor, M.SmoothPlastic)
+		local cap = makePart(postsFolder, "PostCap", Vector3.new(0.96, 0.28, 0.96), base * CFrame.new(x, 3.54, 0), accentColor, accentMat)
+		cap.CanCollide = false
 	end
+end
+
+-- Shared chunky, heavy-duty 3D upgrade sign builder (thick ~1.1-stud multi-layer housing,
+-- protruding 4-piece bezel framing a recessed BoardFace, twin steel legs on a heavy pedestal,
+-- and armored metal corner caps + subtle neon side/top accents).
+-- Front face (Enum.NormalId.Front of BoardFace) faces -Z local.
+local function buildChunkyUpgradeSignModel(parent: Instance, modelName: string, signBase: CFrame, accentColor: Color3)
+	local signModel = Instance.new("Model")
+	signModel.Name = modelName
+
+	local casingColor = rgb(24, 28, 38) -- dark graphite main body
+	local frameColor = rgb(16, 19, 28) -- deep obsidian protruding bezel
+	local boardBgColor = rgb(18, 22, 34) -- recessed screen backing
+	local steelColor = rgb(58, 66, 84) -- brushed steel brackets, collars & trim
+	local steelDark = rgb(36, 42, 56) -- dark heavy steel pillars & plinth
+
+	-- Heavy multi-tier pedestal base seated flush on Y = 0
+	makePart(signModel, "BasePlinth", Vector3.new(4.20, 0.36, 2.00), signBase * CFrame.new(0, 0.18, 0.12), steelDark, M.Metal)
+	makePart(signModel, "BaseStep", Vector3.new(3.50, 0.28, 1.48), signBase * CFrame.new(0, 0.50, 0.12), casingColor, M.SmoothPlastic)
+	makePart(signModel, "BaseTrimFront", Vector3.new(3.64, 0.14, 0.16), signBase * CFrame.new(0, 0.44, -0.66), steelColor, M.Metal)
+
+	-- Twin solid steel legs with top/bottom collars and central crossbar
+	for _, leg in { { "Left", -1 }, { "Right", 1 } } do
+		local tag = leg[1] :: string
+		local sx = leg[2] :: number
+		makePart(signModel, "Leg" .. tag, Vector3.new(0.54, 1.86, 0.58), signBase * CFrame.new(sx * 1.25, 1.54, 0.12), steelDark, M.Metal)
+		makePart(signModel, "LegCollarBottom" .. tag, Vector3.new(0.72, 0.24, 0.74), signBase * CFrame.new(sx * 1.25, 0.76, 0.12), steelColor, M.Metal)
+		makePart(signModel, "LegCollarTop" .. tag, Vector3.new(0.72, 0.24, 0.74), signBase * CFrame.new(sx * 1.25, 2.12, 0.12), steelColor, M.Metal)
+	end
+	makePart(signModel, "LegCrossbar", Vector3.new(2.20, 0.28, 0.36), signBase * CFrame.new(0, 1.44, 0.12), steelColor, M.Metal)
+
+	-- Thick multi-layer 3D housing (~1.10 studs total depth)
+	local boardY = 4.10
+	makePart(signModel, "BackCasing", Vector3.new(5.56, 3.66, 0.74), signBase * CFrame.new(0, boardY, 0.25), casingColor, M.SmoothPlastic)
+	makePart(signModel, "BackPlate", Vector3.new(4.80, 2.90, 0.16), signBase * CFrame.new(0, boardY, 0.66), steelDark, M.Metal)
+
+	-- Slightly recessed front screen panel (Front face at Z = -0.22, recessed 0.14 studs behind the outer frame)
+	local boardFace = makePart(signModel, "BoardFace", Vector3.new(5.00, 3.10, 0.16), signBase * CFrame.new(0, boardY, -0.14), boardBgColor, M.SmoothPlastic)
+	signModel.PrimaryPart = boardFace
+
+	-- 4 separate protruding dark frame bars framing the recessed screen (front at Z = -0.36)
+	makePart(signModel, "FrameTop", Vector3.new(5.76, 0.38, 0.34), signBase * CFrame.new(0, boardY + 1.74, -0.19), frameColor, M.SmoothPlastic)
+	makePart(signModel, "FrameBottom", Vector3.new(5.76, 0.38, 0.34), signBase * CFrame.new(0, boardY - 1.74, -0.19), frameColor, M.SmoothPlastic)
+	makePart(signModel, "FrameLeft", Vector3.new(0.38, 3.10, 0.34), signBase * CFrame.new(-2.69, boardY, -0.19), frameColor, M.SmoothPlastic)
+	makePart(signModel, "FrameRight", Vector3.new(0.38, 3.10, 0.34), signBase * CFrame.new(2.69, boardY, -0.19), frameColor, M.SmoothPlastic)
+
+	-- Armored steel corner caps around all 4 outer corners
+	local corners = {
+		{ "TL", -1, 1 },
+		{ "TR", 1, 1 },
+		{ "BL", -1, -1 },
+		{ "BR", 1, -1 },
+	}
+	for _, c in corners do
+		makePart(
+			signModel,
+			"CornerCap" .. (c[1] :: string),
+			Vector3.new(0.56, 0.56, 0.44),
+			signBase * CFrame.new((c[2] :: number) * 2.74, boardY + (c[3] :: number) * 1.80, -0.18),
+			steelColor,
+			M.Metal
+		)
+	end
+
+	-- Heavy steel side mounting brackets + subtle neon accent strips
+	for _, side in { { "Left", -1 }, { "Right", 1 } } do
+		local tag = side[1] :: string
+		local sx = side[2] :: number
+		makePart(signModel, "SideBracket" .. tag, Vector3.new(0.22, 1.72, 0.64), signBase * CFrame.new(sx * 2.84, boardY, 0.18), steelColor, M.Metal)
+		local sideNeon = makePart(signModel, "SideNeon" .. tag, Vector3.new(0.10, 1.14, 0.16), signBase * CFrame.new(sx * 2.96, boardY, 0.12), accentColor, M.Neon)
+		sideNeon.CanCollide = false
+	end
+
+	local topAccent = makePart(signModel, "TopAccentBar", Vector3.new(2.90, 0.10, 0.16), signBase * CFrame.new(0, boardY + 1.96, -0.14), accentColor, M.Neon)
+	topAccent.CanCollide = false
+
+	signModel.Parent = parent
+end
+
+-- Chunky dark-graphite 3D "Upgrade Pen" sign placed parallel to the plot's front fence.
+-- Front face (Enum.NormalId.Front of BoardFace) faces straight outward toward the courtyard.
+local function buildUpgradePenSign(parent: Instance, plotCf: CFrame, stationSide: number)
+	local half = PLOT_SIZE / 2
+	-- Perfectly aligned and parallel to the front fence on the side opposite the treadmill, seated flush on Y = 0
+	local signSide = -stationSide
+	local signBase = plotCf * CFrame.new(signSide * 13.5, 0, -half - 1.6)
+	buildChunkyUpgradeSignModel(parent, "UpgradePenSign", signBase, rgb(68, 178, 255))
 end
 
 local function buildPlots()
 	local folder = newFolder("PlotSpawns", workspace)
 	local half = PLOT_SIZE / 2
+	local lvl1 = BaseUpgradeConfig.Get(1)
 
 	for i, def in PLOTS do
 		local o = CFrame.lookAt(def.pos, def.pos + def.facing) -- front (-Z local) = courtyard side
@@ -1857,23 +1963,38 @@ local function buildPlots()
 		local model = Instance.new("Model")
 		model.Name = "Plot_" .. i
 
+		-- Fixed invisible origin anchor at ground level (Y = 0) so pen extensions always align cleanly
+		local originAnchor = makePart(model, "OriginAnchor", Vector3.new(0.4, 0.4, 0.4), o, rgb(255, 255, 255), M.SmoothPlastic)
+		originAnchor.Transparency = 1
+		originAnchor.CanCollide = false
+		originAnchor.CanQuery = false
+		originAnchor.CanTouch = false
+
 		-- plot floor: bottom Y = 0.0, top Y = 0.3
-		local base = makePart(model, "Base", Vector3.new(PLOT_SIZE, PLOT_FLOOR_TOP, PLOT_SIZE), o * CFrame.new(0, PLOT_FLOOR_TOP / 2, 0), STARTER_FLOOR_COLOR, M.SmoothPlastic)
+		local base = makePart(model, "Base", Vector3.new(PLOT_SIZE, PLOT_FLOOR_TOP, PLOT_SIZE), o * CFrame.new(0, PLOT_FLOOR_TOP / 2, 0), lvl1.FloorColor, M.SmoothPlastic)
 		model.PrimaryPart = base
 
-		-- uniform starter fence, wide entrance (16 studs) on the courtyard side
-		fenceRun(model, o, -half, half, half, half) -- back
-		fenceRun(model, o, -half, -half, -half, half) -- left
-		fenceRun(model, o, half, -half, half, half) -- right
-		fenceRun(model, o, -half, -half, -8, -half) -- front left
-		fenceRun(model, o, 8, -half, half, -half) -- front right
+		-- Structured starter fence (classic white-navy theme), wide entrance (16 studs) on courtyard side
+		local fences = subFolder("Fences", model)
+		buildFenceSegment(fences, "BackFence", o, -half, half, half, half, lvl1.RailColor, lvl1.PostColor, lvl1.AccentColor, lvl1.AccentMaterial)
+		buildFenceSegment(fences, "LeftSide", o, -half, -half, -half, half, lvl1.RailColor, lvl1.PostColor, lvl1.AccentColor, lvl1.AccentMaterial)
+		buildFenceSegment(fences, "RightSide", o, half, -half, half, half, lvl1.RailColor, lvl1.PostColor, lvl1.AccentColor, lvl1.AccentMaterial)
+		buildFenceSegment(fences, "FrontLeft", o, -half, -half, -8, -half, lvl1.RailColor, lvl1.PostColor, lvl1.AccentColor, lvl1.AccentMaterial)
+		buildFenceSegment(fences, "FrontRight", o, 8, -half, half, -half, lvl1.RailColor, lvl1.PostColor, lvl1.AccentColor, lvl1.AccentMaterial)
 
-		-- clean entrance arch (rests on plot floor Y = 0.3; occupied bases get a floating avatar billboard)
-		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, PLOT_FLOOR_TOP + 4.5, -half), STARTER_POST_COLOR, M.SmoothPlastic)
-		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, PLOT_FLOOR_TOP + 4.5, -half), STARTER_POST_COLOR, M.SmoothPlastic)
-		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, PLOT_FLOOR_TOP + 9.5, -half), STARTER_RAIL_COLOR, M.SmoothPlastic)
+		-- Clean entrance arch (rests on plot floor Y = 0.3; occupied bases get a floating avatar billboard)
+		makePart(model, "ArchLeft", Vector3.new(1.4, 9, 1.4), o * CFrame.new(-8.7, PLOT_FLOOR_TOP + 4.5, -half), lvl1.PostColor, M.SmoothPlastic)
+		makePart(model, "ArchRight", Vector3.new(1.4, 9, 1.4), o * CFrame.new(8.7, PLOT_FLOOR_TOP + 4.5, -half), lvl1.PostColor, M.SmoothPlastic)
+		makePart(model, "ArchBeam", Vector3.new(19, 1, 1.4), o * CFrame.new(0, PLOT_FLOOR_TOP + 9.5, -half), lvl1.RailColor, M.SmoothPlastic)
+		local capL = makePart(model, "ArchCapLeft", Vector3.new(1.7, 0.45, 1.7), o * CFrame.new(-8.7, PLOT_FLOOR_TOP + 10.22, -half), lvl1.AccentColor, lvl1.AccentMaterial)
+		local capR = makePart(model, "ArchCapRight", Vector3.new(1.7, 0.45, 1.7), o * CFrame.new(8.7, PLOT_FLOOR_TOP + 10.22, -half), lvl1.AccentColor, lvl1.AccentMaterial)
+		capL.CanCollide = false
+		capR.CanCollide = false
 
-		-- a couple of small non-colliding grass tufts inside the plot corners
+		-- Physical 3D "Upgrade Pen" sign right beside the entrance arch
+		buildUpgradePenSign(model, o, def.stationSide)
+
+		-- A couple of small non-colliding grass tufts inside the plot corners
 		local innerTufts = {
 			o * CFrame.new(-half + 4.2, PLOT_FLOOR_TOP, half - 4.5),
 			o * CFrame.new(half - 4.8, PLOT_FLOOR_TOP, half - 5.2),
@@ -1889,72 +2010,20 @@ local function buildPlots()
 		model:SetAttribute("PlotIndex", i)
 		model:SetAttribute("OwnerUserId", 0)
 		model:SetAttribute("OwnerDisplayName", "")
+		model:SetAttribute("BaseLevel", 1)
+		model:SetAttribute("MaxGobblers", lvl1.MaxGobblers)
+		model:SetAttribute("IsUpgrading", false)
+		model:SetAttribute("StationSide", def.stationSide)
 		model.Parent = folder
 	end
 end
 
--- Builds a sturdy, slightly tilted dark-navy candy-style 3D "Upgrade" sign beside a treadmill.
--- Front face (Enum.NormalId.Front of BoardFace) faces the player walking out from the base entrance.
+-- Chunky dark-graphite 3D "Upgrade" sign placed squarely beside a treadmill.
+-- Front face (Enum.NormalId.Front of BoardFace) faces straight toward the base entrance (+Z of originCf).
 local function buildUpgradeSign(parent: Instance, originCf: CFrame, stationSide: number)
-	local signModel = Instance.new("Model")
-	signModel.Name = "UpgradeSign"
-
-	local navyBg = rgb(22, 29, 47) -- #161D2F
-	local navyFrame = rgb(12, 16, 28)
-	local navyPost = rgb(34, 44, 68)
-	local navyStud = rgb(54, 68, 102)
-
-	-- Place between the base entrance and the treadmill, angled slightly toward the player
-	local yawAngle = math.pi + stationSide * math.rad(18)
-	local signBase = originCf * CFrame.new(-stationSide * 5.6, 0, 0.4) * CFrame.Angles(0, yawAngle, 0)
-
-	-- Sturdy base foot & central post
-	makePart(signModel, "SignFoot", Vector3.new(2.2, 0.36, 1.8), signBase * CFrame.new(0, 0.18, 0), navyFrame, M.SmoothPlastic)
-	makePart(signModel, "SignFootTrim", Vector3.new(1.7, 0.28, 1.3), signBase * CFrame.new(0, 0.5, 0), navyPost, M.SmoothPlastic)
-	local post = makePart(signModel, "SignPost", Vector3.new(0.65, 3.0, 0.65), signBase * CFrame.new(0, 1.85, 0.15), navyPost, M.SmoothPlastic)
-	makePart(signModel, "PostCollar", Vector3.new(0.95, 0.32, 0.95), signBase * CFrame.new(0, 0.72, 0.15), navyStud, M.SmoothPlastic)
-
-	-- Slightly tilted signboard (leans back 10 deg so it's easy to read & click)
-	local boardCf = signBase * CFrame.new(0, 3.65, -0.05) * CFrame.Angles(math.rad(10), 0, 0)
-
-	-- Outer dark border frame
-	makePart(signModel, "BoardFrame", Vector3.new(6.1, 3.95, 0.42), boardCf * CFrame.new(0, 0, 0.08), navyFrame, M.SmoothPlastic)
-	-- Main dark-navy board body (Front face = -Z local, which points toward the player)
-	local boardFace = makePart(signModel, "BoardFace", Vector3.new(5.6, 3.48, 0.36), boardCf, navyBg, M.SmoothPlastic)
-	signModel.PrimaryPart = boardFace
-
-	-- Decorative candy corner nubs (wypustki) on the frame
-	for _, sx in { -1, 1 } do
-		for _, sy in { -1, 1 } do
-			local nub = makePart(
-				signModel,
-				"CornerNub",
-				Vector3.new(0.42, 0.42, 0.54),
-				boardCf * CFrame.new(sx * 2.9, sy * 1.82, 0.04),
-				navyStud,
-				M.SmoothPlastic
-			)
-			nub.CanCollide = false
-		end
-	end
-
-	-- Top decorative cap bar
-	local topTab = makePart(signModel, "TopTab", Vector3.new(2.2, 0.28, 0.46), boardCf * CFrame.new(0, 2.08, 0.06), navyStud, M.SmoothPlastic)
-	topTab.CanCollide = false
-
-	-- Convenient ProximityPrompt on the sign post (client hides for non-owners and at MAX LEVEL)
-	local nextCfg = TrainingConfig.GetNext(1)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "UpgradePrompt"
-	prompt.ActionText = if nextCfg then string.format("Upgrade (%s)", TrainingConfig.FormatCash(nextCfg.Price)) else "MAX LEVEL"
-	prompt.ObjectText = "Treadmill"
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 12
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = post
-
-	signModel.Parent = parent
+	-- Placed cleanly beside the treadmill, parallel to the plot front fence, facing straight toward the base entrance
+	local signBase = originCf * CFrame.new(-stationSide * 6.2, 0, 0) * CFrame.Angles(0, math.pi, 0)
+	buildChunkyUpgradeSignModel(parent, "UpgradeSign", signBase, rgb(68, 178, 255))
 end
 
 local function buildTrainingStations()

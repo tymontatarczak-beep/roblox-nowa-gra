@@ -80,9 +80,13 @@ local function cloneList(list: { CoreItem }): { CoreItem }
 end
 
 -- Client payload strips raw SizeLevel, exposing derived WeightKg and SellPrice for the Sell Shop.
+-- ZoneWeightMult is applied ONLY to hatched Goobers; unhatched Orbs (Cores) keep their base 1..10,000 meteor size.
 local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
 	local copy: { ClientInventoryItem } = table.create(#list)
 	for i, item in list do
+		local weightKg = if item.ItemKind == "Goober"
+			then GooberConfig.CalculateWeightKg(item.SizeLevel, item.ZoneIndex)
+			else ZoneConfig.ClampSize(item.SizeLevel)
 		copy[i] = {
 			Id = item.Id,
 			ItemKind = item.ItemKind,
@@ -92,7 +96,7 @@ local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
 			Rarity = item.Rarity,
 			Name = item.Name,
 			CashPerSec = item.CashPerSec,
-			WeightKg = GooberConfig.CalculateWeightKg(item.SizeLevel, item.ZoneIndex),
+			WeightKg = weightKg,
 			SellPrice = GooberConfig.CalculateSellPrice(item.ItemKind, item.ZoneIndex, item.Rarity, item.SizeLevel, item.CashPerSec),
 		}
 	end

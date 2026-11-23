@@ -17,15 +17,28 @@ local TrainingUpgrade = {}
 
 local rng = Random.new()
 
-local COLOR_NAVY_BG = Color3.fromRGB(22, 29, 47) -- #161D2F
-local COLOR_NAVY_BORDER = Color3.fromRGB(11, 15, 26)
-local COLOR_NUB = Color3.fromRGB(58, 74, 110)
-local COLOR_LEVEL_GREEN = Color3.fromRGB(77, 255, 104)
-local COLOR_GOLD = Color3.fromRGB(255, 212, 59)
-local COLOR_CASH_AFFORD = Color3.fromRGB(46, 232, 72) -- #2EE848
-local COLOR_CASH_CANT = Color3.fromRGB(255, 46, 59) -- #FF2E3B
-local COLOR_ROBUX = Color3.fromRGB(168, 50, 255) -- #A832FF
-local COLOR_STROKE = Color3.fromRGB(12, 14, 22)
+local COLOR_BG_TOP = Color3.fromRGB(30, 38, 61) -- #1E263D
+local COLOR_BG_BOTTOM = Color3.fromRGB(17, 22, 36) -- #111624
+local COLOR_BORDER = Color3.fromRGB(76, 98, 148)
+local COLOR_PILL_BG = Color3.fromRGB(14, 19, 32)
+local COLOR_PILL_BORDER = Color3.fromRGB(48, 62, 96)
+local COLOR_TITLE = Color3.fromRGB(255, 255, 255)
+local COLOR_LEVEL_GREEN = Color3.fromRGB(77, 255, 94) -- #4DFF5E
+local COLOR_GOLD = Color3.fromRGB(255, 212, 59) -- #FFD43B
+local COLOR_CASH_AFFORD_TOP = Color3.fromRGB(61, 255, 91) -- #3DFF5B
+local COLOR_CASH_AFFORD_BOT = Color3.fromRGB(30, 199, 57) -- #1EC739
+local COLOR_CASH_AFFORD_BEVEL = Color3.fromRGB(14, 122, 34)
+local COLOR_CASH_CANT_TOP = Color3.fromRGB(255, 71, 87) -- #FF4757
+local COLOR_CASH_CANT_BOT = Color3.fromRGB(217, 30, 42) -- #D91E2A
+local COLOR_CASH_CANT_BEVEL = Color3.fromRGB(138, 16, 26)
+local COLOR_ROBUX_TOP = Color3.fromRGB(192, 75, 255) -- #C04BFF
+local COLOR_ROBUX_BOT = Color3.fromRGB(138, 31, 224) -- #8A1FE0
+local COLOR_ROBUX_BEVEL = Color3.fromRGB(82, 16, 146)
+local COLOR_STROKE = Color3.fromRGB(8, 10, 18)
+
+local GRADIENT_CASH_AFFORD = ColorSequence.new(COLOR_CASH_AFFORD_TOP, COLOR_CASH_AFFORD_BOT)
+local GRADIENT_CASH_CANT = ColorSequence.new(COLOR_CASH_CANT_TOP, COLOR_CASH_CANT_BOT)
+local GRADIENT_ROBUX = ColorSequence.new(COLOR_ROBUX_TOP, COLOR_ROBUX_BOT)
 
 -- Visual Build Animation -------------------------------------------------------
 
@@ -364,9 +377,11 @@ end
 
 type SignUI = {
 	Gui: SurfaceGui,
+	LevelBar: Frame,
 	LevelLabel: TextLabel,
 	ButtonsRow: Frame,
 	CashBtn: TextButton,
+	CashGrad: UIGradient,
 	CashLabel: TextLabel,
 	RobuxBtn: TextButton,
 	RobuxLabel: TextLabel,
@@ -392,6 +407,14 @@ local function addCorner(parent: Instance, radius: UDim): UICorner
 	return c
 end
 
+local function addGradient(parent: Instance, colorSeq: ColorSequence, rotation: number?): UIGradient
+	local grad = Instance.new("UIGradient")
+	grad.Color = colorSeq
+	grad.Rotation = rotation or 90
+	grad.Parent = parent
+	return grad
+end
+
 local function buildSignSurfaceGui(playerGui: PlayerGui): SignUI
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "TrainingUpgradeSignGui"
@@ -401,8 +424,8 @@ local function buildSignSurfaceGui(playerGui: PlayerGui): SignUI
 	gui.LightInfluence = 0
 	gui.AlwaysOnTop = false
 	gui.MaxDistance = 85
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(600, 380)
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 100
 	gui.ResetOnSpawn = false
 	gui.ClipsDescendants = true
 	gui.Parent = playerGui
@@ -411,129 +434,192 @@ local function buildSignSurfaceGui(playerGui: PlayerGui): SignUI
 	root.Name = "Card"
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
 	root.Position = UDim2.fromScale(0.5, 0.5)
-	root.Size = UDim2.new(1, -18, 1, -18)
-	root.BackgroundColor3 = COLOR_NAVY_BG
+	root.Size = UDim2.new(1, -8, 1, -8)
+	root.BackgroundColor3 = Color3.new(1, 1, 1)
 	root.BorderSizePixel = 0
 	root.Parent = gui
-	addCorner(root, UDim.new(0, 26))
-	addStroke(root, 10, COLOR_NAVY_BORDER, true)
+	addCorner(root, UDim.new(0, 14))
+	addGradient(root, ColorSequence.new(COLOR_BG_TOP, COLOR_BG_BOTTOM), 90)
+	addStroke(root, 5, COLOR_BORDER, true)
 
-	-- Decorative corner studs (wypustki)
-	local nubPositions = {
-		UDim2.new(0, 14, 0, 14),
-		UDim2.new(1, -28, 0, 14),
-		UDim2.new(0, 14, 1, -28),
-		UDim2.new(1, -28, 1, -28),
-	}
-	for idx, pos in nubPositions do
-		local nub = Instance.new("Frame")
-		nub.Name = "Nub_" .. tostring(idx)
-		nub.Position = pos
-		nub.Size = UDim2.fromOffset(14, 14)
-		nub.BackgroundColor3 = COLOR_NUB
-		nub.BorderSizePixel = 0
-		nub.Parent = root
-		addCorner(nub, UDim.new(1, 0))
-		addStroke(nub, 2.5, COLOR_NAVY_BORDER, true)
-	end
-
-	-- Top title: "Upgrade"
+	-- Bold white title at top: "Upgrade"
 	local title = Instance.new("TextLabel")
 	title.Name = "Title"
 	title.AnchorPoint = Vector2.new(0.5, 0)
-	title.Position = UDim2.new(0.5, 0, 0, 20)
-	title.Size = UDim2.new(0.9, 0, 0, 88)
+	title.Position = UDim2.new(0.5, 0, 0, 6)
+	title.Size = UDim2.new(0.96, 0, 0, 70)
 	title.BackgroundTransparency = 1
 	title.Font = Enum.Font.FredokaOne
 	title.Text = "Upgrade"
-	title.TextColor3 = Color3.new(1, 1, 1)
+	title.TextColor3 = COLOR_TITLE
 	title.TextScaled = true
 	title.Parent = root
 	addStroke(title, 6, COLOR_STROKE, false)
 
-	-- Subtitle: "Level 1 > Level 2" or "MAX LEVEL! ★"
+	-- Vivid level bar: "Level 1 > Level 2" or "MAX LEVEL"
+	local levelBar = Instance.new("Frame")
+	levelBar.Name = "LevelBar"
+	levelBar.AnchorPoint = Vector2.new(0.5, 0)
+	levelBar.Position = UDim2.new(0.5, 0, 0, 80)
+	levelBar.Size = UDim2.new(0.93, 0, 0, 76)
+	levelBar.BackgroundColor3 = COLOR_PILL_BG
+	levelBar.BorderSizePixel = 0
+	levelBar.Parent = root
+	addCorner(levelBar, UDim.new(0, 14))
+	addStroke(levelBar, 4, COLOR_PILL_BORDER, true)
+
 	local levelLabel = Instance.new("TextLabel")
 	levelLabel.Name = "LevelLabel"
-	levelLabel.AnchorPoint = Vector2.new(0.5, 0)
-	levelLabel.Position = UDim2.new(0.5, 0, 0, 114)
-	levelLabel.Size = UDim2.new(0.9, 0, 0, 68)
+	levelLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	levelLabel.Position = UDim2.fromScale(0.5, 0.5)
+	levelLabel.Size = UDim2.new(0.95, 0, 0.88, 0)
 	levelLabel.BackgroundTransparency = 1
 	levelLabel.Font = Enum.Font.FredokaOne
 	levelLabel.Text = "Level 1 > Level 2"
 	levelLabel.TextColor3 = COLOR_LEVEL_GREEN
 	levelLabel.TextScaled = true
-	levelLabel.Parent = root
-	addStroke(levelLabel, 5, COLOR_STROKE, false)
+	levelLabel.Parent = levelBar
+	addStroke(levelLabel, 6, COLOR_STROKE, false)
 
 	-- Bottom buttons container
 	local buttonsRow = Instance.new("Frame")
 	buttonsRow.Name = "ButtonsRow"
 	buttonsRow.AnchorPoint = Vector2.new(0.5, 1)
-	buttonsRow.Position = UDim2.new(0.5, 0, 1, -26)
-	buttonsRow.Size = UDim2.new(0.9, 0, 0, 126)
+	buttonsRow.Position = UDim2.new(0.5, 0, 1, -12)
+	buttonsRow.Size = UDim2.new(0.93, 0, 0, 122)
 	buttonsRow.BackgroundTransparency = 1
 	buttonsRow.BorderSizePixel = 0
 	buttonsRow.Parent = root
 
-	-- Left (~63% width): Cash button
+	-- Left (~65% width): Chunky 3D beveled Cash button
 	local cashBtn = Instance.new("TextButton")
 	cashBtn.Name = "CashButton"
 	cashBtn.AnchorPoint = Vector2.new(0, 0.5)
 	cashBtn.Position = UDim2.fromScale(0, 0.5)
-	cashBtn.Size = UDim2.fromScale(0.63, 1)
-	cashBtn.BackgroundColor3 = COLOR_CASH_CANT
+	cashBtn.Size = UDim2.fromScale(0.65, 1)
+	cashBtn.BackgroundColor3 = COLOR_CASH_CANT_BEVEL
 	cashBtn.BorderSizePixel = 0
 	cashBtn.AutoButtonColor = false
 	cashBtn.Text = ""
 	cashBtn.Parent = buttonsRow
-	addCorner(cashBtn, UDim.new(0, 22))
-	addStroke(cashBtn, 7, COLOR_STROKE, true)
+	addCorner(cashBtn, UDim.new(0, 16))
+	addStroke(cashBtn, 5, COLOR_STROKE, true)
+
+	local cashFace = Instance.new("Frame")
+	cashFace.Name = "Face"
+	cashFace.Position = UDim2.fromOffset(0, 0)
+	cashFace.Size = UDim2.new(1, 0, 1, -12)
+	cashFace.BackgroundColor3 = Color3.new(1, 1, 1)
+	cashFace.BorderSizePixel = 0
+	cashFace.Active = false
+	cashFace.Parent = cashBtn
+	addCorner(cashFace, UDim.new(0, 14))
+	local cashGrad = addGradient(cashFace, GRADIENT_CASH_CANT, 90)
+
+	local cashShine = Instance.new("Frame")
+	cashShine.Name = "Gloss"
+	cashShine.AnchorPoint = Vector2.new(0.5, 0)
+	cashShine.Position = UDim2.new(0.5, 0, 0, 5)
+	cashShine.Size = UDim2.new(0.92, 0, 0, 14)
+	cashShine.BackgroundColor3 = Color3.new(1, 1, 1)
+	cashShine.BackgroundTransparency = 0.76
+	cashShine.BorderSizePixel = 0
+	cashShine.Active = false
+	cashShine.Parent = cashFace
+	addCorner(cashShine, UDim.new(0, 7))
 
 	local cashLabel = Instance.new("TextLabel")
 	cashLabel.Name = "PriceText"
 	cashLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 	cashLabel.Position = UDim2.fromScale(0.5, 0.5)
-	cashLabel.Size = UDim2.new(0.88, 0, 0.72, 0)
+	cashLabel.Size = UDim2.new(0.94, 0, 0.86, 0)
 	cashLabel.BackgroundTransparency = 1
 	cashLabel.Font = Enum.Font.FredokaOne
 	cashLabel.Text = "$1K"
 	cashLabel.TextColor3 = Color3.new(1, 1, 1)
 	cashLabel.TextScaled = true
-	cashLabel.Parent = cashBtn
-	addStroke(cashLabel, 5, COLOR_STROKE, false)
+	cashLabel.ZIndex = 2
+	cashLabel.Parent = cashFace
+	addStroke(cashLabel, 6, COLOR_STROKE, false)
 
-	-- Right (~33% width): Robux button
+	cashBtn.MouseButton1Down:Connect(function()
+		cashFace.Position = UDim2.fromOffset(0, 6)
+	end)
+	cashBtn.MouseButton1Up:Connect(function()
+		cashFace.Position = UDim2.fromOffset(0, 0)
+	end)
+	cashBtn.MouseLeave:Connect(function()
+		cashFace.Position = UDim2.fromOffset(0, 0)
+	end)
+
+	-- Right (~31% width): Chunky 3D beveled purple Robux button
 	local robuxBtn = Instance.new("TextButton")
 	robuxBtn.Name = "RobuxButton"
 	robuxBtn.AnchorPoint = Vector2.new(1, 0.5)
 	robuxBtn.Position = UDim2.fromScale(1, 0.5)
-	robuxBtn.Size = UDim2.fromScale(0.33, 1)
-	robuxBtn.BackgroundColor3 = COLOR_ROBUX
+	robuxBtn.Size = UDim2.fromScale(0.31, 1)
+	robuxBtn.BackgroundColor3 = COLOR_ROBUX_BEVEL
 	robuxBtn.BorderSizePixel = 0
 	robuxBtn.AutoButtonColor = false
 	robuxBtn.Text = ""
 	robuxBtn.Parent = buttonsRow
-	addCorner(robuxBtn, UDim.new(0, 22))
-	addStroke(robuxBtn, 7, COLOR_STROKE, true)
+	addCorner(robuxBtn, UDim.new(0, 16))
+	addStroke(robuxBtn, 5, COLOR_STROKE, true)
+
+	local robuxFace = Instance.new("Frame")
+	robuxFace.Name = "Face"
+	robuxFace.Position = UDim2.fromOffset(0, 0)
+	robuxFace.Size = UDim2.new(1, 0, 1, -12)
+	robuxFace.BackgroundColor3 = Color3.new(1, 1, 1)
+	robuxFace.BorderSizePixel = 0
+	robuxFace.Active = false
+	robuxFace.Parent = robuxBtn
+	addCorner(robuxFace, UDim.new(0, 14))
+	addGradient(robuxFace, GRADIENT_ROBUX, 90)
+
+	local robuxShine = Instance.new("Frame")
+	robuxShine.Name = "Gloss"
+	robuxShine.AnchorPoint = Vector2.new(0.5, 0)
+	robuxShine.Position = UDim2.new(0.5, 0, 0, 5)
+	robuxShine.Size = UDim2.new(0.88, 0, 0, 14)
+	robuxShine.BackgroundColor3 = Color3.new(1, 1, 1)
+	robuxShine.BackgroundTransparency = 0.76
+	robuxShine.BorderSizePixel = 0
+	robuxShine.Active = false
+	robuxShine.Parent = robuxFace
+	addCorner(robuxShine, UDim.new(0, 7))
 
 	local robuxLabel = Instance.new("TextLabel")
 	robuxLabel.Name = "RobuxText"
 	robuxLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 	robuxLabel.Position = UDim2.fromScale(0.5, 0.5)
-	robuxLabel.Size = UDim2.new(0.88, 0, 0.66, 0)
+	robuxLabel.Size = UDim2.new(0.92, 0, 0.78, 0)
 	robuxLabel.BackgroundTransparency = 1
 	robuxLabel.Font = Enum.Font.FredokaOne
 	robuxLabel.Text = "R$ 29"
 	robuxLabel.TextColor3 = Color3.new(1, 1, 1)
 	robuxLabel.TextScaled = true
-	robuxLabel.Parent = robuxBtn
-	addStroke(robuxLabel, 4.5, COLOR_STROKE, false)
+	robuxLabel.ZIndex = 2
+	robuxLabel.Parent = robuxFace
+	addStroke(robuxLabel, 5, COLOR_STROKE, false)
+
+	robuxBtn.MouseButton1Down:Connect(function()
+		robuxFace.Position = UDim2.fromOffset(0, 6)
+	end)
+	robuxBtn.MouseButton1Up:Connect(function()
+		robuxFace.Position = UDim2.fromOffset(0, 0)
+	end)
+	robuxBtn.MouseLeave:Connect(function()
+		robuxFace.Position = UDim2.fromOffset(0, 0)
+	end)
 
 	return {
 		Gui = gui,
+		LevelBar = levelBar,
 		LevelLabel = levelLabel,
 		ButtonsRow = buttonsRow,
 		CashBtn = cashBtn,
+		CashGrad = cashGrad,
 		CashLabel = cashLabel,
 		RobuxBtn = robuxBtn,
 		RobuxLabel = robuxLabel,
@@ -615,23 +701,26 @@ function TrainingUpgrade.Init()
 		local nextCfg = TrainingConfig.GetNext(level)
 
 		if not nextCfg then
-			ui.LevelLabel.Text = "MAX LEVEL! ★"
+			ui.LevelLabel.Text = "MAX LEVEL"
 			ui.LevelLabel.TextColor3 = COLOR_GOLD
-			ui.LevelLabel.Position = UDim2.new(0.5, 0, 0, 160)
+			ui.LevelBar.Position = UDim2.new(0.5, 0, 0, 128)
+			ui.LevelBar.Size = UDim2.new(0.93, 0, 0, 96)
 			ui.ButtonsRow.Visible = false
 			return
 		end
 
 		ui.LevelLabel.Text = string.format("Level %d > Level %d", level, nextCfg.Level)
 		ui.LevelLabel.TextColor3 = COLOR_LEVEL_GREEN
-		ui.LevelLabel.Position = UDim2.new(0.5, 0, 0, 114)
+		ui.LevelBar.Position = UDim2.new(0.5, 0, 0, 80)
+		ui.LevelBar.Size = UDim2.new(0.93, 0, 0, 76)
 		ui.ButtonsRow.Visible = true
 
 		ui.CashLabel.Text = TrainingConfig.FormatCash(nextCfg.Price)
 		ui.RobuxLabel.Text = string.format("R$ %d", nextCfg.RobuxPrice)
 
 		local canAfford = getCurrentCash() >= nextCfg.Price
-		ui.CashBtn.BackgroundColor3 = if canAfford then COLOR_CASH_AFFORD else COLOR_CASH_CANT
+		ui.CashGrad.Color = if canAfford then GRADIENT_CASH_AFFORD else GRADIENT_CASH_CANT
+		ui.CashBtn.BackgroundColor3 = if canAfford then COLOR_CASH_AFFORD_BEVEL else COLOR_CASH_CANT_BEVEL
 	end
 
 	-- Click handlers on SurfaceGui buttons
@@ -693,6 +782,11 @@ function TrainingUpgrade.Init()
 		station:GetAttributeChangedSignal("OwnerUserId"):Connect(checkOwner)
 		station:GetAttributeChangedSignal("TrainingLevel"):Connect(refreshSign)
 		station:GetAttributeChangedSignal("IsUpgrading"):Connect(refreshSign)
+		station.ChildAdded:Connect(function(child)
+			if child.Name == "UpgradeSign" then
+				checkOwner()
+			end
+		end)
 		checkOwner()
 	end
 

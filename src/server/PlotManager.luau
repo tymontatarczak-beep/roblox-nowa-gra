@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
+local BaseUpgrade = require(script.Parent.BaseUpgrade)
 
 local PLOT_COUNT = 6
 
@@ -54,19 +55,6 @@ local function syncStationTreadmill(station: Model, level: number)
 			end
 			local model = TrainingConfig.BuildTreadmillModel(targetLevel, originCf)
 			model.Parent = station
-		end
-	end
-
-	local sign = station:FindFirstChild("UpgradeSign")
-	local prompt = sign and sign:FindFirstChild("UpgradePrompt", true)
-	if prompt and prompt:IsA("ProximityPrompt") then
-		local nextCfg = TrainingConfig.GetNext(targetLevel)
-		if nextCfg then
-			prompt.ActionText = string.format("Upgrade (%s)", TrainingConfig.FormatCash(nextCfg.Price))
-			prompt.ObjectText = nextCfg.Name
-		else
-			prompt.ActionText = "MAX LEVEL"
-			prompt.ObjectText = "Treadmill"
 		end
 	end
 
@@ -137,6 +125,10 @@ local function assignPlayer(player: Player)
 	if plot then
 		plot:SetAttribute("OwnerDisplayName", player.DisplayName)
 		plot:SetAttribute("OwnerUserId", player.UserId)
+		plot:SetAttribute("IsUpgrading", false)
+		local rawBaseLevel = player:GetAttribute("BaseLevel")
+		local playerBaseLevel = if type(rawBaseLevel) == "number" then rawBaseLevel else 1
+		BaseUpgrade.ApplyLevelToPlot(plot, playerBaseLevel, false)
 	end
 
 	local station = getStation(freeIndex)
@@ -170,6 +162,8 @@ local function releasePlayer(player: Player)
 	if plot then
 		plot:SetAttribute("OwnerDisplayName", "")
 		plot:SetAttribute("OwnerUserId", 0)
+		plot:SetAttribute("IsUpgrading", false)
+		BaseUpgrade.ApplyLevelToPlot(plot, 1, false)
 	end
 
 	local station = getStation(index)

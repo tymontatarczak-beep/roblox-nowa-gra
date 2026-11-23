@@ -1,10 +1,9 @@
 --!strict
 -- Server-side Training Treadmill Upgrade system:
 -- Tracks TrainingLevel (1..5), validates Cash & 2.2s animation lock,
--- handles both RemoteEvent ("UpgradeTraining") and ProximityPrompt ("UpgradePrompt"),
+-- handles RemoteEvent ("UpgradeTraining") triggered by clicking the owner's SurfaceGui sign,
 -- swaps TreadmillModel mid-smoke at 1.35s, and notifies clients via "TrainingUpgraded".
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -43,40 +42,6 @@ local function findOwnedStation(player: Player): Model?
 		end
 	end
 	return nil
-end
-
-local function findStationFromUpgradePrompt(prompt: ProximityPrompt): Model?
-	local folder = workspace:FindFirstChild("TrainingStations")
-	if not folder then
-		return nil
-	end
-	local current: Instance? = prompt.Parent
-	while current and current ~= workspace do
-		if current.Parent == folder and current:IsA("Model") then
-			return current
-		end
-		current = current.Parent
-	end
-	return nil
-end
-
-local function updateSignPrompt(station: Model, level: number)
-	local sign = station:FindFirstChild("UpgradeSign")
-	if not sign then
-		return
-	end
-	local prompt = sign:FindFirstChild("UpgradePrompt", true)
-	if not (prompt and prompt:IsA("ProximityPrompt")) then
-		return
-	end
-	local nextCfg = TrainingConfig.GetNext(level)
-	if nextCfg then
-		prompt.ActionText = string.format("Upgrade (%s)", TrainingConfig.FormatCash(nextCfg.Price))
-		prompt.ObjectText = nextCfg.Name
-	else
-		prompt.ActionText = "MAX LEVEL"
-		prompt.ObjectText = "Treadmill"
-	end
 end
 
 local function getStationOrigin(station: Model): CFrame?
@@ -180,7 +145,6 @@ local function handleUpgradeRequest(player: Player, explicitStation: Model?)
 	player:SetAttribute("TrainingLevel", newLevel)
 	station:SetAttribute("TrainingLevel", newLevel)
 	station:SetAttribute("IsUpgrading", true)
-	updateSignPrompt(station, newLevel)
 
 	trainingUpgradedRemote:FireAllClients(player, station, currentLevel, newLevel)
 
@@ -205,15 +169,4 @@ end
 
 upgradeTrainingRemote.OnServerEvent:Connect(function(player: Player)
 	handleUpgradeRequest(player, nil)
-end)
-
-ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
-	if prompt.Name ~= "UpgradePrompt" then
-		return
-	end
-	local station = findStationFromUpgradePrompt(prompt)
-	if not station then
-		return
-	end
-	handleUpgradeRequest(player, station)
 end)

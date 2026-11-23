@@ -23,7 +23,7 @@ local CASH_POP_CULL_DIST = 115
 local CASH_POP_MIN_INTERVAL = 2.5
 local CASH_POP_MAX_INTERVAL = 3.5
 local CASH_POP_DURATION = 0.8
-local CELEBRATE_EMOJIS = { "🎉", "❤️", "✨", "🥳" }
+local CELEBRATE_EMOJIS = { "🎉", "❤️", "✨", "⭐", "🥳" }
 local PLOT_CHECK_GRACE = 1.5
 
 type GooberVisual = {
@@ -189,12 +189,30 @@ local function createCelebrateSparks(primary: BasePart): ParticleEmitter
 end
 
 local function triggerCelebrateFX(vis: GooberVisual)
-	if vis.SparkEmitter and vis.SparkEmitter.Parent then
-		vis.SparkEmitter:Emit(18)
+	local function popOnce()
+		if not vis.Model.Parent or not vis.Primary.Parent then
+			return
+		end
+		if vis.SparkEmitter and vis.SparkEmitter.Parent then
+			vis.SparkEmitter:Emit(18)
+		end
+		local emoji = CELEBRATE_EMOJIS[rng:NextInteger(1, #CELEBRATE_EMOJIS)]
+		local startPos = vis.VisualPos + Vector3.new(rng:NextNumber(-0.4, 0.4), vis.TopOffset + 0.9, rng:NextNumber(-0.4, 0.4))
+		spawnFloating3DText(startPos, emoji, Color3.fromRGB(255, 255, 255), 34, 2.5, 1.1)
 	end
-	local emoji = CELEBRATE_EMOJIS[rng:NextInteger(1, #CELEBRATE_EMOJIS)]
-	local startPos = vis.VisualPos + Vector3.new(rng:NextNumber(-0.35, 0.35), vis.TopOffset + 0.9, rng:NextNumber(-0.35, 0.35))
-	spawnFloating3DText(startPos, emoji, Color3.fromRGB(255, 255, 255), 34, 2.5, 1.1)
+
+	popOnce()
+	local celId = vis.LastCelebrateId
+	task.delay(0.85, function()
+		if vis.Model.Parent and vis.LastState == "Celebrate" and vis.LastCelebrateId == celId then
+			popOnce()
+		end
+	end)
+	task.delay(1.7, function()
+		if vis.Model.Parent and vis.LastState == "Celebrate" and vis.LastCelebrateId == celId then
+			popOnce()
+		end
+	end)
 end
 
 local function refreshPromptVisibility(vis: GooberVisual)
@@ -397,10 +415,10 @@ local function isPlayerInsideOwnBase(): boolean
 		return false
 	end
 
+	local localPos = base.CFrame:PointToObjectSpace(hrp.Position)
 	local halfX = base.Size.X * 0.5 + PLOT_CHECK_GRACE
 	local halfZ = base.Size.Z * 0.5 + PLOT_CHECK_GRACE
-	local pos = hrp.Position
-	return math.abs(pos.X - base.Position.X) <= halfX and math.abs(pos.Z - base.Position.Z) <= halfZ
+	return math.abs(localPos.X) <= halfX and math.abs(localPos.Z) <= halfZ
 end
 
 local function isHoldingGoober(): (boolean, string?)

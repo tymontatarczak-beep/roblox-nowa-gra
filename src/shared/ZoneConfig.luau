@@ -77,27 +77,30 @@ function ZoneConfig.ClampSize(size: number): number
 	return math.clamp(math.floor(size + 0.5), MIN_SIZE, MAX_SIZE)
 end
 
--- Rolls an integer Size in 1..10,000 using weighted uniform ranges (total 100.0%, 5,000+ = 7.0%):
---   *  5.0% ->    1..100     (Mikro)
---   * 43.0% ->  101..1,000   (Małe)
---   * 33.0% -> 1,001..3,000  (Średnie)
---   * 12.0% -> 3,001..4,999  (Spore)
---   *  5.5% -> 5,000..7,999  (Ogromne)
---   *  1.2% -> 8,000..9,499  (Gigantyczne)
---   *  0.3% -> 9,500..10,000 (Jackpot)
+-- Rolls an integer Size in 1..10,000 using weighted uniform ranges (total 100.0%, 5,000+ = 2.5%):
+--   *  6.0% ->     1..100    (Mikro)
+--   * 50.0% ->   101..800    (Małe)
+--   * 28.0% ->   801..2,000  (Średnie)
+--   * 10.0% -> 2,001..3,500  (Spore)
+--   *  3.5% -> 3,501..4,999  (Duże)
+--   *  2.0% -> 5,000..7,999  (Ogromne)
+--   *  0.4% -> 8,000..9,499  (Gigantyczne)
+--   *  0.1% -> 9,500..10,000 (Jackpot)
 function ZoneConfig.RollMeteorSize(): number
 	local roll = math.random() * 100
-	if roll < 5.0 then
+	if roll < 6.0 then
 		return math.random(1, 100)
-	elseif roll < 48.0 then
-		return math.random(101, 1000)
-	elseif roll < 81.0 then
-		return math.random(1001, 3000)
-	elseif roll < 93.0 then
-		return math.random(3001, 4999)
-	elseif roll < 98.5 then
+	elseif roll < 56.0 then
+		return math.random(101, 800)
+	elseif roll < 84.0 then
+		return math.random(801, 2000)
+	elseif roll < 94.0 then
+		return math.random(2001, 3500)
+	elseif roll < 97.5 then
+		return math.random(3501, 4999)
+	elseif roll < 99.5 then
 		return math.random(5000, 7999)
-	elseif roll < 99.7 then
+	elseif roll < 99.9 then
 		return math.random(8000, 9499)
 	else
 		return math.random(9500, 10000)
@@ -109,7 +112,8 @@ function ZoneConfig.RollSize(): number
 	return ZoneConfig.RollMeteorSize()
 end
 
--- WeightKg = max(1, round(size * zoneConfig.WeightMult))
+-- Hatched Gobbler WeightKg = max(1, floor(size * zoneConfig.WeightMult + 0.5)).
+-- NOTE: Meteors on every map keep their base Size (1..10,000); ZoneWeightMult is applied ONLY when hatching into a Gobbler.
 function ZoneConfig.CalculateWeightKg(size: number, zoneIndex: number?): number
 	local clamped = ZoneConfig.ClampSize(size)
 	local zoneCfg = ZoneConfig.Get(zoneIndex)
@@ -156,9 +160,15 @@ function ZoneConfig.GetMeteorVisualScale(size: number): number
 	return evalScaleCurve(size, 0.35, 1.0, 3.8)
 end
 
--- Base Goober 3D scale multiplier: 0.35x (micro) -> 1.0x (normal 2,500) -> 3.2x (giant 10,000)
-function ZoneConfig.GetGooberVisualScale(size: number): number
-	return evalScaleCurve(size, 0.35, 1.0, 3.2)
+-- Base Goober 3D scale multiplier based on hatched WeightKg (Size * ZoneWeightMult):
+--   Zone 1 (WeightMult = 1.0): 0.35x (micro) -> 1.0x (normal 2,500 Kg) -> 3.2x (giant 10,000 Kg)
+--   Higher zones (WeightMult > 1.0): proportionally larger as hatched WeightKg scales above 10,000 Kg.
+function ZoneConfig.GetGooberVisualScale(size: number, zoneIndex: number?): number
+	local weightKg = ZoneConfig.CalculateWeightKg(size, zoneIndex)
+	if weightKg <= MAX_SIZE then
+		return evalScaleCurve(weightKg, 0.35, 1.0, 3.2)
+	end
+	return 3.2 * ((weightKg / MAX_SIZE) ^ 0.45)
 end
 
 -- Incubating Orb 3D final scale on plot: 0.45x (micro) -> 1.1x (normal 2,500) -> 2.65x (giant 10,000)
