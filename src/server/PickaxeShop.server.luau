@@ -1,25 +1,31 @@
 --!strict
--- Server-side Pickaxe Shop: owns player pickaxe inventory, handles Buy & Equip via BuyOrEquipPickaxe,
--- syncs via PickaxeDataUpdated, updates EquippedPickaxeId / PickaxeStrengthMult, and swaps the 3D Tool immediately.
+-- Server-side Upgrade Shop (Pickaxes + Walk Speed):
+-- Owns player pickaxe inventory & SpeedLevel (0..10), handles Buy & Equip via BuyOrEquipPickaxe,
+-- handles Walk Speed upgrades via BuySpeedUpgradeRequest, syncs attributes & WalkSpeed on respawn.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
+local SpeedConfig = require(Shared:WaitForChild("SpeedConfig"))
 local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
 
 local buyOrEquipRemote = Remotes.Get("BuyOrEquipPickaxe")
 local pickaxeDataUpdatedRemote = Remotes.Get("PickaxeDataUpdated")
+local buySpeedRemote = Remotes.Get("BuySpeedUpgradeRequest")
 local noticeRemote = Remotes.Get("Notice")
 
-type PlayerPickaxeData = {
+type PlayerShopData = {
 	OwnedPickaxes: { [string]: boolean },
 	EquippedPickaxeId: string,
+	SpeedLevel: number,
 }
 
-local playerData: { [Player]: PlayerPickaxeData } = {}
+local playerData: { [Player]: PlayerShopData } = {}
 local lastActionAt: { [Player]: number } = {}
+local lastSpeedActionAt: { [Player]: number } = {}
+local characterConns: { [Player]: RBXScriptConnection } = {}
 
 local function cloneOwned(owned: { [string]: boolean }): { [string]: boolean }
 	local copy: { [string]: boolean } = {}
@@ -46,18 +52,54 @@ local function pushState(player: Player)
 	pickaxeDataUpdatedRemote:FireClient(player, cloneOwned(data.OwnedPickaxes), data.EquippedPickaxeId)
 end
 
-local function getOrInitData(player: Player): PlayerPickaxeData
+local function applySpeedAttribute(player: Player, speedLevel: number)
+	player:SetAttribute("SpeedLevel", SpeedConfig.ClampLevel(speedLevel))
+end
+
+local function applyWalkSpeedToCharacter(player: Player, character: Model?, forceOnSpawn: boolean)
+	if not character then
+		return
+	end
+	local data = playerData[player]
+	local level = if data then data.SpeedLevel else SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
+	local targetSpeed = SpeedConfig.GetWalkSpeed(level)
+
+	if not forceOnSpawn then
+		if player:GetAttribute("IsTraining") == true or player:GetAttribute("CarriedRockZone") ~= nil then
+			return
+		end
+	end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = targetSpeed
+	elseif forceOnSpawn then
+		task.spawn(function()
+			local hum = character:WaitForChild("Humanoid", 5)
+			if hum and hum:IsA("Humanoid") and character.Parent then
+				local latest = playerData[player]
+				local latestLevel = if latest then latest.SpeedLevel else SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
+				hum.WalkSpeed = SpeedConfig.GetWalkSpeed(latestLevel)
+			end
+		end)
+	end
+end
+
+local function getOrInitData(player: Player): PlayerShopData
 	local data = playerData[player]
 	if not data then
 		local defaultId = PickaxeConfig.DefaultId
+		local initialSpeed = SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
 		data = {
 			OwnedPickaxes = {
 				[defaultId] = true,
 			},
 			EquippedPickaxeId = defaultId,
+			SpeedLevel = initialSpeed,
 		}
 		playerData[player] = data
 		applyPickaxeAttributes(player, defaultId)
+		applySpeedAttribute(player, initialSpeed)
 	end
 	return data
 end
@@ -72,8 +114,19 @@ local function getCashValue(player: Player): NumberValue?
 end
 
 local function setupPlayer(player: Player)
-	getOrInitData(player)
+	local data = getOrInitData(player)
+	applySpeedAttribute(player, data.SpeedLevel)
 	pushState(player)
+
+	if characterConns[player] then
+		characterConns[player]:Disconnect()
+	end
+	characterConns[player] = player.CharacterAdded:Connect(function(character: Model)
+		applyWalkSpeedToCharacter(player, character, true)
+	end)
+	if player.Character then
+		applyWalkSpeedToCharacter(player, player.Character, true)
+	end
 end
 
 Players.PlayerAdded:Connect(setupPlayer)
@@ -82,8 +135,13 @@ for _, player in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player: Player)
+	if characterConns[player] then
+		characterConns[player]:Disconnect()
+		characterConns[player] = nil
+	end
 	playerData[player] = nil
 	lastActionAt[player] = nil
+	lastSpeedActionAt[player] = nil
 end)
 
 buyOrEquipRemote.OnServerEvent:Connect(function(player: Player, pickaxeId: any)
@@ -158,6 +216,54 @@ buyOrEquipRemote.OnServerEvent:Connect(function(player: Player, pickaxeId: any)
 			rarityHex,
 			cfg.Name,
 			multText
+		)
+	)
+end)
+
+buySpeedRemote.OnServerEvent:Connect(function(player: Player)
+	local now = os.clock()
+	if (now - (lastSpeedActionAt[player] or 0)) < 0.15 then
+		return
+	end
+	lastSpeedActionAt[player] = now
+
+	local data = getOrInitData(player)
+	if data.SpeedLevel >= SpeedConfig.MAX_LEVEL then
+		return
+	end
+
+	local price = SpeedConfig.GetNextPrice(data.SpeedLevel)
+	if not price then
+		return
+	end
+
+	local cashVal = getCashValue(player)
+	if not cashVal then
+		return
+	end
+
+	if cashVal.Value < price then
+		local missing = math.max(1, math.ceil(price - cashVal.Value))
+		noticeRemote:FireClient(
+			player,
+			string.format('💸 Need <font color="#FF5A68">%s</font> more Cash!', SpeedConfig.FormatCash(missing))
+		)
+		return
+	end
+
+	cashVal.Value -= price
+	data.SpeedLevel += 1
+	applySpeedAttribute(player, data.SpeedLevel)
+	applyWalkSpeedToCharacter(player, player.Character, false)
+
+	local newPercent = SpeedConfig.GetPercent(data.SpeedLevel)
+	noticeRemote:FireClient(
+		player,
+		string.format(
+			'⚡ Walk Speed upgraded to <font color="#52FF7A">%d%%</font> (<font color="#FFD43B">Lv. %d/%d</font>)!',
+			newPercent,
+			data.SpeedLevel,
+			SpeedConfig.MAX_LEVEL
 		)
 	)
 end)

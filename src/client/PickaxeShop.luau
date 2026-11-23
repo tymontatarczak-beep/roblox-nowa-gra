@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
 local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
+local SpeedConfig = require(Shared:WaitForChild("SpeedConfig"))
 local CandyNotify = require(script.Parent.CandyNotify)
 
 local PickaxeShop = {}
@@ -96,9 +97,13 @@ function PickaxeShop.Init()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local buyOrEquipRemote = remotes:WaitForChild("BuyOrEquipPickaxe") :: RemoteEvent
 	local pickaxeDataUpdatedRemote = remotes:WaitForChild("PickaxeDataUpdated") :: RemoteEvent
+	local buySpeedRemote = remotes:WaitForChild("BuySpeedUpgradeRequest") :: RemoteEvent
 
 	local leaderstats = player:WaitForChild("leaderstats")
 	local cashValue = leaderstats:WaitForChild("Cash") :: NumberValue
+
+	local activeTab: "Pickaxes" | "Speed" = "Pickaxes"
+	local speedLevel: number = SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
 
 	local ownedPickaxes: { [string]: boolean } = {
 		[PickaxeConfig.DefaultId] = true,
@@ -173,11 +178,11 @@ function PickaxeShop.Init()
 	headerDivider.ZIndex = 5
 	headerDivider.Parent = header
 
-	-- Header left group: Title + Cash capsule
+	-- Header left group: Title + Candy Tabs + Cash capsule
 	local headerLeft = Instance.new("Frame")
 	headerLeft.Name = "HeaderLeft"
-	headerLeft.Size = UDim2.new(0.84, 0, 1, -5)
-	headerLeft.Position = UDim2.fromOffset(22, 0)
+	headerLeft.Size = UDim2.new(1, -86, 1, -5)
+	headerLeft.Position = UDim2.fromOffset(20, 0)
 	headerLeft.BackgroundTransparency = 1
 	headerLeft.ZIndex = 4
 	headerLeft.Parent = header
@@ -186,7 +191,7 @@ function PickaxeShop.Init()
 	headerLeftLayout.FillDirection = Enum.FillDirection.Horizontal
 	headerLeftLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	headerLeftLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	headerLeftLayout.Padding = UDim.new(0, 18)
+	headerLeftLayout.Padding = UDim.new(0, 12)
 	headerLeftLayout.Parent = headerLeft
 
 	local titleLabel = Instance.new("TextLabel")
@@ -196,7 +201,7 @@ function PickaxeShop.Init()
 	titleLabel.Size = UDim2.new(0, 0, 0.78, 0)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.FredokaOne
-	titleLabel.Text = "Pickaxe Shop"
+	titleLabel.Text = "Upgrade Shop"
 	titleLabel.TextColor3 = Color3.new(1, 1, 1)
 	titleLabel.TextScaled = true
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -205,16 +210,76 @@ function PickaxeShop.Init()
 	addStroke(titleLabel, 4.5, rgb(14, 16, 22))
 
 	local titleSizeLimit = Instance.new("UITextSizeConstraint")
-	titleSizeLimit.MaxTextSize = 44
-	titleSizeLimit.MinTextSize = 22
+	titleSizeLimit.MaxTextSize = 40
+	titleSizeLimit.MinTextSize = 20
 	titleSizeLimit.Parent = titleLabel
 
-	-- Cash capsule next to title
+	-- Candy tab button factory (matches Sell Shop Gobblers / Orbs tab style)
+	local function createTabButton(name: string, labelText: string, order: number, widthPx: number): (TextButton, UIGradient, TextLabel)
+		local btn = Instance.new("TextButton")
+		btn.Name = name
+		btn.LayoutOrder = order
+		btn.Size = UDim2.new(0, widthPx, 0.64, 0)
+		btn.BackgroundColor3 = Color3.new(1, 1, 1)
+		btn.BorderSizePixel = 0
+		btn.AutoButtonColor = false
+		btn.Text = ""
+		btn.ZIndex = 5
+		btn.Parent = headerLeft
+		addCorner(btn, 12)
+		addBorderStroke(btn, 3.8, rgb(14, 16, 22))
+
+		local grad = Instance.new("UIGradient")
+		grad.Rotation = 90
+		grad.Parent = btn
+
+		local gloss = Instance.new("Frame")
+		gloss.Name = "Gloss"
+		gloss.AnchorPoint = Vector2.new(0.5, 0)
+		gloss.Position = UDim2.new(0.5, 0, 0, 3)
+		gloss.Size = UDim2.new(0.88, 0, 0.34, 0)
+		gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+		gloss.BackgroundTransparency = 0.75
+		gloss.BorderSizePixel = 0
+		gloss.ZIndex = 6
+		gloss.Parent = btn
+		addCorner(gloss, 8)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "Label"
+		lbl.Size = UDim2.new(0.90, 0, 0.84, 0)
+		lbl.Position = UDim2.new(0.05, 0, 0.08, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.Text = labelText
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.TextScaled = true
+		lbl.ZIndex = 7
+		lbl.Parent = btn
+		addStroke(lbl, 3, rgb(14, 16, 22))
+
+		local scale = Instance.new("UIScale")
+		scale.Scale = 1
+		scale.Parent = btn
+		btn.MouseEnter:Connect(function()
+			TweenService:Create(scale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
+		end)
+		btn.MouseLeave:Connect(function()
+			TweenService:Create(scale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		end)
+
+		return btn, grad, lbl
+	end
+
+	local pickaxesTabBtn, pickaxesTabGrad, pickaxesTabLbl = createTabButton("PickaxesTab", "⛏️ Pickaxes", 2, 138)
+	local speedTabBtn, speedTabGrad, speedTabLbl = createTabButton("SpeedTab", "⚡ Speed", 3, 120)
+
+	-- Cash capsule next to tabs
 	local cashPill = Instance.new("Frame")
 	cashPill.Name = "CashPill"
-	cashPill.LayoutOrder = 2
+	cashPill.LayoutOrder = 4
 	cashPill.AutomaticSize = Enum.AutomaticSize.X
-	cashPill.Size = UDim2.new(0, 0, 0.60, 0)
+	cashPill.Size = UDim2.new(0, 0, 0.58, 0)
 	cashPill.BackgroundColor3 = rgb(24, 28, 38)
 	cashPill.BackgroundTransparency = 0.12
 	cashPill.BorderSizePixel = 0
@@ -623,6 +688,828 @@ function PickaxeShop.Init()
 	end
 	scrollFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateCardSizes)
 
+	-- =========================================================================
+	-- "⚡ Speed" TAB VIEW: Full-bleed candy simulator "Walk Speed" upgrade panel
+	-- =========================================================================
+	local speedContainer = Instance.new("Frame")
+	speedContainer.Name = "SpeedTabContainer"
+	speedContainer.Size = UDim2.fromScale(1, 1)
+	speedContainer.BackgroundTransparency = 1
+	speedContainer.BorderSizePixel = 0
+	speedContainer.ClipsDescendants = true
+	speedContainer.Visible = false
+	speedContainer.ZIndex = 3
+	speedContainer.Parent = body
+
+	-- Full-bleed candy background filling 100% under the pink header bar.
+	-- Shifted up by 22px inside ClipsDescendants container so top edge is flush
+	-- with the header divider while bottom corners match window's 22px UICorner.
+	local speedBg = Instance.new("Frame")
+	speedBg.Name = "CandyBackground"
+	speedBg.Position = UDim2.fromOffset(0, -22)
+	speedBg.Size = UDim2.new(1, 0, 1, 22)
+	speedBg.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedBg.BorderSizePixel = 0
+	speedBg.ClipsDescendants = true
+	speedBg.ZIndex = 3
+	speedBg.Parent = speedContainer
+	addCorner(speedBg, 22)
+
+	local speedBgGrad = Instance.new("UIGradient")
+	speedBgGrad.Rotation = 90
+	speedBgGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(76, 242, 255)), -- #4CF2FF
+		ColorSequenceKeypoint.new(1, rgb(26, 132, 255)), -- #1A84FF
+	})
+	speedBgGrad.Parent = speedBg
+
+	-- Semi-transparent diagonal candy stripes across the full background
+	addDiagonalStripes(speedBg, 28, 28, 54, 0.92)
+
+	-- Soft top sheen below the header bar
+	local speedTopSheen = Instance.new("Frame")
+	speedTopSheen.Name = "TopSheen"
+	speedTopSheen.Position = UDim2.fromOffset(0, 22)
+	speedTopSheen.Size = UDim2.new(1, 0, 0.24, 0)
+	speedTopSheen.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedTopSheen.BackgroundTransparency = 0.88
+	speedTopSheen.BorderSizePixel = 0
+	speedTopSheen.ZIndex = 4
+	speedTopSheen.Parent = speedBg
+
+	local speedSheenGrad = Instance.new("UIGradient")
+	speedSheenGrad.Rotation = 90
+	speedSheenGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	speedSheenGrad.Parent = speedTopSheen
+
+	-- =========================================================================
+	-- A) LEFT COLUMN (~42% width): Glowing emblem + 3D bolt + sparkles + level pill
+	-- =========================================================================
+	local speedLeftCol = Instance.new("Frame")
+	speedLeftCol.Name = "LeftColumn"
+	speedLeftCol.Position = UDim2.fromScale(0.02, 0.04)
+	speedLeftCol.Size = UDim2.fromScale(0.42, 0.92)
+	speedLeftCol.BackgroundTransparency = 1
+	speedLeftCol.BorderSizePixel = 0
+	speedLeftCol.ZIndex = 5
+	speedLeftCol.Parent = speedContainer
+
+	-- Soft outer ambient glow behind the emblem circle
+	local speedOuterGlow = Instance.new("Frame")
+	speedOuterGlow.Name = "OuterGlow"
+	speedOuterGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+	speedOuterGlow.Position = UDim2.fromScale(0.5, 0.43)
+	speedOuterGlow.Size = UDim2.fromScale(0.84, 0.84)
+	speedOuterGlow.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	speedOuterGlow.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedOuterGlow.BackgroundTransparency = 0.84
+	speedOuterGlow.BorderSizePixel = 0
+	speedOuterGlow.ZIndex = 5
+	speedOuterGlow.Parent = speedLeftCol
+	addCorner(speedOuterGlow, 999)
+
+	-- Main glowing candy emblem circle
+	local speedEmblem = Instance.new("Frame")
+	speedEmblem.Name = "EmblemCircle"
+	speedEmblem.AnchorPoint = Vector2.new(0.5, 0.5)
+	speedEmblem.Position = UDim2.fromScale(0.5, 0.43)
+	speedEmblem.Size = UDim2.fromScale(0.71, 0.71)
+	speedEmblem.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	speedEmblem.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedEmblem.BackgroundTransparency = 0.72
+	speedEmblem.BorderSizePixel = 0
+	speedEmblem.ZIndex = 6
+	speedEmblem.Parent = speedLeftCol
+	addCorner(speedEmblem, 999)
+	local speedEmblemStroke = addBorderStroke(speedEmblem, 6, rgb(224, 252, 255))
+
+	-- Inner highlight ring inside emblem for extra candy sheen
+	local speedEmblemInner = Instance.new("Frame")
+	speedEmblemInner.Name = "InnerHighlight"
+	speedEmblemInner.AnchorPoint = Vector2.new(0.5, 0.5)
+	speedEmblemInner.Position = UDim2.fromScale(0.5, 0.5)
+	speedEmblemInner.Size = UDim2.fromScale(0.86, 0.86)
+	speedEmblemInner.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedEmblemInner.BackgroundTransparency = 0.84
+	speedEmblemInner.BorderSizePixel = 0
+	speedEmblemInner.ZIndex = 6
+	speedEmblemInner.Parent = speedEmblem
+	addCorner(speedEmblemInner, 999)
+
+	-- 3D winged neon lightning bolt model inside ViewportFrame
+	local function createSpeedPreviewModel(): (Model, Vector3)
+		local model = Instance.new("Model")
+		model.Name = "SpeedBoltPreview"
+
+		local function makePart(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
+			local p = Instance.new("Part")
+			p.Name = name
+			p.Size = size
+			p.CFrame = cf
+			p.Color = color
+			p.Material = material
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.CastShadow = false
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
+			p.Parent = model
+			return p
+		end
+
+		local boltYellow = rgb(255, 232, 36)
+		local boltGold = rgb(255, 174, 16)
+		local coreWhite = rgb(255, 255, 238)
+		local wingWhite = rgb(248, 252, 255)
+		local wingCyan = rgb(165, 246, 255)
+
+		-- Upper lightning shaft
+		local upperCf = CFrame.new(0.20, 0.72, 0) * CFrame.Angles(0, 0, math.rad(-26))
+		local primary = makePart("BoltUpper", Vector3.new(0.66, 1.48, 0.40), upperCf, boltYellow, Enum.Material.Neon)
+		makePart("BoltUpperCore", Vector3.new(0.24, 1.24, 0.46), upperCf, coreWhite, Enum.Material.Neon)
+		makePart("BoltUpperTrim", Vector3.new(0.76, 1.54, 0.24), upperCf, boltGold, Enum.Material.SmoothPlastic)
+
+		-- Middle lightning bridge
+		local midCf = CFrame.new(0.02, 0.04, 0) * CFrame.Angles(0, 0, math.rad(14))
+		makePart("BoltMid", Vector3.new(1.18, 0.46, 0.42), midCf, boltYellow, Enum.Material.Neon)
+		makePart("BoltMidCore", Vector3.new(0.92, 0.18, 0.48), midCf, coreWhite, Enum.Material.Neon)
+		makePart("BoltMidTrim", Vector3.new(1.26, 0.54, 0.26), midCf, boltGold, Enum.Material.SmoothPlastic)
+
+		-- Lower lightning strike + sharp point
+		local lowerCf = CFrame.new(-0.14, -0.58, 0) * CFrame.Angles(0, 0, math.rad(-28))
+		makePart("BoltLower", Vector3.new(0.56, 1.12, 0.38), lowerCf, boltYellow, Enum.Material.Neon)
+		makePart("BoltLowerCore", Vector3.new(0.20, 0.90, 0.44), lowerCf, coreWhite, Enum.Material.Neon)
+		makePart("BoltLowerTrim", Vector3.new(0.64, 1.18, 0.22), lowerCf, boltGold, Enum.Material.SmoothPlastic)
+
+		local tipCf = CFrame.new(-0.42, -1.16, 0) * CFrame.Angles(0, 0, math.rad(-32))
+		makePart("BoltTip", Vector3.new(0.30, 0.76, 0.30), tipCf, boltYellow, Enum.Material.Neon)
+		makePart("BoltTipCore", Vector3.new(0.12, 0.56, 0.36), tipCf, coreWhite, Enum.Material.Neon)
+
+		-- Swept-back 3D candy speed wings (Left & Right)
+		local featherSpecs = {
+			{ x = 1.02, y = 0.48, z = -0.22, len = 1.48, h = 0.34, d = 0.18, rotZ = 24, rotY = -16 },
+			{ x = 0.92, y = 0.08, z = -0.26, len = 1.22, h = 0.30, d = 0.16, rotZ = 10, rotY = -18 },
+			{ x = 0.78, y = -0.28, z = -0.30, len = 0.90, h = 0.26, d = 0.15, rotZ = -5, rotY = -20 },
+		}
+		for _, side in { -1, 1 } do
+			local hubCf = CFrame.new(side * 0.48, 0.12, -0.14) * CFrame.Angles(0, side * math.rad(-12), side * math.rad(10))
+			makePart(
+				if side < 0 then "WingHubL" else "WingHubR",
+				Vector3.new(0.36, 0.74, 0.24),
+				hubCf,
+				boltGold,
+				Enum.Material.SmoothPlastic
+			)
+
+			for idx, spec in featherSpecs do
+				local fCf = CFrame.new(side * spec.x, spec.y, spec.z)
+					* CFrame.Angles(0, side * math.rad(spec.rotY), side * math.rad(spec.rotZ))
+				makePart(
+					string.format("Feather_%s_%d", if side < 0 then "L" else "R", idx),
+					Vector3.new(spec.len, spec.h, spec.d),
+					fCf,
+					wingWhite,
+					Enum.Material.SmoothPlastic
+				)
+				local accentCf = fCf * CFrame.new(side * (spec.len * 0.14), spec.h * 0.26, 0.02)
+				makePart(
+					string.format("FeatherGlow_%s_%d", if side < 0 then "L" else "R", idx),
+					Vector3.new(spec.len * 0.72, spec.h * 0.34, spec.d + 0.04),
+					accentCf,
+					wingCyan,
+					Enum.Material.Neon
+				)
+			end
+		end
+
+		-- Floating white/cyan neon sparkle diamonds
+		makePart(
+			"SparkTopLeft",
+			Vector3.new(0.22, 0.22, 0.22),
+			CFrame.new(-0.92, 1.12, 0.34) * CFrame.Angles(math.rad(45), math.rad(45), 0),
+			coreWhite,
+			Enum.Material.Neon
+		)
+		makePart(
+			"SparkBottomRight",
+			Vector3.new(0.18, 0.18, 0.18),
+			CFrame.new(0.86, -0.96, 0.32) * CFrame.Angles(math.rad(45), math.rad(45), 0),
+			wingCyan,
+			Enum.Material.Neon
+		)
+
+		model.PrimaryPart = primary
+		local bbCf = model:GetBoundingBox()
+		local centerOffset = model:GetPivot():ToObjectSpace(bbCf).Position
+		return model, centerOffset
+	end
+
+	local speedViewport = Instance.new("ViewportFrame")
+	speedViewport.Name = "SpeedViewport"
+	speedViewport.AnchorPoint = Vector2.new(0.5, 0.5)
+	speedViewport.Position = UDim2.fromScale(0.5, 0.5)
+	speedViewport.Size = UDim2.fromScale(1.16, 1.16)
+	speedViewport.BackgroundTransparency = 1
+	speedViewport.BorderSizePixel = 0
+	speedViewport.Ambient = rgb(232, 240, 255)
+	speedViewport.LightColor = rgb(255, 255, 255)
+	speedViewport.LightDirection = Vector3.new(-0.8, -1, -1)
+	speedViewport.ZIndex = 7
+	speedViewport.Parent = speedEmblem
+
+	local speedCam = Instance.new("Camera")
+	speedCam.FieldOfView = 34
+	speedCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.28, 5.45), Vector3.new(0, 0, 0))
+	speedCam.Parent = speedViewport
+	speedViewport.CurrentCamera = speedCam
+
+	local speedPreviewModel, speedPreviewCenterOffset = createSpeedPreviewModel()
+	speedPreviewModel.Parent = speedViewport
+	speedPreviewModel:PivotTo(CFrame.Angles(math.rad(8), 0, 0) * CFrame.new(-speedPreviewCenterOffset))
+
+	-- 4 decorative UI sparkles around the emblem (yellow & white)
+	type SparkleRef = { Scale: UIScale, Phase: number }
+	local speedSparkles: { SparkleRef } = {}
+	local sparkleSpecs = {
+		{ pos = UDim2.fromScale(0.12, 0.15), size = 0.125, color = rgb(255, 236, 72), phase = 0.0, rot = -12 },
+		{ pos = UDim2.fromScale(0.87, 0.19), size = 0.105, color = Color3.new(1, 1, 1), phase = 1.6, rot = 14 },
+		{ pos = UDim2.fromScale(0.14, 0.67), size = 0.095, color = Color3.new(1, 1, 1), phase = 3.1, rot = 10 },
+		{ pos = UDim2.fromScale(0.86, 0.66), size = 0.120, color = rgb(255, 236, 72), phase = 4.5, rot = -10 },
+	}
+	for idx, sp in sparkleSpecs do
+		local spark = Instance.new("TextLabel")
+		spark.Name = "Sparkle_" .. tostring(idx)
+		spark.AnchorPoint = Vector2.new(0.5, 0.5)
+		spark.Position = sp.pos
+		spark.Size = UDim2.fromScale(sp.size, sp.size)
+		spark.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		spark.Rotation = sp.rot
+		spark.BackgroundTransparency = 1
+		spark.Font = Enum.Font.FredokaOne
+		spark.Text = "✨"
+		spark.TextColor3 = sp.color
+		spark.TextScaled = true
+		spark.ZIndex = 8
+		spark.Parent = speedLeftCol
+		addStroke(spark, 2.2, rgb(14, 18, 30))
+
+		local spScale = Instance.new("UIScale")
+		spScale.Scale = 1
+		spScale.Parent = spark
+		table.insert(speedSparkles, { Scale = spScale, Phase = sp.phase })
+	end
+
+	-- Candy level capsule beneath the emblem circle
+	local speedLevelPill = Instance.new("Frame")
+	speedLevelPill.Name = "LevelCapsule"
+	speedLevelPill.AnchorPoint = Vector2.new(0.5, 1)
+	speedLevelPill.Position = UDim2.fromScale(0.5, 0.965)
+	speedLevelPill.Size = UDim2.fromScale(0.84, 0.145)
+	speedLevelPill.BackgroundColor3 = rgb(16, 32, 68)
+	speedLevelPill.BorderSizePixel = 0
+	speedLevelPill.ZIndex = 7
+	speedLevelPill.Parent = speedLeftCol
+	addCorner(speedLevelPill, 999)
+	addBorderStroke(speedLevelPill, 4.2, rgb(11, 13, 18))
+
+	local speedLevelPillGloss = Instance.new("Frame")
+	speedLevelPillGloss.Name = "Gloss"
+	speedLevelPillGloss.AnchorPoint = Vector2.new(0.5, 0)
+	speedLevelPillGloss.Position = UDim2.new(0.5, 0, 0, 3)
+	speedLevelPillGloss.Size = UDim2.new(0.84, 0, 0.30, 0)
+	speedLevelPillGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedLevelPillGloss.BackgroundTransparency = 0.86
+	speedLevelPillGloss.BorderSizePixel = 0
+	speedLevelPillGloss.ZIndex = 8
+	speedLevelPillGloss.Parent = speedLevelPill
+	addCorner(speedLevelPillGloss, 999)
+
+	local speedLevelLbl = Instance.new("TextLabel")
+	speedLevelLbl.Name = "LevelText"
+	speedLevelLbl.Size = UDim2.new(0.90, 0, 0.84, 0)
+	speedLevelLbl.Position = UDim2.new(0.05, 0, 0.08, 0)
+	speedLevelLbl.BackgroundTransparency = 1
+	speedLevelLbl.Font = Enum.Font.FredokaOne
+	speedLevelLbl.Text = "⭐ LEVEL 0 / 10"
+	speedLevelLbl.TextColor3 = rgb(255, 224, 66)
+	speedLevelLbl.TextScaled = true
+	speedLevelLbl.ZIndex = 9
+	speedLevelLbl.Parent = speedLevelPill
+	addStroke(speedLevelLbl, 3.2, rgb(11, 13, 18))
+
+	local speedLevelConstraint = Instance.new("UITextSizeConstraint")
+	speedLevelConstraint.MaxTextSize = 24
+	speedLevelConstraint.MinTextSize = 12
+	speedLevelConstraint.Parent = speedLevelLbl
+
+	-- =========================================================================
+	-- B) RIGHT COLUMN (~54% width): Title, Stat Capsule, 10-Seg Bar, 3D Buy Button
+	-- =========================================================================
+	local speedRightCol = Instance.new("Frame")
+	speedRightCol.Name = "RightColumn"
+	speedRightCol.Position = UDim2.fromScale(0.445, 0.05)
+	speedRightCol.Size = UDim2.fromScale(0.535, 0.90)
+	speedRightCol.BackgroundTransparency = 1
+	speedRightCol.BorderSizePixel = 0
+	speedRightCol.ZIndex = 5
+	speedRightCol.Parent = speedContainer
+
+	-- 1. Title & Subtitle
+	local speedTitleLbl = Instance.new("TextLabel")
+	speedTitleLbl.Name = "SpeedTitle"
+	speedTitleLbl.Position = UDim2.fromScale(0, 0.0)
+	speedTitleLbl.Size = UDim2.fromScale(1, 0.165)
+	speedTitleLbl.BackgroundTransparency = 1
+	speedTitleLbl.Font = Enum.Font.FredokaOne
+	speedTitleLbl.Text = "⚡ Walk Speed"
+	speedTitleLbl.TextColor3 = Color3.new(1, 1, 1)
+	speedTitleLbl.TextScaled = true
+	speedTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	speedTitleLbl.ZIndex = 6
+	speedTitleLbl.Parent = speedRightCol
+	addStroke(speedTitleLbl, 5, rgb(11, 13, 18))
+
+	local speedTitleConstraint = Instance.new("UITextSizeConstraint")
+	speedTitleConstraint.MaxTextSize = 46
+	speedTitleConstraint.MinTextSize = 20
+	speedTitleConstraint.Parent = speedTitleLbl
+
+	local speedSubtitleLbl = Instance.new("TextLabel")
+	speedSubtitleLbl.Name = "SpeedSubtitle"
+	speedSubtitleLbl.Position = UDim2.fromScale(0.01, 0.16)
+	speedSubtitleLbl.Size = UDim2.fromScale(0.99, 0.08)
+	speedSubtitleLbl.BackgroundTransparency = 1
+	speedSubtitleLbl.Font = Enum.Font.FredokaOne
+	speedSubtitleLbl.Text = "Run faster across the map!"
+	speedSubtitleLbl.TextColor3 = rgb(235, 250, 255)
+	speedSubtitleLbl.TextScaled = true
+	speedSubtitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	speedSubtitleLbl.ZIndex = 6
+	speedSubtitleLbl.Parent = speedRightCol
+	addStroke(speedSubtitleLbl, 3, rgb(11, 13, 18))
+
+	local speedSubConstraint = Instance.new("UITextSizeConstraint")
+	speedSubConstraint.MaxTextSize = 22
+	speedSubConstraint.MinTextSize = 12
+	speedSubConstraint.Parent = speedSubtitleLbl
+
+	-- 2. Candy Stat Comparison Capsule ("100% >>> 110%" / "🔥 200% MAX!")
+	local speedStatCapsule = Instance.new("Frame")
+	speedStatCapsule.Name = "StatCapsule"
+	speedStatCapsule.Position = UDim2.fromScale(0, 0.275)
+	speedStatCapsule.Size = UDim2.fromScale(1, 0.235)
+	speedStatCapsule.BackgroundColor3 = rgb(14, 34, 78)
+	speedStatCapsule.BackgroundTransparency = 0.22
+	speedStatCapsule.BorderSizePixel = 0
+	speedStatCapsule.ZIndex = 6
+	speedStatCapsule.Parent = speedRightCol
+	addCorner(speedStatCapsule, 14)
+	addBorderStroke(speedStatCapsule, 4, rgb(11, 13, 18))
+
+	local speedStatGloss = Instance.new("Frame")
+	speedStatGloss.Name = "Gloss"
+	speedStatGloss.AnchorPoint = Vector2.new(0.5, 0)
+	speedStatGloss.Position = UDim2.new(0.5, 0, 0, 4)
+	speedStatGloss.Size = UDim2.new(0.95, 0, 0.30, 0)
+	speedStatGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedStatGloss.BackgroundTransparency = 0.88
+	speedStatGloss.BorderSizePixel = 0
+	speedStatGloss.ZIndex = 7
+	speedStatGloss.Parent = speedStatCapsule
+	addCorner(speedStatGloss, 10)
+
+	local speedCurStatLbl = Instance.new("TextLabel")
+	speedCurStatLbl.Name = "CurrentSpeed"
+	speedCurStatLbl.Position = UDim2.fromScale(0.03, 0.08)
+	speedCurStatLbl.Size = UDim2.fromScale(0.35, 0.84)
+	speedCurStatLbl.BackgroundTransparency = 1
+	speedCurStatLbl.Font = Enum.Font.FredokaOne
+	speedCurStatLbl.Text = "100%"
+	speedCurStatLbl.TextColor3 = rgb(224, 248, 255)
+	speedCurStatLbl.TextScaled = true
+	speedCurStatLbl.ZIndex = 8
+	speedCurStatLbl.Parent = speedStatCapsule
+	addStroke(speedCurStatLbl, 4.2, rgb(11, 13, 18))
+
+	local speedCurLimit = Instance.new("UITextSizeConstraint")
+	speedCurLimit.MaxTextSize = 42
+	speedCurLimit.MinTextSize = 18
+	speedCurLimit.Parent = speedCurStatLbl
+
+	local speedArrowLbl = Instance.new("TextLabel")
+	speedArrowLbl.Name = "Arrow"
+	speedArrowLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	speedArrowLbl.Position = UDim2.fromScale(0.5, 0.5)
+	speedArrowLbl.Size = UDim2.fromScale(0.22, 0.72)
+	speedArrowLbl.BackgroundTransparency = 1
+	speedArrowLbl.Font = Enum.Font.FredokaOne
+	speedArrowLbl.Text = ">>>"
+	speedArrowLbl.TextColor3 = rgb(255, 220, 56)
+	speedArrowLbl.TextScaled = true
+	speedArrowLbl.ZIndex = 8
+	speedArrowLbl.Parent = speedStatCapsule
+	addStroke(speedArrowLbl, 4, rgb(11, 13, 18))
+
+	local speedArrowLimit = Instance.new("UITextSizeConstraint")
+	speedArrowLimit.MaxTextSize = 36
+	speedArrowLimit.MinTextSize = 16
+	speedArrowLimit.Parent = speedArrowLbl
+
+	local speedArrowScale = Instance.new("UIScale")
+	speedArrowScale.Scale = 1
+	speedArrowScale.Parent = speedArrowLbl
+
+	local speedNextStatLbl = Instance.new("TextLabel")
+	speedNextStatLbl.Name = "NextSpeed"
+	speedNextStatLbl.Position = UDim2.fromScale(0.62, 0.08)
+	speedNextStatLbl.Size = UDim2.fromScale(0.35, 0.84)
+	speedNextStatLbl.BackgroundTransparency = 1
+	speedNextStatLbl.Font = Enum.Font.FredokaOne
+	speedNextStatLbl.Text = "110%"
+	speedNextStatLbl.TextColor3 = rgb(92, 255, 106) -- #5CFF6A
+	speedNextStatLbl.TextScaled = true
+	speedNextStatLbl.ZIndex = 8
+	speedNextStatLbl.Parent = speedStatCapsule
+	addStroke(speedNextStatLbl, 4.2, rgb(11, 13, 18))
+
+	local speedNextLimit = Instance.new("UITextSizeConstraint")
+	speedNextLimit.MaxTextSize = 42
+	speedNextLimit.MinTextSize = 18
+	speedNextLimit.Parent = speedNextStatLbl
+
+	local speedMaxStatLbl = Instance.new("TextLabel")
+	speedMaxStatLbl.Name = "MaxSpeedStat"
+	speedMaxStatLbl.Position = UDim2.fromScale(0.04, 0.08)
+	speedMaxStatLbl.Size = UDim2.fromScale(0.92, 0.84)
+	speedMaxStatLbl.BackgroundTransparency = 1
+	speedMaxStatLbl.Font = Enum.Font.FredokaOne
+	speedMaxStatLbl.Text = "🔥 200% MAX!"
+	speedMaxStatLbl.TextColor3 = rgb(255, 232, 76)
+	speedMaxStatLbl.TextScaled = true
+	speedMaxStatLbl.Visible = false
+	speedMaxStatLbl.ZIndex = 8
+	speedMaxStatLbl.Parent = speedStatCapsule
+	addStroke(speedMaxStatLbl, 4.5, rgb(11, 13, 18))
+
+	local speedMaxLimit = Instance.new("UITextSizeConstraint")
+	speedMaxLimit.MaxTextSize = 42
+	speedMaxLimit.MinTextSize = 18
+	speedMaxLimit.Parent = speedMaxStatLbl
+
+	-- 3. 10-Segment Candy Progress Bar
+	local speedProgressBar = Instance.new("Frame")
+	speedProgressBar.Name = "ProgressBar"
+	speedProgressBar.Position = UDim2.fromScale(0, 0.55)
+	speedProgressBar.Size = UDim2.fromScale(1, 0.13)
+	speedProgressBar.BackgroundColor3 = rgb(14, 24, 48)
+	speedProgressBar.BackgroundTransparency = 0.14
+	speedProgressBar.BorderSizePixel = 0
+	speedProgressBar.ZIndex = 6
+	speedProgressBar.Parent = speedRightCol
+	addCorner(speedProgressBar, 11)
+	addBorderStroke(speedProgressBar, 3.8, rgb(11, 13, 18))
+
+	local speedProgPad = Instance.new("UIPadding")
+	speedProgPad.PaddingLeft = UDim.new(0, 6)
+	speedProgPad.PaddingRight = UDim.new(0, 6)
+	speedProgPad.PaddingTop = UDim.new(0, 5)
+	speedProgPad.PaddingBottom = UDim.new(0, 5)
+	speedProgPad.Parent = speedProgressBar
+
+	type SegmentRef = { Frame: Frame, Grad: UIGradient, Gloss: Frame }
+	local speedSegments: { SegmentRef } = {}
+	local segCount = SpeedConfig.MAX_LEVEL
+	local segGap = 0.012
+	local segWidth = (1 - (segCount - 1) * segGap) / segCount
+
+	for i = 1, segCount do
+		local seg = Instance.new("Frame")
+		seg.Name = "Segment_" .. tostring(i)
+		seg.Position = UDim2.fromScale((i - 1) * (segWidth + segGap), 0)
+		seg.Size = UDim2.fromScale(segWidth, 1)
+		seg.BackgroundColor3 = Color3.new(1, 1, 1)
+		seg.BorderSizePixel = 0
+		seg.ZIndex = 7
+		seg.Parent = speedProgressBar
+		addCorner(seg, 6)
+		addBorderStroke(seg, 2.2, rgb(11, 13, 18))
+
+		local segGrad = Instance.new("UIGradient")
+		segGrad.Rotation = 90
+		segGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(24, 52, 104)),
+			ColorSequenceKeypoint.new(1, rgb(14, 32, 68)),
+		})
+		segGrad.Parent = seg
+
+		local segGloss = Instance.new("Frame")
+		segGloss.Name = "Gloss"
+		segGloss.AnchorPoint = Vector2.new(0.5, 0)
+		segGloss.Position = UDim2.new(0.5, 0, 0, 2)
+		segGloss.Size = UDim2.new(0.84, 0, 0.34, 0)
+		segGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+		segGloss.BackgroundTransparency = 0.72
+		segGloss.BorderSizePixel = 0
+		segGloss.Visible = false
+		segGloss.ZIndex = 8
+		segGloss.Parent = seg
+		addCorner(segGloss, 4)
+
+		table.insert(speedSegments, { Frame = seg, Grad = segGrad, Gloss = segGloss })
+	end
+
+	-- 4. Big Chunky 3D Candy Buy Button (full width of right column)
+	local speedBuyBasePos = UDim2.fromScale(0.5, 0.985)
+	local speedBuyHolder = Instance.new("Frame")
+	speedBuyHolder.Name = "BuyButtonHolder"
+	speedBuyHolder.AnchorPoint = Vector2.new(0.5, 1)
+	speedBuyHolder.Position = speedBuyBasePos
+	speedBuyHolder.Size = UDim2.fromScale(1, 0.245)
+	speedBuyHolder.BackgroundTransparency = 1
+	speedBuyHolder.BorderSizePixel = 0
+	speedBuyHolder.ZIndex = 6
+	speedBuyHolder.Parent = speedRightCol
+
+	local speedBuyBevel = Instance.new("Frame")
+	speedBuyBevel.Name = "Bevel"
+	speedBuyBevel.Position = UDim2.fromOffset(0, 5)
+	speedBuyBevel.Size = UDim2.new(1, 0, 1, -5)
+	speedBuyBevel.BackgroundColor3 = rgb(14, 132, 34)
+	speedBuyBevel.BorderSizePixel = 0
+	speedBuyBevel.ZIndex = 6
+	speedBuyBevel.Parent = speedBuyHolder
+	addCorner(speedBuyBevel, 14)
+	addBorderStroke(speedBuyBevel, 4.5, rgb(11, 13, 18))
+
+	local speedBuyBtn = Instance.new("TextButton")
+	speedBuyBtn.Name = "SpeedBuyButton"
+	speedBuyBtn.Position = UDim2.fromOffset(0, 0)
+	speedBuyBtn.Size = UDim2.new(1, 0, 1, -5)
+	speedBuyBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedBuyBtn.BorderSizePixel = 0
+	speedBuyBtn.AutoButtonColor = false
+	speedBuyBtn.Text = ""
+	speedBuyBtn.ZIndex = 7
+	speedBuyBtn.Parent = speedBuyHolder
+	addCorner(speedBuyBtn, 14)
+	addBorderStroke(speedBuyBtn, 4.5, rgb(11, 13, 18))
+
+	local speedBuyGrad = Instance.new("UIGradient")
+	speedBuyGrad.Rotation = 90
+	speedBuyGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(92, 255, 106)), -- #5CFF6A
+		ColorSequenceKeypoint.new(1, rgb(24, 201, 56)), -- #18C938
+	})
+	speedBuyGrad.Parent = speedBuyBtn
+
+	local speedBuyGloss = Instance.new("Frame")
+	speedBuyGloss.Name = "Gloss"
+	speedBuyGloss.AnchorPoint = Vector2.new(0.5, 0)
+	speedBuyGloss.Position = UDim2.new(0.5, 0, 0, 4)
+	speedBuyGloss.Size = UDim2.new(0.94, 0, 0.34, 0)
+	speedBuyGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedBuyGloss.BackgroundTransparency = 0.72
+	speedBuyGloss.BorderSizePixel = 0
+	speedBuyGloss.ZIndex = 8
+	speedBuyGloss.Parent = speedBuyBtn
+	addCorner(speedBuyGloss, 10)
+
+	local speedBuyLbl = Instance.new("TextLabel")
+	speedBuyLbl.Name = "Label"
+	speedBuyLbl.Size = UDim2.new(0.92, 0, 0.80, 0)
+	speedBuyLbl.Position = UDim2.new(0.04, 0, 0.10, 0)
+	speedBuyLbl.BackgroundTransparency = 1
+	speedBuyLbl.Font = Enum.Font.FredokaOne
+	speedBuyLbl.Text = "💵 $500"
+	speedBuyLbl.TextColor3 = Color3.new(1, 1, 1)
+	speedBuyLbl.TextScaled = true
+	speedBuyLbl.ZIndex = 9
+	speedBuyLbl.Parent = speedBuyBtn
+	addStroke(speedBuyLbl, 4.2, rgb(11, 13, 18))
+
+	local speedBuyTextLimit = Instance.new("UITextSizeConstraint")
+	speedBuyTextLimit.MaxTextSize = 36
+	speedBuyTextLimit.MinTextSize = 18
+	speedBuyTextLimit.Parent = speedBuyLbl
+
+	local speedBuyScale = Instance.new("UIScale")
+	speedBuyScale.Scale = 1
+	speedBuyScale.Parent = speedBuyHolder
+
+	local speedShaking = false
+	local function shakeSpeedButton()
+		if speedShaking then
+			return
+		end
+		speedShaking = true
+		task.spawn(function()
+			local offsets = { -9, 9, -6, 6, -3, 0 }
+			for _, dx in offsets do
+				if not speedBuyHolder.Parent then
+					break
+				end
+				TweenService:Create(
+					speedBuyHolder,
+					TweenInfo.new(0.045, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Position = UDim2.new(speedBuyBasePos.X.Scale, speedBuyBasePos.X.Offset + dx, speedBuyBasePos.Y.Scale, speedBuyBasePos.Y.Offset) }
+				):Play()
+				task.wait(0.045)
+			end
+			if speedBuyHolder.Parent then
+				speedBuyHolder.Position = speedBuyBasePos
+			end
+			speedShaking = false
+		end)
+	end
+
+	local function refreshSpeedCard()
+		local cash = cashValue.Value
+		local lvl = SpeedConfig.ClampLevel(speedLevel)
+		local isMax = lvl >= SpeedConfig.MAX_LEVEL
+		local curPct = SpeedConfig.GetPercent(lvl)
+
+		-- Update 10-segment candy progress bar
+		for i, seg in speedSegments do
+			local filled = i <= lvl
+			seg.Gloss.Visible = filled
+			if filled then
+				if isMax then
+					seg.Grad.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, rgb(255, 242, 108)),
+						ColorSequenceKeypoint.new(1, rgb(255, 178, 32)),
+					})
+				else
+					seg.Grad.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, rgb(255, 212, 59)), -- #FFD43B
+						ColorSequenceKeypoint.new(1, rgb(92, 255, 106)), -- #5CFF6A
+					})
+				end
+			else
+				seg.Grad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(24, 52, 104)),
+					ColorSequenceKeypoint.new(1, rgb(14, 32, 68)),
+				})
+			end
+		end
+
+		if isMax then
+			speedBgGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 226, 89)), -- #FFE259
+				ColorSequenceKeypoint.new(1, rgb(255, 140, 36)), -- #FF8C24
+			})
+			speedEmblemStroke.Color = rgb(255, 246, 186)
+			speedLevelPill.BackgroundColor3 = rgb(72, 36, 10)
+			speedLevelLbl.Text = "👑 MAX LEVEL"
+			speedLevelLbl.TextColor3 = rgb(255, 244, 148)
+
+			speedStatCapsule.BackgroundColor3 = rgb(78, 36, 10)
+			speedCurStatLbl.Visible = false
+			speedArrowLbl.Visible = false
+			speedNextStatLbl.Visible = false
+			speedMaxStatLbl.Visible = true
+			speedMaxStatLbl.Text = string.format("🔥 %d%% MAX!", curPct)
+
+			speedBuyLbl.Text = "✨ MAXED OUT ✨"
+			speedBuyLbl.TextColor3 = Color3.new(1, 1, 1)
+			speedBuyGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 226, 89)), -- #FFE259
+				ColorSequenceKeypoint.new(1, rgb(255, 140, 36)), -- #FF8C24
+			})
+			speedBuyBevel.BackgroundColor3 = rgb(166, 92, 10)
+		else
+			local nextPct = SpeedConfig.GetPercent(lvl + 1)
+			local price = SpeedConfig.GetNextPrice(lvl) or 0
+
+			speedBgGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(76, 242, 255)), -- #4CF2FF
+				ColorSequenceKeypoint.new(1, rgb(26, 132, 255)), -- #1A84FF
+			})
+			speedEmblemStroke.Color = rgb(224, 252, 255)
+			speedLevelPill.BackgroundColor3 = rgb(16, 32, 68)
+			speedLevelLbl.Text = string.format("⭐ LEVEL %d / %d", lvl, SpeedConfig.MAX_LEVEL)
+			speedLevelLbl.TextColor3 = rgb(255, 224, 66)
+
+			speedStatCapsule.BackgroundColor3 = rgb(14, 34, 78)
+			speedCurStatLbl.Visible = true
+			speedArrowLbl.Visible = true
+			speedNextStatLbl.Visible = true
+			speedMaxStatLbl.Visible = false
+			speedCurStatLbl.Text = string.format("%d%%", curPct)
+			speedNextStatLbl.Text = string.format("%d%%", nextPct)
+
+			speedBuyLbl.Text = "💵 " .. SpeedConfig.FormatCash(price)
+			speedBuyLbl.TextColor3 = Color3.new(1, 1, 1)
+
+			if cash >= price then
+				speedBuyGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(92, 255, 106)), -- #5CFF6A
+					ColorSequenceKeypoint.new(1, rgb(24, 201, 56)), -- #18C938
+				})
+				speedBuyBevel.BackgroundColor3 = rgb(14, 132, 34)
+			else
+				speedBuyGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(255, 94, 108)), -- #FF5E6C
+					ColorSequenceKeypoint.new(1, rgb(214, 28, 44)), -- #D61C2C
+				})
+				speedBuyBevel.BackgroundColor3 = rgb(140, 14, 24)
+			end
+		end
+	end
+
+	speedBuyBtn.MouseEnter:Connect(function()
+		if speedLevel >= SpeedConfig.MAX_LEVEL then
+			return
+		end
+		TweenService:Create(speedBuyScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
+	end)
+	speedBuyBtn.MouseLeave:Connect(function()
+		TweenService:Create(speedBuyScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		TweenService:Create(speedBuyBtn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end)
+	speedBuyBtn.MouseButton1Down:Connect(function()
+		if speedLevel >= SpeedConfig.MAX_LEVEL then
+			return
+		end
+		TweenService:Create(speedBuyBtn, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 4) }):Play()
+	end)
+	speedBuyBtn.MouseButton1Up:Connect(function()
+		TweenService:Create(speedBuyBtn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end)
+	speedBuyBtn.Activated:Connect(function()
+		if speedLevel >= SpeedConfig.MAX_LEVEL then
+			return
+		end
+		local price = SpeedConfig.GetNextPrice(speedLevel)
+		if not price then
+			return
+		end
+		if cashValue.Value < price then
+			shakeSpeedButton()
+			local missing = math.max(1, math.ceil(price - cashValue.Value))
+			CandyNotify.Show(string.format('💸 Need <font color="#FF5A68">%s</font> more Cash!', SpeedConfig.FormatCash(missing)))
+			return
+		end
+		speedBuyScale.Scale = 0.95
+		TweenService:Create(speedBuyScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		buySpeedRemote:FireServer()
+	end)
+
+	-- Tab switching visuals & visibility
+	local function refreshTabs()
+		local pickaxesActive = activeTab == "Pickaxes"
+		scrollFrame.Visible = pickaxesActive
+		speedContainer.Visible = not pickaxesActive
+
+		local activeGrad = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 232, 76)),
+			ColorSequenceKeypoint.new(1, rgb(242, 174, 24)),
+		})
+		local inactiveGrad = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(104, 42, 148)),
+			ColorSequenceKeypoint.new(1, rgb(68, 24, 102)),
+		})
+
+		if pickaxesActive then
+			pickaxesTabGrad.Color = activeGrad
+			pickaxesTabLbl.TextColor3 = Color3.new(1, 1, 1)
+			speedTabGrad.Color = inactiveGrad
+			speedTabLbl.TextColor3 = rgb(230, 214, 245)
+		else
+			speedTabGrad.Color = activeGrad
+			speedTabLbl.TextColor3 = Color3.new(1, 1, 1)
+			pickaxesTabGrad.Color = inactiveGrad
+			pickaxesTabLbl.TextColor3 = rgb(230, 214, 245)
+		end
+	end
+
+	pickaxesTabBtn.Activated:Connect(function()
+		if activeTab == "Pickaxes" then
+			return
+		end
+		activeTab = "Pickaxes"
+		refreshTabs()
+		updateCardSizes()
+	end)
+
+	speedTabBtn.Activated:Connect(function()
+		if activeTab == "Speed" then
+			return
+		end
+		activeTab = "Speed"
+		refreshTabs()
+		refreshSpeedCard()
+	end)
+
+	local function refreshAll()
+		refreshCards()
+		refreshSpeedCard()
+	end
+
 	-- Open / Close animations (Back scale-in / Quad scale-out)
 	local isOpen = false
 	local dismissedUntilExit = false
@@ -636,7 +1523,8 @@ function PickaxeShop.Init()
 		if activeTween then
 			activeTween:Cancel()
 		end
-		refreshCards()
+		refreshTabs()
+		refreshAll()
 		window.Visible = true
 		updateCardSizes()
 		windowScale.Scale = 0.25
@@ -699,7 +1587,7 @@ function PickaxeShop.Init()
 		refreshCards()
 	end)
 
-	cashValue.Changed:Connect(refreshCards)
+	cashValue.Changed:Connect(refreshAll)
 	player:GetAttributeChangedSignal("EquippedPickaxeId"):Connect(function()
 		local attr = player:GetAttribute("EquippedPickaxeId")
 		if type(attr) == "string" and PickaxeConfig.ById[attr] then
@@ -707,6 +1595,10 @@ function PickaxeShop.Init()
 			ownedPickaxes[attr] = true
 			refreshCards()
 		end
+	end)
+	player:GetAttributeChangedSignal("SpeedLevel"):Connect(function()
+		speedLevel = SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
+		refreshSpeedCard()
 	end)
 
 	-- Request initial sync from server
@@ -750,15 +1642,32 @@ function PickaxeShop.Init()
 		local elapsed = os.clock() - startTime
 		resolveStallRefs()
 
-		-- 1. Spin 3D pickaxes inside open shop cards
+		-- 1. Spin 3D previews inside open shop cards
 		if isOpen then
-			for i, ref in cardRefs do
-				local yaw = elapsed * 1.15 + i * 0.7
-				ref.PreviewModel:PivotTo(
-					CFrame.Angles(0, yaw, 0)
-						* CFrame.Angles(math.rad(-28), 0, 0)
-						* CFrame.new(-ref.PreviewCenterOffset)
+			if activeTab == "Pickaxes" then
+				for i, ref in cardRefs do
+					local yaw = elapsed * 1.15 + i * 0.7
+					ref.PreviewModel:PivotTo(
+						CFrame.Angles(0, yaw, 0)
+							* CFrame.Angles(math.rad(-28), 0, 0)
+							* CFrame.new(-ref.PreviewCenterOffset)
+					)
+				end
+			else
+				local yaw = elapsed * 1.45
+				local bobY = math.sin(elapsed * 2.6) * 0.12
+				speedPreviewModel:PivotTo(
+					CFrame.new(0, bobY, 0)
+						* CFrame.Angles(0, yaw, 0)
+						* CFrame.Angles(math.rad(8), 0, 0)
+						* CFrame.new(-speedPreviewCenterOffset)
 				)
+				if speedArrowLbl.Visible then
+					speedArrowScale.Scale = 1 + math.sin(elapsed * 5.2) * 0.08
+				end
+				for _, sp in speedSparkles do
+					sp.Scale.Scale = 0.88 + math.sin(elapsed * 3.4 + sp.Phase) * 0.18
+				end
 			end
 		end
 
@@ -810,7 +1719,8 @@ function PickaxeShop.Init()
 		end
 	end)
 
-	refreshCards()
+	refreshTabs()
+	refreshAll()
 end
 
 return PickaxeShop

@@ -1270,7 +1270,7 @@ local function buildPickaxeShopStall(parent: Instance, pos: Vector3, faceDir: Ve
 	signAnchor.CanTouch = false
 
 	local bb = makeFloatingBillboard(signAnchor, "ShopBillboard", 0.6, UDim2.fromScale(17.5, 3.6), 210)
-	addOutlinedText(bb, "⛏️ PICKAXE SHOP", rgb(255, 228, 72), Enum.Font.FredokaOne, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 6)
+	addOutlinedText(bb, "⚡ UPGRADE SHOP", rgb(255, 228, 72), Enum.Font.FredokaOne, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 6)
 
 	-- Flat, low glowing neon trigger circle on the ground in front of the counter (zero Z-fighting)
 	local padCenterCf = o * CFrame.new(0, 0, -6.6)

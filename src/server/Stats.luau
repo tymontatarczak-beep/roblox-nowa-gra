@@ -30,6 +30,9 @@ local function setupPlayer(player: Player)
 	player:SetAttribute("EquippedPickaxeId", defaultCfg.Id)
 	player:SetAttribute("EquippedPickaxe", defaultCfg.Id)
 	player:SetAttribute("PickaxeStrengthMult", defaultCfg.StrengthMult)
+	if player:GetAttribute("SpeedLevel") == nil then
+		player:SetAttribute("SpeedLevel", 0)
+	end
 end
 
 function Stats.Init()

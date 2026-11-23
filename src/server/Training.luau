@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
+local SpeedConfig = require(Shared:WaitForChild("SpeedConfig"))
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
@@ -106,7 +107,7 @@ function Training.Stop(player: Player)
 	end
 
 	if session.Humanoid.Parent then
-		session.Humanoid.WalkSpeed = DEFAULT_WALK_SPEED
+		session.Humanoid.WalkSpeed = SpeedConfig.GetWalkSpeed(player:GetAttribute("SpeedLevel"))
 		session.Humanoid.JumpPower = DEFAULT_JUMP_POWER
 		session.Humanoid.JumpHeight = DEFAULT_JUMP_HEIGHT
 		session.Humanoid.AutoRotate = true

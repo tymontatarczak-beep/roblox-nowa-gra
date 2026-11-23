@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local SpeedConfig = require(Shared:WaitForChild("SpeedConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 
 local Remotes = require(script.Parent.Remotes)
@@ -37,7 +38,7 @@ function RockCarry.Clear(player: Player)
 	clearAttributes(player)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		humanoid.WalkSpeed = MeteorConfig.NormalWalkSpeed
+		humanoid.WalkSpeed = SpeedConfig.GetWalkSpeed(player:GetAttribute("SpeedLevel"))
 	end
 end
 
