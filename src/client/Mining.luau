@@ -22,6 +22,7 @@ local rng = Random.new()
 
 local IDLE_CULL_DIST = 145
 local LEGENDARY_CULL_DIST = 215
+local COSMIC_CULL_DIST = 265
 local HP_FADE_FAR = 40
 local HP_FADE_NEAR = 18
 local GRAVITY = Vector3.new(0, -34, 0)
@@ -413,23 +414,30 @@ local function emitHitParticles(meteor: Model)
 	local rarityColor = MeteorConfig.GetRarityColor(if type(rawRarity) == "string" then rawRarity :: MeteorConfig.Rarity else nil)
 	local brightColor = rarityColor:Lerp(Color3.new(1, 1, 1), 0.55)
 
+	local rawZone = meteor:GetAttribute("Zone")
+	local rawId = meteor:GetAttribute("MeteorId")
+	local cfg = if type(rawZone) == "number" and type(rawId) == "number" then MeteorConfig.Get(rawZone, rawId) else nil
+	local chipMainColor = if cfg then cfg.Color else rarityColor
+	local chipAccentColor = if cfg then cfg.AccentColor else brightColor
+
 	local chips = body:FindFirstChild("ClientHitChips") :: ParticleEmitter?
 	if not chips then
 		chips = Instance.new("ParticleEmitter")
 		chips.Name = "ClientHitChips"
 		chips.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, brightColor),
-			ColorSequenceKeypoint.new(1, rarityColor),
+			ColorSequenceKeypoint.new(0, chipAccentColor:Lerp(Color3.new(1, 1, 1), 0.25)),
+			ColorSequenceKeypoint.new(0.5, chipAccentColor),
+			ColorSequenceKeypoint.new(1, chipMainColor),
 		})
-		chips.LightEmission = 0.35
+		chips.LightEmission = 0.45
 		chips.Rate = 0
-		chips.Lifetime = NumberRange.new(0.24, 0.48)
-		chips.Speed = NumberRange.new(9, 19)
-		chips.SpreadAngle = Vector2.new(135, 135)
+		chips.Lifetime = NumberRange.new(0.26, 0.52)
+		chips.Speed = NumberRange.new(10, 20)
+		chips.SpreadAngle = Vector2.new(140, 140)
 		chips.Acceleration = Vector3.new(0, -38, 0)
 		chips.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.28),
-			NumberSequenceKeypoint.new(0.65, 0.18),
+			NumberSequenceKeypoint.new(0, 0.30),
+			NumberSequenceKeypoint.new(0.65, 0.20),
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		chips.Parent = body
@@ -441,28 +449,112 @@ local function emitHitParticles(meteor: Model)
 		sparks.Name = "ClientHitSparks"
 		sparks.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(0.45, brightColor),
+			ColorSequenceKeypoint.new(0.45, chipAccentColor:Lerp(brightColor, 0.5)),
 			ColorSequenceKeypoint.new(1, rarityColor),
 		})
 		sparks.LightEmission = 1
 		sparks.Rate = 0
-		sparks.Lifetime = NumberRange.new(0.16, 0.34)
+		sparks.Lifetime = NumberRange.new(0.18, 0.36)
 		sparks.Speed = NumberRange.new(13, 25)
 		sparks.SpreadAngle = Vector2.new(165, 165)
 		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.34),
+			NumberSequenceKeypoint.new(0, 0.35),
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		sparks.Parent = body
 	end
 
-	chips:Emit(9)
-	sparks:Emit(14)
+	chips:Emit(11)
+	sparks:Emit(15)
 end
 
 -- ============================================================================
--- FINAL BREAK VFX (0 HP: Rarity Shockwave Ring on Ground + Spark Explosion)
+-- FINAL BREAK VFX (0 HP: Rarity Shockwave Ring on Ground + Spark Explosion + Star Wave for Legendary/Cosmic)
 -- ============================================================================
+
+local function spawnBreakStarWave(centerPos: Vector3, rarityStr: string, rarityColor: Color3, accentColor: Color3, size: number)
+	local starCount = if rarityStr == "Cosmic" then 14 else 10
+	local starColors = if rarityStr == "Cosmic"
+		then {
+			Color3.fromHex("#D46BFF"),
+			Color3.fromRGB(96, 245, 255),
+			Color3.fromHex("#FF66E8"),
+			Color3.new(1, 1, 1),
+			Color3.fromHex("#A83BFF"),
+		}
+		else {
+			Color3.fromRGB(255, 238, 96),
+			Color3.fromRGB(255, 168, 38),
+			Color3.new(1, 1, 1),
+			accentColor,
+		}
+
+	-- Radiant expanding flash sphere
+	local flash = Instance.new("Part")
+	flash.Name = "BreakFlashSphere"
+	flash.Shape = Enum.PartType.Ball
+	flash.Material = Enum.Material.Neon
+	flash.Color = Color3.new(1, 1, 1)
+	flash.Transparency = 0.05
+	flash.Anchored = true
+	flash.CanCollide = false
+	flash.CanQuery = false
+	flash.CanTouch = false
+	flash.CastShadow = false
+	flash.Size = Vector3.one * (1.8 * size)
+	flash.CFrame = CFrame.new(centerPos)
+	flash.Parent = debrisFolder
+
+	local flashEndScale = (if rarityStr == "Cosmic" then 8.5 else 6.6) * size
+	TweenService:Create(flash, TweenInfo.new(0.34, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.one * flashEndScale,
+		Transparency = 1,
+		Color = rarityColor,
+	}):Play()
+	task.delay(0.38, function()
+		if flash.Parent then
+			flash:Destroy()
+		end
+	end)
+
+	-- Wave of 3D neon star diamonds flying outward
+	for i = 1, starCount do
+		local angle = (i - 1) * (math.pi * 2 / starCount) + rng:NextNumber(-0.18, 0.18)
+		local outDir = Vector3.new(math.cos(angle), rng:NextNumber(0.25, 0.75), math.sin(angle)).Unit
+		local star = Instance.new("Part")
+		star.Name = "BreakStar"
+		star.Shape = Enum.PartType.Block
+		local starSize = Vector3.one * (rng:NextNumber(0.38, 0.66) * size)
+		star.Size = starSize
+		star.Color = starColors[((i - 1) % #starColors) + 1]
+		star.Material = Enum.Material.Neon
+		star.Anchored = true
+		star.CanCollide = false
+		star.CanQuery = false
+		star.CanTouch = false
+		star.CastShadow = false
+		star.CFrame = CFrame.new(centerPos + outDir * (0.65 * size))
+		star.Parent = debrisFolder
+
+		table.insert(flyingDebris, {
+			container = star,
+			parts = {
+				{
+					part = star,
+					baseSize = starSize,
+					relPos = Vector3.zero,
+					relRot = CFrame.Angles(0.78, 0.78, 0.4 * i),
+				},
+			},
+			pos = star.Position,
+			vel = outDir * rng:NextNumber(14, 22) + Vector3.new(0, rng:NextNumber(9, 15), 0),
+			rot = CFrame.new(),
+			angVel = Vector3.new(rng:NextNumber(-12, 12), rng:NextNumber(-12, 12), rng:NextNumber(-12, 12)),
+			elapsed = 0,
+			duration = if rarityStr == "Cosmic" then 0.72 else 0.62,
+		})
+	end
+end
 
 local function playFinalBreakEffect(
 	meteorPos: Vector3,
@@ -472,8 +564,14 @@ local function playFinalBreakEffect(
 	size: number,
 	hasShellChunks: boolean
 )
-	local rarityColor = MeteorConfig.GetRarityColor(rarityStr :: MeteorConfig.Rarity)
-	local scaleMult = if rarityStr == "Legendary" then 1.35 elseif rarityStr == "Epic" then 1.2 else 1.0
+	local rarityColor = if rarityStr == "Cosmic"
+		then MeteorConfig.GetRarityNeonColor("Cosmic")
+		else MeteorConfig.GetRarityColor(rarityStr :: MeteorConfig.Rarity)
+	local scaleMult = if rarityStr == "Cosmic"
+		then 1.65
+		elseif rarityStr == "Legendary" then 1.35
+		elseif rarityStr == "Epic" then 1.2
+		else 1.0
 
 	-- 1. Fast-expanding & fading neon shockwave ring on the ground in exact rarity color
 	local ring = Instance.new("Part")
@@ -519,6 +617,11 @@ local function playFinalBreakEffect(
 		Transparency = 1,
 	}):Play()
 
+	-- For Legendary and Cosmic: dramatic light flash sphere + wave of colorful 3D stars
+	if rarityStr == "Legendary" or rarityStr == "Cosmic" then
+		spawnBreakStarWave(meteorPos, rarityStr, rarityColor, accentColor, size)
+	end
+
 	-- 2. Bright spark explosion at center revealing the Core
 	local anchor = Instance.new("Part")
 	anchor.Name = "BreakSparkBurst"
@@ -532,24 +635,31 @@ local function playFinalBreakEffect(
 	anchor.Parent = debrisFolder
 
 	local sparks = Instance.new("ParticleEmitter")
-	sparks.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(0.35, rarityColor:Lerp(Color3.new(1, 1, 1), 0.35)),
-		ColorSequenceKeypoint.new(1, rarityColor),
-	})
+	sparks.Color = if rarityStr == "Cosmic"
+		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(96, 245, 255)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromHex("#D46BFF")),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#A83BFF")),
+		})
+		else ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.35, rarityColor:Lerp(Color3.new(1, 1, 1), 0.35)),
+			ColorSequenceKeypoint.new(1, rarityColor),
+		})
 	sparks.LightEmission = 1
 	sparks.Rate = 0
-	sparks.Lifetime = NumberRange.new(0.35, 0.72)
-	sparks.Speed = NumberRange.new(14, 28)
+	sparks.Lifetime = NumberRange.new(0.35, 0.78)
+	sparks.Speed = NumberRange.new(14, 30)
 	sparks.SpreadAngle = Vector2.new(180, 180)
 	sparks.Acceleration = Vector3.new(0, -18, 0)
 	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.78 * size),
-		NumberSequenceKeypoint.new(0.5, 0.42 * size),
+		NumberSequenceKeypoint.new(0, 0.82 * size),
+		NumberSequenceKeypoint.new(0.5, 0.44 * size),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	sparks.Parent = anchor
-	sparks:Emit(if rarityStr == "Legendary" then 42 elseif rarityStr == "Epic" then 34 else 28)
+	sparks:Emit(if rarityStr == "Cosmic" then 64 elseif rarityStr == "Legendary" then 46 elseif rarityStr == "Epic" then 34 else 28)
 
 	local flashLight = Instance.new("PointLight")
 	flashLight.Color = rarityColor
@@ -898,14 +1008,17 @@ local function updateAmbientEffects(now: number)
 
 		local center = rec.body.Position
 		if camPos then
-			local maxDist = if rec.rarity == "Legendary" then LEGENDARY_CULL_DIST else IDLE_CULL_DIST
+			local maxDist = if rec.rarity == "Cosmic"
+				then COSMIC_CULL_DIST
+				elseif rec.rarity == "Legendary" then LEGENDARY_CULL_DIST
+				else IDLE_CULL_DIST
 			if (center - camPos).Magnitude > maxDist then
 				continue
 			end
 		end
 
 		local phase = now + rec.phaseOffset
-		local isHighTier = rec.rarity == "Rare" or rec.rarity == "Epic" or rec.rarity == "Legendary"
+		local isHighTier = rec.rarity == "Rare" or rec.rarity == "Epic" or rec.rarity == "Legendary" or rec.rarity == "Cosmic"
 
 		-- Calculate damage progress (0 = full HP, 1 = nearly broken) for progressive Core glow
 		local hp = meteor:GetAttribute("HP")

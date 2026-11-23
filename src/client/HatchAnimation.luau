@@ -63,8 +63,19 @@ local function addStroke(parent: Instance, thickness: number, color: Color3): UI
 	return stroke
 end
 
-local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityColor: Color3, baseScale: number)
-	local brightColor = rarityColor:Lerp(Color3.new(1, 1, 1), 0.55)
+local function spawnShatterEffects(
+	centerPos: Vector3,
+	deckTopY: number,
+	rarityColor: Color3,
+	baseScale: number,
+	rarity: MeteorConfig.Rarity?
+)
+	local isCosmic = rarity == "Cosmic"
+	local isLegendaryOrCosmic = isCosmic or rarity == "Legendary"
+	local brightColor = if isCosmic
+		then Color3.fromHex("#D46BFF")
+		else rarityColor:Lerp(Color3.new(1, 1, 1), 0.55)
+	local flashMult = if isCosmic then 1.55 elseif isLegendaryOrCosmic then 1.3 else 1.0
 
 	-- 1. Bright flash sphere
 	local flash = Instance.new("Part")
@@ -82,12 +93,12 @@ local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityC
 	flash.CastShadow = false
 	flash.Parent = fxFolder
 
-	TweenService:Create(flash, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.one * (4.6 * baseScale),
+	TweenService:Create(flash, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.one * (4.6 * baseScale * flashMult),
 		Transparency = 1,
-		Color = rarityColor,
+		Color = brightColor,
 	}):Play()
-	task.delay(0.32, function()
+	task.delay(0.36, function()
 		if flash.Parent then
 			flash:Destroy()
 		end
@@ -109,8 +120,8 @@ local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityC
 	ring.CFrame = CFrame.new(centerPos.X, deckTopY + 0.14, centerPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
 	ring.Parent = fxFolder
 
-	TweenService:Create(ring, TweenInfo.new(0.48, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.06, 13.5, 13.5),
+	TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.06, 13.5 * flashMult, 13.5 * flashMult),
 		Transparency = 1,
 	}):Play()
 
@@ -129,12 +140,12 @@ local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityC
 	innerRing.CFrame = CFrame.new(centerPos.X, deckTopY + 0.2, centerPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
 	innerRing.Parent = fxFolder
 
-	TweenService:Create(innerRing, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.05, 9.2, 9.2),
+	TweenService:Create(innerRing, TweenInfo.new(0.34, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.05, 9.2 * flashMult, 9.2 * flashMult),
 		Transparency = 1,
 	}):Play()
 
-	task.delay(0.54, function()
+	task.delay(0.56, function()
 		if ring.Parent then
 			ring:Destroy()
 		end
@@ -156,32 +167,39 @@ local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityC
 	burstAnchor.Parent = fxFolder
 
 	local burst = Instance.new("ParticleEmitter")
-	burst.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(0.35, brightColor),
-		ColorSequenceKeypoint.new(1, rarityColor),
-	})
+	burst.Color = if isCosmic
+		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(96, 245, 255)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromHex("#D46BFF")),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#A83BFF")),
+		})
+		else ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.35, brightColor),
+			ColorSequenceKeypoint.new(1, rarityColor),
+		})
 	burst.LightEmission = 1
 	burst.Rate = 0
-	burst.Lifetime = NumberRange.new(0.4, 0.85)
-	burst.Speed = NumberRange.new(12, 26)
+	burst.Lifetime = NumberRange.new(0.45, 0.92)
+	burst.Speed = NumberRange.new(13, 28)
 	burst.SpreadAngle = Vector2.new(180, 180)
 	burst.Acceleration = Vector3.new(0, -14, 0)
 	burst.RotSpeed = NumberRange.new(-180, 180)
 	burst.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.65),
-		NumberSequenceKeypoint.new(0.5, 0.36),
+		NumberSequenceKeypoint.new(0, 0.68 * flashMult),
+		NumberSequenceKeypoint.new(0.5, 0.38 * flashMult),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	burst.Parent = burstAnchor
-	burst:Emit(44)
+	burst:Emit(if isCosmic then 68 elseif isLegendaryOrCosmic then 54 else 44)
 
 	local flashLight = Instance.new("PointLight")
-	flashLight.Color = rarityColor
-	flashLight.Range = 20
-	flashLight.Brightness = 4.5
+	flashLight.Color = brightColor
+	flashLight.Range = 20 * flashMult
+	flashLight.Brightness = 4.5 * flashMult
 	flashLight.Parent = burstAnchor
-	TweenService:Create(flashLight, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+	TweenService:Create(flashLight, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Brightness = 0,
 		Range = 4,
 	}):Play()
@@ -192,7 +210,7 @@ local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityC
 		end
 	end)
 
-	-- 4. 10 colorful spinning shatter shards flying outward on parabolic arcs
+	-- 4. Colorful spinning shatter shards + wave of 3D neon stars for Legendary & Cosmic!
 	type Shard = {
 		part: Part,
 		baseSize: Vector3,
@@ -202,17 +220,40 @@ local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityC
 		angVel: Vector3,
 	}
 	local shards: { Shard } = {}
-	local shardCount = 10
+	local shardCount = if isCosmic then 18 elseif isLegendaryOrCosmic then 14 else 10
+	local cosmicStarPalette = {
+		Color3.fromHex("#D46BFF"),
+		Color3.fromRGB(96, 245, 255),
+		Color3.fromHex("#FF66E8"),
+		Color3.new(1, 1, 1),
+		Color3.fromHex("#A83BFF"),
+	}
+	local legStarPalette = {
+		Color3.fromRGB(255, 238, 96),
+		Color3.fromRGB(255, 165, 38),
+		Color3.new(1, 1, 1),
+		rarityColor,
+	}
 	for i = 1, shardCount do
 		local ang = (i - 1) * (math.pi * 2 / shardCount) + rng:NextNumber(-0.2, 0.2)
 		local outDir = Vector3.new(math.cos(ang), rng:NextNumber(0.35, 0.9), math.sin(ang)).Unit
 		local p = Instance.new("Part")
 		p.Name = "HatchShard"
 		p.Shape = Enum.PartType.Block
-		local sz = Vector3.new(rng:NextNumber(0.38, 0.68), rng:NextNumber(0.32, 0.62), rng:NextNumber(0.38, 0.68))
+		local sz = if isLegendaryOrCosmic
+			then Vector3.one * rng:NextNumber(0.42, 0.72)
+			else Vector3.new(rng:NextNumber(0.38, 0.68), rng:NextNumber(0.32, 0.62), rng:NextNumber(0.38, 0.68))
 		p.Size = sz
-		p.Color = if i % 3 == 0 then Color3.new(1, 1, 1) elseif i % 2 == 0 then brightColor else rarityColor
-		p.Material = if i % 2 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		if isCosmic then
+			p.Color = cosmicStarPalette[((i - 1) % #cosmicStarPalette) + 1]
+			p.Material = Enum.Material.Neon
+		elseif isLegendaryOrCosmic then
+			p.Color = legStarPalette[((i - 1) % #legStarPalette) + 1]
+			p.Material = Enum.Material.Neon
+		else
+			p.Color = if i % 3 == 0 then Color3.new(1, 1, 1) elseif i % 2 == 0 then brightColor else rarityColor
+			p.Material = if i % 2 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end
 		p.Anchored = true
 		p.CanCollide = false
 		p.CanQuery = false
@@ -226,7 +267,7 @@ local function spawnShatterEffects(centerPos: Vector3, deckTopY: number, rarityC
 			part = p,
 			baseSize = sz,
 			pos = startPos,
-			vel = outDir * rng:NextNumber(11, 18) + Vector3.new(0, rng:NextNumber(7, 13), 0),
+			vel = outDir * rng:NextNumber(12, 20) + Vector3.new(0, rng:NextNumber(8, 14), 0),
 			rot = CFrame.Angles(rng:NextNumber(0, 3), rng:NextNumber(0, 3), rng:NextNumber(0, 3)),
 			angVel = Vector3.new(rng:NextNumber(-11, 11), rng:NextNumber(-11, 11), rng:NextNumber(-11, 11)),
 		})
@@ -455,7 +496,7 @@ local function playHatchSequence(
 	-- =========================================================================
 	-- PHASE 2: HATCH & REVEAL (~0.95s)
 	-- =========================================================================
-	spawnShatterEffects(coreCenter, deckTopY, rarityColor, math.min(endScale * 0.65, 1.8))
+	spawnShatterEffects(coreCenter, deckTopY, rarityColor, math.min(endScale * 0.65, 1.8), rarity)
 
 	local hatchGooberScale = math.clamp(ZoneConfig.GetGooberVisualScale(sizeLevel, zoneIndex), 0.48, 2.6) * 1.25
 	local gooberModel = GooberConfig.BuildGoober(zoneIndex, meteorId, hatchGooberScale, true, meteorType)
@@ -673,11 +714,13 @@ local function playHatchSequence(
 	spawnArrivalBurst(targetPlayer, lastTargetPos, rarityColor)
 	if targetPlayer == Players.LocalPlayer then
 		PickaxeBar.RevealItem(itemId)
-		local rarityHex = "#" .. rarityColor:ToHex()
+		local rarityHex = if rarity == "Cosmic" then "#D46BFF" else ("#" .. rarityColor:ToHex())
 		local cashText = GooberConfig.FormatNumber(cashPerSec)
+		local prefix = if rarity == "Cosmic" then "🌌 COSMIC HATCH! " else "🎉 Hatched "
 		CandyNotify.Show(
 			string.format(
-				'🎉 Hatched <font color="%s">%s</font>! <font color="#52FF7A">+$%s/s</font> 💵',
+				'%s<font color="%s">%s</font>! <font color="#52FF7A">+$%s/s</font> 💵',
+				prefix,
 				rarityHex,
 				gooberName,
 				cashText

@@ -246,6 +246,309 @@ coreBuilders.SolarRelic = function(coreModel, r, withEffects)
 	return main
 end
 
+-- ============================================================================
+-- DEDICATED ZONE 2 (DESERT) CORE / ORB BUILDERS
+-- ============================================================================
+
+-- 1. SandyGobbler Orb: warm desert-sandstone orb with carved dune band & small smooth pebbles on top
+coreBuilders.SandyGobbler = function(coreModel, r, _withEffects)
+	local sandMain = rgb(242, 202, 128)
+	local sandLight = rgb(255, 228, 168)
+	local sandDark = rgb(204, 158, 92)
+
+	local main = makePart(coreModel, BALL, Vector3.one * (1.22 * r), CFrame.new(), sandMain, M.SmoothPlastic, 0, 0.06)
+	makePart(coreModel, CYL, Vector3.new(0.22 * r, 1.28 * r, 1.28 * r), A(0.18, 0.25, math.pi * 0.5 + 0.14), sandDark, M.SmoothPlastic)
+	makePart(coreModel, BALL, Vector3.new(0.46 * r, 0.26 * r, 0.42 * r), CFrame.new(0.06 * r, 0.56 * r, 0), sandLight, M.SmoothPlastic)
+	makePart(coreModel, BALL, Vector3.new(0.32 * r, 0.22 * r, 0.3 * r), CFrame.new(-0.24 * r, 0.52 * r, 0.12 * r), sandDark, M.SmoothPlastic)
+	makePart(coreModel, BALL, Vector3.new(0.26 * r, 0.18 * r, 0.26 * r), CFrame.new(0.22 * r, 0.5 * r, -0.16 * r), sandMain, M.SmoothPlastic)
+	return main
+end
+
+-- 2. CactusGobbler Orb: succulent green cactus orb with vertical ribs, tiny spines, and a cute pink flower on top
+coreBuilders.CactusGobbler = function(coreModel, r, _withEffects)
+	local cactusGreen = rgb(74, 208, 88)
+	local ribLight = rgb(128, 242, 118)
+	local petalPink = rgb(255, 108, 184)
+
+	local main = makePart(coreModel, BALL, Vector3.new(1.18 * r, 1.26 * r, 1.18 * r), CFrame.new(), cactusGreen, M.SmoothPlastic)
+	for i = 0, 5 do
+		local ang = i * (math.pi / 3)
+		local rPos = Vector3.new(math.cos(ang) * 0.48 * r, 0, math.sin(ang) * 0.48 * r)
+		makePart(coreModel, BALL, Vector3.new(0.2 * r, 1.12 * r, 0.2 * r), CFrame.new(rPos), ribLight, M.SmoothPlastic)
+	end
+	-- Cute pink flower on crown
+	local fBase = CFrame.new(0, 0.64 * r, 0)
+	makePart(coreModel, BALL, Vector3.one * (0.24 * r), fBase * CFrame.new(0, 0.05 * r, 0), rgb(255, 232, 68), M.Neon)
+	for i = 1, 5 do
+		local ang = (i - 1) * (math.pi * 2 / 5)
+		local pOff = Vector3.new(math.cos(ang) * 0.22 * r, 0.02 * r, math.sin(ang) * 0.22 * r)
+		makePart(coreModel, BALL, Vector3.new(0.24 * r, 0.14 * r, 0.24 * r), fBase * CFrame.new(pOff), petalPink, M.SmoothPlastic)
+	end
+	return main
+end
+
+-- 3. ScorpionGobbler Orb: glowing amber-orange orb with chitin armor bands and a curved stinger barb on top
+coreBuilders.ScorpionGobbler = function(coreModel, r, withEffects)
+	local amberOuter = rgb(238, 126, 40)
+	local amberGlow = rgb(255, 188, 56)
+	local chitinDark = rgb(176, 78, 22)
+
+	local main = makePart(coreModel, BALL, Vector3.one * (1.2 * r), CFrame.new(), amberOuter, M.SmoothPlastic, 0.18, 0.16)
+	makePart(coreModel, BALL, Vector3.one * (0.82 * r), CFrame.new(), amberGlow, M.Neon, 0.08)
+	makePart(coreModel, CYL, Vector3.new(0.2 * r, 1.26 * r, 1.26 * r), A(0.25, 0.2, math.pi * 0.5), chitinDark, M.SmoothPlastic)
+	-- Small curved stinger crest on top
+	makePart(coreModel, BALL, Vector3.new(0.28 * r, 0.28 * r, 0.32 * r), CFrame.new(0, 0.62 * r, 0.08 * r), chitinDark, M.SmoothPlastic)
+	makeWedge(coreModel, Vector3.new(0.16 * r, 0.2 * r, 0.38 * r), CFrame.new(0, 0.72 * r, -0.14 * r) * A(math.rad(-20), 0, 0), amberGlow, M.Neon)
+	if withEffects then
+		addLight(main, amberGlow, 8.5 * r, 1.15)
+	end
+	return main
+end
+
+-- 4. ScarabGobbler Orb: glossy turquoise-emerald scarab jewel orb with golden wing seam & tiny golden horns
+coreBuilders.ScarabGobbler = function(coreModel, r, withEffects)
+	local emeraldMain = rgb(32, 218, 190)
+	local emeraldNeon = rgb(88, 252, 224)
+	local goldTrim = rgb(255, 208, 54)
+
+	local main = makePart(coreModel, BALL, Vector3.new(1.18 * r, 1.24 * r, 1.22 * r), CFrame.new(), emeraldMain, M.SmoothPlastic, 0.1, 0.26)
+	makePart(coreModel, BALL, Vector3.one * (0.82 * r), CFrame.new(), emeraldNeon, M.Neon, 0.14)
+	-- Golden scarab wing divider & waist belt
+	makePart(coreModel, CYL, Vector3.new(0.14 * r, 1.28 * r, 1.28 * r), A(0, 0, 0), goldTrim, M.SmoothPlastic, 0, 0.26)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.28 * r, 1.28 * r), A(0, 0, math.pi * 0.5), goldTrim, M.SmoothPlastic, 0, 0.26)
+	for _, side in { -1, 1 } do
+		makeWedge(coreModel, Vector3.new(0.14 * r, 0.18 * r, 0.36 * r), CFrame.new(side * 0.22 * r, 0.68 * r, 0) * A(math.rad(72), 0, -side * math.rad(22)), goldTrim, M.SmoothPlastic)
+	end
+	if withEffects then
+		addLight(main, emeraldNeon, 9 * r, 1.2)
+	end
+	return main
+end
+
+-- 5. MummyGobbler Orb: wrapped in criss-crossing cream-white bandages with glowing neon-cyan eyes peeking out
+coreBuilders.MummyGobbler = function(coreModel, r, withEffects)
+	local bandageLight = rgb(248, 242, 224)
+	local bandageWarm = rgb(224, 214, 188)
+	local shadowDark = rgb(24, 22, 36)
+	local eyeCyan = rgb(62, 238, 255)
+
+	local main = makePart(coreModel, BALL, Vector3.one * (1.2 * r), CFrame.new(), bandageLight, M.SmoothPlastic)
+	-- Criss-crossing bandage wraps
+	makePart(coreModel, CYL, Vector3.new(0.24 * r, 1.26 * r, 1.26 * r), A(0.28, 0.15, math.pi * 0.5 + 0.22), bandageWarm, M.SmoothPlastic)
+	makePart(coreModel, CYL, Vector3.new(0.22 * r, 1.27 * r, 1.27 * r), A(-0.24, 0.35, math.pi * 0.5 - 0.26), bandageLight, M.SmoothPlastic)
+	makePart(coreModel, CYL, Vector3.new(0.2 * r, 1.25 * r, 1.25 * r), CFrame.new(0, 0.26 * r, 0) * A(0.15, -0.2, math.pi * 0.5 + 0.12), bandageWarm, M.SmoothPlastic)
+	-- Dark slit & glowing neon-cyan mummy eyes
+	makePart(coreModel, BLOCK, Vector3.new(0.76 * r, 0.26 * r, 0.22 * r), CFrame.new(0, 0.08 * r, -0.52 * r), shadowDark, M.SmoothPlastic)
+	for _, side in { -1, 1 } do
+		makePart(coreModel, BALL, Vector3.new(0.2 * r, 0.2 * r, 0.12 * r), CFrame.new(side * 0.2 * r, 0.08 * r, -0.59 * r), eyeCyan, M.Neon)
+	end
+
+	if withEffects then
+		addLight(main, eyeCyan, 10.5 * r, 1.35)
+		local motes = Instance.new("ParticleEmitter")
+		motes.Name = "CoreMummyMotes"
+		motes.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(210, 252, 255)),
+			ColorSequenceKeypoint.new(1, eyeCyan),
+		})
+		motes.LightEmission = 0.9
+		motes.Rate = 7
+		motes.Lifetime = NumberRange.new(0.7, 1.25)
+		motes.Speed = NumberRange.new(1.2, 2.5)
+		motes.EmissionDirection = Enum.NormalId.Top
+		motes.SpreadAngle = Vector2.new(35, 35)
+		motes.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.2 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		motes.Parent = main
+	end
+	return main
+end
+
+-- 6. PharaohGobbler Orb: royal lapis-blue & gold orb encircled by a gleaming golden ring and cobra crown
+coreBuilders.PharaohGobbler = function(coreModel, r, withEffects)
+	local lapisBlue = rgb(36, 64, 158)
+	local royalGold = rgb(255, 206, 48)
+	local neonGold = rgb(255, 236, 98)
+	local turquoiseNeon = rgb(48, 234, 214)
+
+	local baseSize = Vector3.one * (1.16 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), lapisBlue, M.SmoothPlastic, 0, 0.18)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+
+	-- Golden Nemes stripes & cobra gem on top
+	makePart(coreModel, CYL, Vector3.new(0.18 * r, 1.22 * r, 1.22 * r), A(0, 0, 0), royalGold, M.SmoothPlastic, 0, 0.25)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.22 * r, 1.22 * r), A(0, math.pi * 0.33, 0), royalGold, M.SmoothPlastic, 0, 0.25)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.22 * r, 1.22 * r), A(0, -math.pi * 0.33, 0), royalGold, M.SmoothPlastic, 0, 0.25)
+	makePart(coreModel, BALL, Vector3.one * (0.28 * r), CFrame.new(0, 0.62 * r, 0), neonGold, M.Neon)
+	makePart(coreModel, BALL, Vector3.one * (0.18 * r), CFrame.new(0, 0.74 * r, 0), turquoiseNeon, M.Neon)
+
+	-- Golden ring around the orb
+	local ringTilt = A(math.rad(18), 0, math.rad(-14))
+	local ringRadius = 0.88 * r
+	local segCount = 8
+	local segLen = (2 * math.pi * ringRadius / segCount) * 1.12
+	for i = 0, segCount - 1 do
+		local ang = i * (math.pi * 2 / segCount)
+		local localCf = ringTilt * CFrame.new(math.cos(ang) * ringRadius, 0, math.sin(ang) * ringRadius) * A(0, -ang, 0)
+		makePart(coreModel, BLOCK, Vector3.new(0.11 * r, 0.11 * r, segLen), localCf, neonGold, M.Neon, 0.04)
+	end
+
+	if withEffects then
+		addLight(main, neonGold, 11.5 * r, 1.5)
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "PharaohOrbSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 252, 200)),
+			ColorSequenceKeypoint.new(0.6, royalGold),
+			ColorSequenceKeypoint.new(1, turquoiseNeon),
+		})
+		sparks.LightEmission = 1
+		sparks.Rate = 14
+		sparks.Lifetime = NumberRange.new(0.55, 1.1)
+		sparks.Speed = NumberRange.new(1.5, 3.4)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.32 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Parent = main
+	end
+	return main
+end
+
+-- 7. SolarSphinx Orb: blazing golden-fire solar orb with golden halo ring and 8 sun-ray spikes
+coreBuilders.SolarSphinx = function(coreModel, r, withEffects)
+	local solarGold = rgb(255, 222, 68)
+	local solarFire = rgb(255, 128, 28)
+	local solarWhite = rgb(255, 252, 218)
+
+	local main = makePart(coreModel, BALL, Vector3.one * (1.14 * r), CFrame.new(), solarGold, M.Neon)
+	makePart(coreModel, BALL, Vector3.one * (1.28 * r), CFrame.new(), solarFire, M.Neon, 0.65)
+
+	-- Golden sun ring + 8 outward sun-ray spikes
+	local ringTilt = A(math.rad(22), 0, math.rad(-16))
+	local ringRadius = 0.92 * r
+	local segCount = 8
+	local segLen = (2 * math.pi * ringRadius / segCount) * 1.12
+	for i = 0, segCount - 1 do
+		local ang = i * (math.pi * 2 / segCount)
+		local c = math.cos(ang)
+		local sn = math.sin(ang)
+		local localCf = ringTilt * CFrame.new(c * ringRadius, 0, sn * ringRadius) * A(0, -ang, 0)
+		makePart(coreModel, BLOCK, Vector3.new(0.1 * r, 0.1 * r, segLen), localCf, solarWhite, M.Neon, 0.04)
+
+		local rayPos = Vector3.new(c * (ringRadius + 0.18 * r), 0, sn * (ringRadius + 0.18 * r))
+		local rayOut = Vector3.new(c, 0, sn)
+		local rayCol = if i % 2 == 0 then solarGold else solarFire
+		makeWedge(coreModel, Vector3.new(0.12 * r, 0.18 * r, 0.32 * r), ringTilt * CFrame.lookAt(rayPos, rayPos + rayOut), rayCol, M.Neon, 0.04)
+	end
+
+	if withEffects then
+		addLight(main, solarGold, 14 * r, 1.8)
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "SolarSphinxOrbSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, solarWhite),
+			ColorSequenceKeypoint.new(0.5, solarGold),
+			ColorSequenceKeypoint.new(1, solarFire),
+		})
+		sparks.LightEmission = 1
+		sparks.Rate = 18
+		sparks.Lifetime = NumberRange.new(0.65, 1.35)
+		sparks.Speed = NumberRange.new(1.8, 4.2)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.42 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Parent = main
+	end
+	return main
+end
+
+-- 8. NebulaGobbler Orb (COSMIC): semi-transparent purple cosmic orb with swirling neon core, 3D stars inside, and crossed planetary rings
+coreBuilders.NebulaGobbler = function(coreModel, r, withEffects)
+	local cosmicShell = Color3.fromHex("#A83BFF")
+	local coreNeon = Color3.fromHex("#D95CFF")
+	local cosmicNeon = Color3.fromHex("#D46BFF")
+	local cyanStar = rgb(96, 245, 255)
+	local pureWhite = rgb(252, 254, 255)
+
+	-- Swirling/pulsing neon purple-pink inner core
+	local baseSize = Vector3.one * (0.78 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), coreNeon, M.Neon, 0.04)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+
+	-- Inner bright galactic heart
+	makePart(coreModel, BALL, Vector3.one * (0.46 * r), CFrame.new(), pureWhite, M.Neon, 0.1)
+
+	-- Semi-transparent deep cosmic purple outer shell
+	makePart(coreModel, BALL, Vector3.one * (1.22 * r), CFrame.new(), cosmicShell, M.Glass, 0.42, 0.2)
+
+	-- 6 tiny glowing 3D star diamonds suspended inside the translucent cosmic shell
+	local starPositions = {
+		{ Vector3.new(0.32, 0.28, -0.18), cyanStar },
+		{ Vector3.new(-0.34, 0.22, 0.24), pureWhite },
+		{ Vector3.new(0.18, -0.34, 0.28), cosmicNeon },
+		{ Vector3.new(-0.24, -0.26, -0.32), cyanStar },
+		{ Vector3.new(0.0, 0.44, 0.12), pureWhite },
+		{ Vector3.new(0.36, -0.12, -0.24), pureWhite },
+	}
+	for i, sp in starPositions do
+		makePart(
+			coreModel,
+			BLOCK,
+			Vector3.one * (0.14 * r),
+			CFrame.new((sp[1] :: Vector3) * r) * A(0.78 * i, 0.78 * i, 0.4 * i),
+			sp[2] :: Color3,
+			M.Neon
+		)
+	end
+
+	-- Two crossed tilted neon planetary rings around the Cosmic Orb
+	local ringConfigs = {
+		{ tilt = A(math.rad(26), 0, math.rad(-18)), radius = 0.96 * r, col = cosmicNeon },
+		{ tilt = A(math.rad(-24), 0, math.rad(22)), radius = 1.06 * r, col = cyanStar },
+	}
+	for _, rc in ringConfigs do
+		local segCount = 8
+		local segLen = (2 * math.pi * rc.radius / segCount) * 1.12
+		for i = 0, segCount - 1 do
+			local ang = i * (math.pi * 2 / segCount)
+			local localCf = rc.tilt * CFrame.new(math.cos(ang) * rc.radius, 0, math.sin(ang) * rc.radius) * A(0, -ang, 0)
+			makePart(coreModel, BLOCK, Vector3.new(0.09 * r, 0.09 * r, segLen), localCf, rc.col, M.Neon, 0.04)
+		end
+	end
+
+	if withEffects then
+		addLight(main, cosmicNeon, 16 * r, 2.1)
+		local stardust = Instance.new("ParticleEmitter")
+		stardust.Name = "CosmicOrbStardust"
+		stardust.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, pureWhite),
+			ColorSequenceKeypoint.new(0.35, cyanStar),
+			ColorSequenceKeypoint.new(0.7, cosmicNeon),
+			ColorSequenceKeypoint.new(1, cosmicShell),
+		})
+		stardust.LightEmission = 1
+		stardust.Rate = 24
+		stardust.Lifetime = NumberRange.new(0.65, 1.35)
+		stardust.Speed = NumberRange.new(1.8, 4.4)
+		stardust.SpreadAngle = Vector2.new(180, 180)
+		stardust.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.42 * r),
+			NumberSequenceKeypoint.new(0.6, 0.24 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		stardust.Parent = main
+	end
+	return main
+end
+
 -- Builds ONLY the dedicated Core model for any zone/meteorId.
 function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffects: boolean): Model?
 	local cfg = MeteorConfig.Get(zone, id)

@@ -904,6 +904,605 @@ candyMeteorDecorators.SolarRelic = function(model, body, r, withEffects)
 end
 
 -- ============================================================================
+-- ZONE 2 (DESERT) HANDCRAFTED CANDY METEOR DECORATORS (8 SPECIES)
+-- ============================================================================
+
+-- 1. SandyGobbler (Common): layered warm sandstone boulder with sun-bleached crystals & desert pebbles
+candyMeteorDecorators.SandyGobbler = function(model, _body, r, _withEffects)
+	local sandLight = rgb(246, 212, 142)
+	local sandMid = rgb(228, 186, 114)
+	local sandDark = rgb(198, 152, 86)
+	local quartzGold = rgb(255, 236, 168)
+
+	buildChunkedShell(model, r, BALL, sandLight, sandMid, Vector3.new(1.34, 1.22, 1.3), function(chunk, idx, dir, cf, rad)
+		-- Stratified sandstone ridge slab
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.88 * rad, 0.42 * rad, 0.52 * rad),
+			cf * CFrame.new(0.14 * rad, -0.06 * rad, -0.44 * rad) * A(0.18, -0.25 * (if idx % 2 == 0 then 1 else -1), 0.22),
+			if idx % 2 == 0 then sandDark else sandLight,
+			M.SmoothPlastic
+		)
+
+		if idx <= 3 then
+			-- Warm sandstone crystal cluster jutting from upper slopes
+			local cryPos = dir * (1.04 * rad)
+			local cryLook = CFrame.lookAt(cryPos, cryPos + dir)
+			makeWedge(chunk, Vector3.new(0.26 * rad, 0.3 * rad, 0.64 * rad), cryLook * A(0.15, 0.2 * idx, 0), quartzGold, M.SmoothPlastic, 0.08)
+			makePart(chunk, BALL, Vector3.new(0.54 * rad, 0.28 * rad, 0.48 * rad), CFrame.new(dir * (1.06 * rad) + Vector3.new(0.16 * rad, 0.1 * rad, 0)), sandLight, M.SmoothPlastic)
+		else
+			-- Smooth desert pebbles nestled at the base
+			local flatDir = Vector3.new(dir.X, 0, dir.Z).Unit
+			local pebblePos = flatDir * (1.12 * rad) + Vector3.new(0, -0.92 * rad, 0)
+			makePart(chunk, BALL, Vector3.new(0.46 * rad, 0.3 * rad, 0.42 * rad), CFrame.new(pebblePos) * A(0, idx, 0), sandDark, M.SmoothPlastic)
+		end
+	end)
+end
+
+-- 2. CactusGobbler (Common): ribbed desert-cactus green boulder with cream cactus spines & a cute pink blossom on top
+candyMeteorDecorators.CactusGobbler = function(model, _body, r, _withEffects)
+	local cactusMain = rgb(72, 204, 86)
+	local cactusDark = rgb(52, 168, 66)
+	local cactusRib = rgb(126, 240, 114)
+	local spineCream = rgb(255, 246, 194)
+	local flowerPink = rgb(255, 108, 184)
+
+	buildChunkedShell(model, r, BALL, cactusMain, cactusDark, Vector3.new(1.3, 1.28, 1.28), function(chunk, idx, dir, cf, rad)
+		-- Vertical pale-green cactus rib strip
+		makePart(
+			chunk,
+			BALL,
+			Vector3.new(0.32 * rad, 1.08 * rad, 0.36 * rad),
+			cf * CFrame.new(0, 0.04 * rad, -0.48 * rad),
+			cactusRib,
+			M.SmoothPlastic
+		)
+
+		-- Pair of cream cactus spines sticking outward from the chunk
+		local spineBase = dir * (1.04 * rad)
+		local spineLook = CFrame.lookAt(spineBase, spineBase + dir)
+		makeWedge(chunk, Vector3.new(0.14 * rad, 0.16 * rad, 0.52 * rad), spineLook * A(0.22, 0.25, 0), spineCream, M.SmoothPlastic)
+		makeWedge(chunk, Vector3.new(0.12 * rad, 0.14 * rad, 0.42 * rad), spineLook * CFrame.new(0.24 * rad, -0.14 * rad, 0) * A(-0.24, -0.35, 0.2), spineCream, M.SmoothPlastic)
+
+		if idx == 3 then
+			-- Vibrant pink cactus flower on the top crown chunk
+			local fCenter = CFrame.new(Vector3.new(0, 1.22 * rad, -0.08 * rad))
+			makePart(chunk, BALL, Vector3.one * (0.3 * rad), fCenter * CFrame.new(0, 0.06 * rad, 0), rgb(255, 232, 68), M.Neon)
+			for p = 1, 5 do
+				local ang = (p - 1) * (math.pi * 2 / 5)
+				local pOff = Vector3.new(math.cos(ang) * 0.28 * rad, 0.02 * rad, math.sin(ang) * 0.28 * rad)
+				makePart(chunk, BALL, Vector3.new(0.3 * rad, 0.16 * rad, 0.3 * rad), fCenter * CFrame.new(pOff), flowerPink, M.SmoothPlastic)
+			end
+		end
+	end)
+end
+
+-- 3. ScorpionGobbler (Uncommon): amber-terracotta desert rock with glowing amber veins and sharp scorpion barbs
+candyMeteorDecorators.ScorpionGobbler = function(model, body, r, withEffects)
+	local rockAmber = rgb(194, 102, 46)
+	local rockDark = rgb(154, 74, 30)
+	local veinNeon = rgb(255, 168, 38)
+	local barbOrange = rgb(255, 118, 32)
+
+	buildChunkedShell(model, r, BLOCK, rockAmber, rockDark, Vector3.new(1.22, 1.16, 1.2), function(chunk, idx, dir, cf, rad)
+		-- Overlapping jagged desert rock plate
+		makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.78 * rad, 0.54 * rad, 0.44 * rad),
+			cf * CFrame.new(0.2 * rad, 0.12 * rad, -0.42 * rad) * A(0.26, 0.32, -0.22),
+			if idx % 2 == 0 then rockAmber else rockDark,
+			M.SmoothPlastic
+		)
+
+		-- Glowing amber vein embedded in the rock seam
+		local veinPos = dir * (0.98 * rad)
+		local veinCf = CFrame.lookAt(veinPos, veinPos + dir) * A(0.25, 0.4 * idx, 0.35)
+		local vein = makePart(chunk, BLOCK, Vector3.new(0.18 * rad, 0.88 * rad, 0.24 * rad), veinCf, veinNeon, M.Neon, 0.04)
+		markPulseCrystal(vein)
+
+		-- Curved scorpion stinger barb jutting from upper chunks
+		if idx <= 4 then
+			local barbCf = veinCf * CFrame.new(0.18 * rad, 0.16 * rad, -0.22 * rad) * A(0.45, 0, 0)
+			local barb = makeWedge(chunk, Vector3.new(0.24 * rad, 0.28 * rad, 0.68 * rad), barbCf, barbOrange, M.Neon, 0.08)
+			markPulseCrystal(barb)
+		end
+	end)
+
+	if withEffects then
+		addLight(body, veinNeon, 10.5 * r, 1.2)
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "ScorpionAmberSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 232, 128)),
+			ColorSequenceKeypoint.new(1, barbOrange),
+		})
+		sparks.LightEmission = 0.9
+		sparks.Rate = 8
+		sparks.Lifetime = NumberRange.new(0.8, 1.5)
+		sparks.Speed = NumberRange.new(0.8, 1.8)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.22 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Parent = body
+	end
+end
+
+-- 4. ScarabGobbler (Uncommon): golden sandstone embedded with glossy turquoise-emerald scarab shell plates & gold trim
+candyMeteorDecorators.ScarabGobbler = function(model, body, r, withEffects)
+	local sandstoneGold = rgb(216, 178, 106)
+	local sandstoneDeep = rgb(184, 144, 78)
+	local emeraldShell = rgb(28, 216, 188)
+	local emeraldNeon = rgb(82, 252, 224)
+	local goldTrim = rgb(255, 208, 52)
+
+	buildChunkedShell(model, r, BALL, sandstoneGold, sandstoneDeep, Vector3.new(1.28, 1.2, 1.26), function(chunk, idx, dir, cf, rad)
+		-- Golden trim bezel plate
+		local platePos = dir * (1.0 * rad)
+		local plateLook = CFrame.lookAt(platePos, platePos + dir)
+		makePart(chunk, BALL, Vector3.new(0.76 * rad, 0.64 * rad, 0.28 * rad), plateLook, goldTrim, M.SmoothPlastic, 0, 0.24)
+
+		-- Glossy turquoise-emerald scarab carapace gem set inside the golden bezel
+		local gem = makePart(
+			chunk,
+			BALL,
+			Vector3.new(0.62 * rad, 0.5 * rad, 0.34 * rad),
+			plateLook * CFrame.new(0, 0, -0.06 * rad),
+			if idx % 2 == 0 then emeraldNeon else emeraldShell,
+			if idx % 2 == 0 then M.Neon else M.SmoothPlastic,
+			0.04,
+			0.26
+		)
+		if idx % 2 == 0 then
+			markPulseCrystal(gem)
+		end
+	end)
+
+	if withEffects then
+		addLight(body, emeraldNeon, 11 * r, 1.25)
+		local shimmer = Instance.new("ParticleEmitter")
+		shimmer.Name = "ScarabEmeraldShimmer"
+		shimmer.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(200, 255, 245)),
+			ColorSequenceKeypoint.new(0.5, emeraldNeon),
+			ColorSequenceKeypoint.new(1, goldTrim),
+		})
+		shimmer.LightEmission = 1
+		shimmer.Rate = 9
+		shimmer.Lifetime = NumberRange.new(0.8, 1.4)
+		shimmer.Speed = NumberRange.new(1.0, 2.2)
+		shimmer.SpreadAngle = Vector2.new(180, 180)
+		shimmer.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.24 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		shimmer.Parent = body
+	end
+end
+
+-- 5. MummyGobbler (Rare): ancient tomb sandstone wrapped in cream linen bandages with glowing neon-cyan eyes & glyphs peeking through
+candyMeteorDecorators.MummyGobbler = function(model, body, r, withEffects)
+	local tombStone = rgb(164, 146, 116)
+	local tombDark = rgb(36, 32, 48)
+	local bandageLight = rgb(246, 238, 218)
+	local bandageWarm = rgb(222, 212, 186)
+	local mysticCyan = rgb(62, 238, 255)
+
+	buildChunkedShell(model, r, BLOCK, tombStone, bandageWarm, Vector3.new(1.22, 1.18, 1.2), function(chunk, idx, dir, cf, rad)
+		local outerPos = dir * (1.02 * rad)
+		local outerLook = CFrame.lookAt(outerPos, outerPos + dir)
+
+		-- Criss-crossing cream linen bandage straps wrapping each chunk
+		makePart(chunk, BLOCK, Vector3.new(1.06 * rad, 0.26 * rad, 0.22 * rad), outerLook * A(0, 0, 0.38 * (if idx % 2 == 0 then 1 else -1)), bandageLight, M.SmoothPlastic)
+		makePart(chunk, BLOCK, Vector3.new(0.98 * rad, 0.24 * rad, 0.2 * rad), outerLook * A(0, 0, -0.44 * (if idx % 2 == 0 then 1 else -1)), bandageWarm, M.SmoothPlastic)
+
+		-- Dark crevice slit with glowing neon-cyan mummy eyes / mystic glyph
+		makePart(chunk, BLOCK, Vector3.new(0.56 * rad, 0.24 * rad, 0.18 * rad), outerLook * CFrame.new(0, 0.04 * rad, -0.04 * rad), tombDark, M.SmoothPlastic)
+		for _, side in { -1, 1 } do
+			local eye = makePart(
+				chunk,
+				BALL,
+				Vector3.new(0.16 * rad, 0.16 * rad, 0.14 * rad),
+				outerLook * CFrame.new(side * 0.15 * rad, 0.04 * rad, -0.12 * rad),
+				mysticCyan,
+				M.Neon
+			)
+			markPulseCrystal(eye)
+		end
+	end)
+
+	-- Glowing cyan mystic ring at the base
+	local baseRing = makePart(
+		model,
+		CYL,
+		Vector3.new(0.1 * r, 3.0 * r, 3.0 * r),
+		CFrame.new(0, -1.04 * r, 0) * A(0, 0, math.pi * 0.5),
+		mysticCyan,
+		M.Neon,
+		0.48
+	)
+	baseRing.Name = "AquaBaseRing"
+	baseRing.CanQuery = false
+	baseRing.CanTouch = false
+	baseRing.CastShadow = false
+	markPulseCrystal(baseRing)
+
+	if withEffects then
+		addLight(body, mysticCyan, 13.5 * r, 1.45)
+		local motes = Instance.new("ParticleEmitter")
+		motes.Name = "MummyMysticMotes"
+		motes.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(215, 252, 255)),
+			ColorSequenceKeypoint.new(0.5, mysticCyan),
+			ColorSequenceKeypoint.new(1, rgb(42, 168, 255)),
+		})
+		motes.LightEmission = 0.9
+		motes.Rate = 12
+		motes.Lifetime = NumberRange.new(1.0, 1.8)
+		motes.Speed = NumberRange.new(1.3, 2.6)
+		motes.EmissionDirection = Enum.NormalId.Top
+		motes.SpreadAngle = Vector2.new(42, 42)
+		motes.Acceleration = Vector3.new(0, 2.5, 0)
+		motes.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.24 * r),
+			NumberSequenceKeypoint.new(0.7, 0.3 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		motes.Parent = body
+	end
+end
+
+-- 6. PharaohGobbler (Epic): royal lapis-blue & gold monolith boulder carved with glowing golden hieroglyphs
+candyMeteorDecorators.PharaohGobbler = function(model, body, r, withEffects)
+	local lapisBlue = rgb(36, 62, 152)
+	local lapisDeep = rgb(24, 42, 112)
+	local royalGold = rgb(255, 204, 46)
+	local neonGold = rgb(255, 236, 92)
+	local turquoiseGem = rgb(46, 232, 212)
+
+	buildChunkedShell(model, r, BLOCK, lapisBlue, lapisDeep, Vector3.new(1.22, 1.18, 1.2), function(chunk, idx, dir, cf, rad)
+		local pos = dir * (1.03 * rad)
+		local look = CFrame.lookAt(pos, pos + dir)
+
+		-- Golden Nemes border trim plate
+		makePart(chunk, BLOCK, Vector3.new(0.82 * rad, 0.22 * rad, 0.24 * rad), look * CFrame.new(0, 0.34 * rad, 0), royalGold, M.SmoothPlastic, 0, 0.25)
+
+		-- Glowing golden hieroglyphs (Ankh / sun-bar / eye-glyph segments) carved on the lapis face
+		local glyphVert = makePart(chunk, BLOCK, Vector3.new(0.12 * rad, 0.62 * rad, 0.16 * rad), look * CFrame.new(0, -0.06 * rad, -0.06 * rad), neonGold, M.Neon)
+		markPulseCrystal(glyphVert)
+		local glyphCross = makePart(chunk, BLOCK, Vector3.new(0.46 * rad, 0.11 * rad, 0.16 * rad), look * CFrame.new(0, 0.04 * rad, -0.06 * rad), neonGold, M.Neon)
+		markPulseCrystal(glyphCross)
+		local glyphTop = makePart(
+			chunk,
+			BALL,
+			Vector3.new(0.24 * rad, 0.24 * rad, 0.18 * rad),
+			look * CFrame.new(0, 0.22 * rad, -0.07 * rad),
+			if idx % 2 == 0 then turquoiseGem else neonGold,
+			M.Neon
+		)
+		markPulseCrystal(glyphTop)
+
+		-- Golden pyramid spike on chunk corner
+		local spike = makeWedge(
+			chunk,
+			Vector3.new(0.28 * rad, 0.3 * rad, 0.68 * rad),
+			cf * CFrame.new(0.24 * rad, 0.18 * rad, -0.44 * rad) * A(0.22, -0.35, 0.18),
+			neonGold,
+			M.Neon,
+			0.05
+		)
+		markPulseCrystal(spike)
+	end)
+
+	if withEffects then
+		addLight(body, neonGold, 15.5 * r, 1.65)
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "PharaohHieroglyphSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 252, 200)),
+			ColorSequenceKeypoint.new(0.55, royalGold),
+			ColorSequenceKeypoint.new(1, turquoiseGem),
+		})
+		sparks.LightEmission = 1
+		sparks.Rate = 15
+		sparks.Lifetime = NumberRange.new(0.8, 1.5)
+		sparks.Speed = NumberRange.new(1.4, 3.2)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.38 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Parent = body
+	end
+end
+
+-- 7. SolarSphinx (Legendary): golden-fire sun-temple boulder with golden hieroglyphs, counter-rotating solar rings,
+-- orbiting sun shards, and a golden-orange solar light pillar into the sky
+candyMeteorDecorators.SolarSphinx = function(model, body, r, withEffects)
+	local templeGold = rgb(252, 206, 86)
+	local templeSand = rgb(238, 174, 62)
+	local solarFire = rgb(255, 118, 28)
+	local neonSun = rgb(255, 238, 96)
+
+	buildChunkedShell(model, r, BLOCK, templeGold, templeSand, Vector3.new(1.22, 1.18, 1.2), function(chunk, idx, dir, cf, rad)
+		local pos = dir * (1.04 * rad)
+		local look = CFrame.lookAt(pos, pos + dir)
+
+		-- Carved solar temple crest plate
+		makePart(chunk, BLOCK, Vector3.new(0.68 * rad, 0.2 * rad, 0.64 * rad), look * A(math.pi * 0.5, 0.4, 0), solarFire, M.SmoothPlastic, 0, 0.22)
+
+		-- Glowing golden sun-disc hieroglyph + fiery solar rays
+		local sunDisc = makePart(chunk, BALL, Vector3.new(0.32 * rad, 0.32 * rad, 0.2 * rad), look * CFrame.new(0, 0, -0.1 * rad), neonSun, M.Neon)
+		markPulseCrystal(sunDisc)
+		local rayA = makePart(chunk, BLOCK, Vector3.new(0.12 * rad, 1.18 * rad, 0.14 * rad), cf * CFrame.new(0, 0, -0.56 * rad) * A(0, 0, 0.45 * (if idx % 2 == 0 then 1 else -1)), neonSun, M.Neon)
+		markPulseCrystal(rayA)
+		local rayB = makePart(chunk, BLOCK, Vector3.new(0.72 * rad, 0.11 * rad, 0.14 * rad), cf * CFrame.new(0, 0.08 * rad, -0.57 * rad) * A(0, 0, -0.35 * (if idx % 2 == 0 then 1 else -1)), solarFire, M.Neon)
+		markPulseCrystal(rayB)
+	end)
+
+	-- Counter-rotating neon solar rings
+	local ringsFolder = Instance.new("Folder")
+	ringsFolder.Name = "OrbitRings"
+	ringsFolder.Parent = model
+	makeRingModel(ringsFolder, "Ring_1", 1.65 * r, 0.085 * r, 12, 22, -14, 1.25, neonSun, 0.05)
+	makeRingModel(ringsFolder, "Ring_2", 1.92 * r, 0.075 * r, 12, -20, 18, -0.9, solarFire, 0.1)
+
+	-- 4 orbiting fiery golden sun shards
+	local orbitFolder = Instance.new("Folder")
+	orbitFolder.Name = "OrbitShards"
+	orbitFolder.Parent = model
+
+	for i = 1, 4 do
+		local baseAngle = (i - 1) * (math.pi * 2 / 4)
+		local orbitRadius = (1.8 + (i % 2) * 0.32) * r
+		local orbitHeight = (0.16 + ((i % 3) - 1) * 0.3) * r
+		local shard = makePart(
+			orbitFolder,
+			BLOCK,
+			Vector3.new(0.26 * r, 0.46 * r, 0.26 * r),
+			CFrame.new(math.cos(baseAngle) * orbitRadius, orbitHeight, math.sin(baseAngle) * orbitRadius) * A(0.4, baseAngle, 0.3),
+			if i % 2 == 1 then neonSun else solarFire,
+			M.Neon
+		)
+		shard.Name = "OrbitShard_" .. tostring(i)
+		shard.CanQuery = false
+		shard.CanTouch = false
+		shard:SetAttribute("OrbitRadius", orbitRadius)
+		shard:SetAttribute("OrbitSpeed", 1.3 + i * 0.15)
+		shard:SetAttribute("OrbitAngle", baseAngle)
+		shard:SetAttribute("OrbitHeight", orbitHeight)
+		shard:SetAttribute("OrbitBob", 0.24 * r)
+		markPulseCrystal(shard)
+	end
+
+	if withEffects then
+		addLight(body, rgb(255, 200, 52), 23 * r, 2.2)
+
+		local beamBot = Instance.new("Attachment")
+		beamBot.Name = "SolarBeamBot"
+		beamBot.Position = Vector3.new(0, -0.6 * r, 0)
+		beamBot.Parent = body
+
+		local beamTop = Instance.new("Attachment")
+		beamTop.Name = "SolarBeamTop"
+		beamTop.Position = Vector3.new(0, 7.6 * r, 0)
+		beamTop.Parent = body
+
+		local beam = Instance.new("Beam")
+		beam.Name = "SolarSphinxPillar"
+		beam.Attachment0 = beamBot
+		beam.Attachment1 = beamTop
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.Width0 = 2.1 * r
+		beam.Width1 = 0.7 * r
+		beam.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, solarFire),
+			ColorSequenceKeypoint.new(0.5, neonSun),
+			ColorSequenceKeypoint.new(1, rgb(255, 255, 224)),
+		})
+		beam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.68),
+			NumberSequenceKeypoint.new(0.4, 0.78),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		beam.Parent = body
+
+		local aura = Instance.new("ParticleEmitter")
+		aura.Name = "SolarSphinxAura"
+		aura.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 255, 220)),
+			ColorSequenceKeypoint.new(0.45, neonSun),
+			ColorSequenceKeypoint.new(1, solarFire),
+		})
+		aura.LightEmission = 1
+		aura.Rate = 25
+		aura.Lifetime = NumberRange.new(1.1, 2.1)
+		aura.Speed = NumberRange.new(2.5, 5.4)
+		aura.EmissionDirection = Enum.NormalId.Top
+		aura.SpreadAngle = Vector2.new(38, 38)
+		aura.Acceleration = Vector3.new(0, 2.6, 0)
+		aura.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.56 * r),
+			NumberSequenceKeypoint.new(0.6, 0.36 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		aura.Parent = body
+	end
+end
+
+-- 8. NebulaGobbler (COSMIC): deep galactic purple boulder (#5B17B8) with pulsing neon-purple cracks (#A83BFF / #D46BFF),
+-- counter-rotating cosmic planetary rings, orbiting crystal moons, vivid purple sky beam pillar, PointLight & floating stardust!
+candyMeteorDecorators.NebulaGobbler = function(model, body, r, withEffects)
+	local cosmicDark = rgb(52, 16, 108)
+	local cosmicMid = Color3.fromHex("#5B17B8")
+	local cosmicBright = Color3.fromHex("#A83BFF")
+	local cosmicNeon = Color3.fromHex("#D46BFF")
+	local pinkNeon = Color3.fromHex("#D95CFF")
+	local cyanStar = rgb(96, 245, 255)
+
+	buildChunkedShell(model, r, BLOCK, cosmicDark, cosmicMid, Vector3.new(1.24, 1.2, 1.22), function(chunk, idx, dir, cf, rad)
+		-- Angular galactic obsidian-violet rock slab
+		makeWedge(
+			chunk,
+			Vector3.new(0.68 * rad, 0.64 * rad, 0.68 * rad),
+			cf * CFrame.new(0.2 * rad, 0.14 * rad, -0.38 * rad) * A(0.28, -0.35, 0.3),
+			cosmicDark,
+			M.SmoothPlastic
+		)
+
+		-- Pulsing neon-purple & magenta cosmic cracks across each chunk
+		local crackA = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.14 * rad, 1.26 * rad, 0.16 * rad),
+			cf * CFrame.new(0, 0, -0.56 * rad) * A(0, 0, 0.52 * (if idx % 2 == 0 then 1 else -1)),
+			cosmicNeon,
+			M.Neon
+		)
+		markPulseCrystal(crackA)
+
+		local crackB = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.68 * rad, 0.12 * rad, 0.16 * rad),
+			cf * CFrame.new(0.08 * rad, 0.16 * rad, -0.57 * rad) * A(0, 0, -0.38 * (if idx % 2 == 0 then 1 else -1)),
+			pinkNeon,
+			M.Neon
+		)
+		markPulseCrystal(crackB)
+
+		-- Glowing cosmic crystal spire bursting out of the crack
+		local pos = dir * (1.02 * rad)
+		local look = CFrame.lookAt(pos, pos + dir)
+		local spireCol = if idx % 3 == 0 then cyanStar elseif idx % 2 == 0 then cosmicNeon else cosmicBright
+		local spire = makeWedge(chunk, Vector3.new(0.32 * rad, 0.34 * rad, 0.88 * rad), look * CFrame.new(0, 0, -0.24 * rad), spireCol, M.Neon, 0.04)
+		markPulseCrystal(spire)
+	end)
+
+	-- TWO tilted counter-rotating neon purple/magenta cosmic planetary rings around the meteor
+	local ringsFolder = Instance.new("Folder")
+	ringsFolder.Name = "OrbitRings"
+	ringsFolder.Parent = model
+	makeRingModel(ringsFolder, "Ring_1", 1.72 * r, 0.095 * r, 12, 24, -16, 1.45, cosmicNeon, 0.04)
+	makeRingModel(ringsFolder, "Ring_2", 2.04 * r, 0.085 * r, 12, -22, 20, -1.05, cyanStar, 0.08)
+
+	-- 5 orbiting crystal moon shards around the Cosmic meteor
+	local orbitFolder = Instance.new("Folder")
+	orbitFolder.Name = "OrbitShards"
+	orbitFolder.Parent = model
+
+	local shardColors = { cosmicNeon, cyanStar, pinkNeon, rgb(255, 255, 255), cosmicBright }
+	for i = 1, 5 do
+		local baseAngle = (i - 1) * (math.pi * 2 / 5)
+		local orbitRadius = (1.86 + (i % 2) * 0.36) * r
+		local orbitHeight = (0.18 + ((i % 3) - 1) * 0.34) * r
+		local shard = makePart(
+			orbitFolder,
+			BLOCK,
+			Vector3.new(0.26 * r, 0.48 * r, 0.26 * r),
+			CFrame.new(math.cos(baseAngle) * orbitRadius, orbitHeight, math.sin(baseAngle) * orbitRadius) * A(0.45, baseAngle, 0.35),
+			shardColors[i],
+			M.Neon
+		)
+		shard.Name = "OrbitShard_" .. tostring(i)
+		shard.CanQuery = false
+		shard.CanTouch = false
+		shard:SetAttribute("OrbitRadius", orbitRadius)
+		shard:SetAttribute("OrbitSpeed", 1.45 + i * 0.16)
+		shard:SetAttribute("OrbitAngle", baseAngle)
+		shard:SetAttribute("OrbitHeight", orbitHeight)
+		shard:SetAttribute("OrbitBob", 0.28 * r)
+		markPulseCrystal(shard)
+	end
+
+	if withEffects then
+		addLight(body, cosmicNeon, 26 * r, 2.55)
+
+		-- Tall vivid purple cosmic light pillar shooting into the sky so players immediately see a Cosmic drop!
+		local beamBot = Instance.new("Attachment")
+		beamBot.Name = "CosmicBeamBot"
+		beamBot.Position = Vector3.new(0, -0.6 * r, 0)
+		beamBot.Parent = body
+
+		local beamTop = Instance.new("Attachment")
+		beamTop.Name = "CosmicBeamTop"
+		beamTop.Position = Vector3.new(0, 11.5 * r, 0)
+		beamTop.Parent = body
+
+		local beam = Instance.new("Beam")
+		beam.Name = "CosmicPillar"
+		beam.Attachment0 = beamBot
+		beam.Attachment1 = beamTop
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.Width0 = 2.6 * r
+		beam.Width1 = 0.85 * r
+		beam.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, cosmicBright),
+			ColorSequenceKeypoint.new(0.5, cosmicNeon),
+			ColorSequenceKeypoint.new(1, cyanStar),
+		})
+		beam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.52),
+			NumberSequenceKeypoint.new(0.45, 0.66),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		beam.Parent = body
+
+		-- Secondary bright inner core beam for extra cosmic punch
+		local innerBeam = Instance.new("Beam")
+		innerBeam.Name = "CosmicPillarCore"
+		innerBeam.Attachment0 = beamBot
+		innerBeam.Attachment1 = beamTop
+		innerBeam.FaceCamera = true
+		innerBeam.LightEmission = 1
+		innerBeam.LightInfluence = 0
+		innerBeam.Width0 = 1.1 * r
+		innerBeam.Width1 = 0.28 * r
+		innerBeam.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.6, cosmicNeon),
+			ColorSequenceKeypoint.new(1, pinkNeon),
+		})
+		innerBeam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.45),
+			NumberSequenceKeypoint.new(0.5, 0.65),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		innerBeam.Parent = body
+
+		-- Floating starry cosmic particles
+		local stardust = Instance.new("ParticleEmitter")
+		stardust.Name = "CosmicStardustAura"
+		stardust.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.35, cyanStar),
+			ColorSequenceKeypoint.new(0.7, cosmicNeon),
+			ColorSequenceKeypoint.new(1, cosmicBright),
+		})
+		stardust.LightEmission = 1
+		stardust.Rate = 32
+		stardust.Lifetime = NumberRange.new(1.3, 2.4)
+		stardust.Speed = NumberRange.new(2.8, 6.2)
+		stardust.EmissionDirection = Enum.NormalId.Top
+		stardust.SpreadAngle = Vector2.new(42, 42)
+		stardust.Acceleration = Vector3.new(0, 3.0, 0)
+		stardust.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.62 * r),
+			NumberSequenceKeypoint.new(0.55, 0.42 * r),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		stardust.Parent = body
+	end
+end
+
+-- ============================================================================
 -- LEGACY BUILDERS FOR ZONES 2..5 (Desert, Frost, Volcano, Void)
 -- ============================================================================
 

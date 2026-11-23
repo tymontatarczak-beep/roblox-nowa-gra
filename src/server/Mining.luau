@@ -88,7 +88,7 @@ local function isAlive(meteor: Model): boolean
 	return meteor.Parent ~= nil and type(hp) == "number" and hp > 0 and CollectionService:HasTag(meteor, MeteorConfig.Tag)
 end
 
-local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent)
+local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent, noticeRemote: RemoteEvent)
 	setMiningTarget(player, meteor)
 
 	-- Auto-equip pickaxe and turn toward the meteor on start
@@ -120,9 +120,16 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 				local id = meteor:GetAttribute("MeteorId")
 				local size = meteor:GetAttribute("SizeMultiplier")
 				local rawSizeLevel = meteor:GetAttribute("SizeLevel")
+				local rarity = meteor:GetAttribute("Rarity")
 				local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 				if type(zone) == "number" and type(id) == "number" and type(size) == "number" then
 					RockCarry.Give(player, zone, id, size, sizeLevel)
+				end
+				if rarity == "Cosmic" and player.Parent then
+					noticeRemote:FireClient(
+						player,
+						'🌌 COSMIC DROP! You found a <font color="#D46BFF">Nebula Orb</font>! ✨'
+					)
 				end
 				break
 			end
@@ -180,7 +187,7 @@ function Mining.Init()
 		if sessions[player] == meteor then
 			return -- already mining this one
 		end
-		startMining(player, meteor, hitRemote)
+		startMining(player, meteor, hitRemote, noticeRemote)
 	end)
 end
 

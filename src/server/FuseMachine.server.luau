@@ -28,6 +28,7 @@ local RARITY_TO_RANK: { [MeteorConfig.Rarity]: number } = {
 	Rare = 3,
 	Epic = 4,
 	Legendary = 5,
+	Cosmic = 6,
 }
 
 local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
@@ -36,7 +37,10 @@ local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
 	"Rare",
 	"Epic",
 	"Legendary",
+	"Cosmic",
 }
+
+local MAX_RANK = #RANK_TO_RARITY
 
 local rng = Random.new()
 local lastFuseAt: { [Player]: number } = {}
@@ -62,14 +66,24 @@ local function pickMeteorForZoneAndRarity(zoneIndex: number, targetRarity: Meteo
 	end
 
 	if #candidates == 0 then
-		-- Fallback to Zone 1 if a custom zone ever lacks that rarity
-		zone = MeteorConfig.Zones[1]
-		clampedZone = 1
-		for _, meteor in zone.Meteors do
-			if meteor.Rarity == targetRarity then
-				table.insert(candidates, meteor)
+		-- Search across all configured zones (e.g. Zone 2 for Cosmic NebulaGobbler when fusing Zone 1 Legendaries)
+		for zIdx, zCfg in MeteorConfig.Zones do
+			for _, meteor in zCfg.Meteors do
+				if meteor.Rarity == targetRarity then
+					table.insert(candidates, meteor)
+				end
+			end
+			if #candidates > 0 then
+				clampedZone = zIdx
+				zone = zCfg
+				break
 			end
 		end
+	end
+
+	if #candidates == 0 then
+		zone = MeteorConfig.Zones[1]
+		clampedZone = 1
 	end
 
 	local chosen = if #candidates > 0 then candidates[rng:NextInteger(1, #candidates)] else zone.Meteors[#zone.Meteors]
@@ -144,7 +158,7 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 	local r2 = RARITY_TO_RANK[removed[2].Rarity] or 1
 	local r3 = RARITY_TO_RANK[removed[3].Rarity] or 1
 	local avgRank = (r1 + r2 + r3) / 3
-	local baseRank = math.clamp(math.floor(avgRank + 0.5), 1, 5)
+	local baseRank = math.clamp(math.floor(avgRank + 0.5), 1, MAX_RANK)
 
 	local avgSize = (removed[1].SizeLevel + removed[2].SizeLevel + removed[3].SizeLevel) / 3
 	local avgZone = math.clamp(math.floor((removed[1].ZoneIndex + removed[2].ZoneIndex + removed[3].ZoneIndex) / 3 + 0.5), 1, #MeteorConfig.Zones)
@@ -154,18 +168,18 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 	local extraSizeBonus = 0
 	local wasLuckyJump = false
 
-	if r1 == 5 and r2 == 5 and r3 == 5 then
-		-- 3x Legendary: guaranteed Legendary Orb with +15% to +50% bonus size
-		finalRank = 5
+	if r1 == MAX_RANK and r2 == MAX_RANK and r3 == MAX_RANK then
+		-- 3x Cosmic: guaranteed Cosmic Orb with +15% to +50% bonus size
+		finalRank = MAX_RANK
 		extraSizeBonus = rng:NextNumber(0.15, 0.50)
 	else
 		local rarityRoll = rng:NextNumber()
 		if rarityRoll < 0.70 then
-			-- 70%: +1 tier upgrade
-			finalRank = math.min(5, baseRank + 1)
+			-- 70%: +1 tier upgrade (3x Legendary upgrades to Cosmic!)
+			finalRank = math.min(MAX_RANK, baseRank + 1)
 		elseif rarityRoll < 0.90 then
 			-- 20%: Lucky Jump (+2 tiers)
-			finalRank = math.min(5, baseRank + 2)
+			finalRank = math.min(MAX_RANK, baseRank + 2)
 			wasLuckyJump = true
 		else
 			-- 10%: Same tier, compensated with +25% bonus size
@@ -193,7 +207,10 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 	end
 
 	local weightKg = GooberConfig.CalculateWeightKg(finalSize, chosenZone)
-	local rarityHex = colorToHex(MeteorConfig.GetRarityColor(finalRarity))
+	local rarityColorForHex = if finalRarity == "Cosmic"
+		then MeteorConfig.GetRarityNeonColor("Cosmic")
+		else MeteorConfig.GetRarityColor(finalRarity)
+	local rarityHex = colorToHex(rarityColorForHex)
 
 	-- Send result to client to play the 1.5s fusion animation & 3D Orb reveal
 	fuseResultRemote:FireClient(player, {

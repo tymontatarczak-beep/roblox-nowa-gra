@@ -12,7 +12,7 @@ local ZoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
 -- NOTE: Meteor.GooberName is INTERNAL. Never show it on a meteor or on a carried rock (revealed in Stage 3 after hatching).
 
 export type ShapeStyle = "Boulder" | "Spiky" | "Crystal" | "Veined" | "Ringed" | "Cluster"
-export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Cosmic"
 
 export type Meteor = {
 	Id: number, -- 1..N inside the zone
@@ -45,6 +45,8 @@ export type Zone = {
 	GateColor: Color3,
 	AccentColor: Color3,
 	AccentMaterial: Enum.Material,
+	MeteorsMin: number?,
+	MeteorsMax: number?,
 	Meteors: { Meteor },
 }
 
@@ -58,6 +60,16 @@ local RARITY_COLORS: { [Rarity]: Color3 } = {
 	Rare = rgb(55, 165, 255),
 	Epic = rgb(185, 75, 255),
 	Legendary = rgb(255, 205, 35),
+	Cosmic = rgb(168, 59, 255), -- #A83BFF (deep vivid cosmic purple)
+}
+
+local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
+	Common = rgb(210, 216, 228),
+	Uncommon = rgb(110, 255, 125),
+	Rare = rgb(95, 205, 255),
+	Epic = rgb(215, 115, 255),
+	Legendary = rgb(255, 232, 85),
+	Cosmic = rgb(212, 107, 255), -- #D46BFF (neon cosmic purple)
 }
 
 -- Per-type scaling for standard 6-type biomes (Zones 2..5). Rarer = tougher, slower to hatch, richer.
@@ -220,6 +232,139 @@ local MEADOW_METEORS: { Meteor } = {
 	},
 }
 
+-- Zone 2 (Desert): 8 handcrafted candy desert meteors including the new Cosmic rarity (NebulaGobbler).
+-- Spawn weights sum to 100.0%:
+--   1. SandyGobbler    (Common,    38.0%)
+--   2. CactusGobbler   (Common,    30.0%)
+--   3. ScorpionGobbler (Uncommon,  14.0%)
+--   4. ScarabGobbler   (Uncommon,  10.0%)
+--   5. MummyGobbler    (Rare,       4.5%)
+--   6. PharaohGobbler  (Epic,       2.2%)
+--   7. SolarSphinx     (Legendary,  1.0%)
+--   8. NebulaGobbler   (Cosmic,     0.3%)
+local DESERT_METEORS: { Meteor } = {
+	{
+		Id = 1,
+		GooberName = "SandyGobbler",
+		Rarity = "Common",
+		VisualKey = "SandyGobbler",
+		Weight = 38.0,
+		BaseHP = 75,
+		IncubatorTime = 8,
+		BaseCashPerSec = 14,
+		Color = rgb(238, 198, 126),
+		AccentColor = rgb(255, 224, 148),
+		Material = M.SmoothPlastic,
+		HasParticles = false,
+		ShapeStyle = "Boulder",
+	},
+	{
+		Id = 2,
+		GooberName = "CactusGobbler",
+		Rarity = "Common",
+		VisualKey = "CactusGobbler",
+		Weight = 30.0,
+		BaseHP = 82,
+		IncubatorTime = 8,
+		BaseCashPerSec = 15,
+		Color = rgb(76, 206, 88),
+		AccentColor = rgb(255, 112, 184),
+		Material = M.SmoothPlastic,
+		HasParticles = false,
+		ShapeStyle = "Spiky",
+	},
+	{
+		Id = 3,
+		GooberName = "ScorpionGobbler",
+		Rarity = "Uncommon",
+		VisualKey = "ScorpionGobbler",
+		Weight = 14.0,
+		BaseHP = 150,
+		IncubatorTime = 12,
+		BaseCashPerSec = 45,
+		Color = rgb(214, 114, 48),
+		AccentColor = rgb(255, 168, 42),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Veined",
+	},
+	{
+		Id = 4,
+		GooberName = "ScarabGobbler",
+		Rarity = "Uncommon",
+		VisualKey = "ScarabGobbler",
+		Weight = 10.0,
+		BaseHP = 165,
+		IncubatorTime = 12,
+		BaseCashPerSec = 48,
+		Color = rgb(36, 214, 186),
+		AccentColor = rgb(255, 210, 56),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Cluster",
+	},
+	{
+		Id = 5,
+		GooberName = "MummyGobbler",
+		Rarity = "Rare",
+		VisualKey = "MummyGobbler",
+		Weight = 4.5,
+		BaseHP = 280,
+		IncubatorTime = 16,
+		BaseCashPerSec = 160,
+		Color = rgb(242, 234, 212),
+		AccentColor = rgb(68, 236, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Veined",
+	},
+	{
+		Id = 6,
+		GooberName = "PharaohGobbler",
+		Rarity = "Epic",
+		VisualKey = "PharaohGobbler",
+		Weight = 2.2,
+		BaseHP = 440,
+		IncubatorTime = 22,
+		BaseCashPerSec = 540,
+		Color = rgb(38, 66, 156),
+		AccentColor = rgb(255, 212, 54),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Crystal",
+	},
+	{
+		Id = 7,
+		GooberName = "SolarSphinx",
+		Rarity = "Legendary",
+		VisualKey = "SolarSphinx",
+		Weight = 1.0,
+		BaseHP = 700,
+		IncubatorTime = 30,
+		BaseCashPerSec = 2250,
+		Color = rgb(255, 202, 64),
+		AccentColor = rgb(255, 134, 32),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Ringed",
+	},
+	{
+		Id = 8,
+		GooberName = "NebulaGobbler",
+		Rarity = "Cosmic",
+		VisualKey = "NebulaGobbler",
+		Weight = 0.3,
+		BaseHP = 1600,
+		IncubatorTime = 60,
+		BaseCashPerSec = 6750,
+		Color = rgb(91, 23, 184), -- #5B17B8
+		AccentColor = rgb(212, 107, 255), -- #D46BFF
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Ringed",
+	},
+}
+
 local Zones: { Zone } = {
 	{
 		Index = 1,
@@ -236,6 +381,8 @@ local Zones: { Zone } = {
 		GateColor = rgb(198, 142, 88),
 		AccentColor = rgb(156, 255, 96),
 		AccentMaterial = M.Neon,
+		MeteorsMin = 9,
+		MeteorsMax = 12,
 		Meteors = MEADOW_METEORS,
 	},
 	{
@@ -253,14 +400,9 @@ local Zones: { Zone } = {
 		GateColor = rgb(242, 146, 74),
 		AccentColor = rgb(255, 198, 68),
 		AccentMaterial = M.Neon,
-		Meteors = meteors(150, 10, 15, {
-			{ "Dusty", rgb(200, 165, 110), rgb(240, 215, 160), M.Sandstone, false, "Boulder" },
-			{ "Scorpy", rgb(130, 70, 45), rgb(255, 130, 60), M.Slate, false, "Spiky" },
-			{ "Cactoo", rgb(75, 150, 80), rgb(190, 255, 120), M.Grass, false, "Cluster" },
-			{ "Mirage", rgb(235, 205, 140), rgb(255, 255, 220), M.Sand, true, "Ringed" },
-			{ "Pharoo", rgb(210, 160, 40), rgb(255, 230, 80), M.Metal, true, "Veined" },
-			{ "Sandy", rgb(180, 90, 40), rgb(255, 170, 60), M.Neon, true, "Crystal" },
-		}),
+		MeteorsMin = 18,
+		MeteorsMax = 22,
+		Meteors = DESERT_METEORS,
 	},
 	{
 		Index = 3,
@@ -340,7 +482,7 @@ local Zones: { Zone } = {
 local BASE_HP = 150
 local ZONE_HP_MULT: { [number]: number } = {
 	[1] = 1,
-	[2] = 6,
+	[2] = 4, -- ~4.0x relative to Zone 1
 	[3] = 35,
 	[4] = 200,
 	[5] = 1200,
@@ -351,16 +493,18 @@ local RARITY_HP_MULT: { [Rarity]: number } = {
 	Rare = 8,
 	Epic = 22,
 	Legendary = 65,
+	Cosmic = 180,
 }
 
 -- Base incubation duration by rarity (seconds, before x30 Meteor Shower boost & Zone IncubationTimeMult).
--- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s.
+-- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Cosmic=80s (Zone 2 Cosmic = 100s).
 local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Common = 45,
 	Uncommon = 120,
 	Rare = 300,
 	Epic = 600,
 	Legendary = 1200,
+	Cosmic = 2400,
 }
 
 local MeteorConfig = {
@@ -371,6 +515,7 @@ local MeteorConfig = {
 	MAX_SIZE = ZoneConfig.MAX_SIZE,
 	Zones = Zones,
 	RarityColors = RARITY_COLORS,
+	RarityNeonColors = RARITY_NEON_COLORS,
 
 	BASE_HP = BASE_HP,
 	ZONE_HP_MULT = ZONE_HP_MULT,
@@ -408,6 +553,13 @@ function MeteorConfig.GetRarityColor(rarity: Rarity?): Color3
 		return RARITY_COLORS[rarity]
 	end
 	return RARITY_COLORS.Common
+end
+
+function MeteorConfig.GetRarityNeonColor(rarity: Rarity?): Color3
+	if rarity and RARITY_NEON_COLORS[rarity] then
+		return RARITY_NEON_COLORS[rarity]
+	end
+	return RARITY_NEON_COLORS.Common
 end
 
 -- Rolls an integer Size in 1..10,000 via the shared ZoneConfig.RollMeteorSize() weighted ranges.

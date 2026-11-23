@@ -2,7 +2,7 @@
 -- Extensible pickaxe configuration (World 1 starter + 5 shop rarities).
 -- To add future worlds, append new entries to `List` with `World = 2`, etc.
 
-export type Rarity = "Starter" | "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary"
+export type Rarity = "Starter" | "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Cosmic"
 
 export type Pickaxe = {
 	Id: string,
@@ -61,6 +61,12 @@ local RARITY_STYLES: { [Rarity]: RarityStyle } = {
 		Hex = "#FFD02A",
 		CardTop = rgb(255, 216, 62),
 		CardBottom = rgb(224, 124, 16),
+	},
+	Cosmic = {
+		Color = rgb(168, 59, 255),
+		Hex = "#A83BFF",
+		CardTop = rgb(212, 107, 255),
+		CardBottom = rgb(91, 23, 184),
 	},
 }
 

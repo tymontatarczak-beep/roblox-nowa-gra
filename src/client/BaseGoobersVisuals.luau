@@ -26,6 +26,22 @@ local CASH_POP_DURATION = 0.8
 local CELEBRATE_EMOJIS = { "🎉", "❤️", "✨", "⭐", "🥳" }
 local PLOT_CHECK_GRACE = 1.5
 
+type PlanetRingAnim = {
+	Model: Model,
+	BaseLocalPos: Vector3,
+	TiltCf: CFrame,
+	Speed: number,
+}
+
+type CosmicMoonAnim = {
+	Part: BasePart,
+	Radius: number,
+	Speed: number,
+	BaseAngle: number,
+	BaseHeight: number,
+	BobAmp: number,
+}
+
 type GooberVisual = {
 	Model: Model,
 	Primary: BasePart,
@@ -41,6 +57,13 @@ type GooberVisual = {
 	NextCashPopTime: number,
 	SparkEmitter: ParticleEmitter?,
 	Prompt: ProximityPrompt?,
+	SolarHalo: Model?,
+	SolarHaloLocalPos: Vector3,
+	SolarHaloSpeed: number,
+	ScorpionTail: Model?,
+	ScorpionTailLocalPos: Vector3,
+	PlanetRings: { PlanetRingAnim },
+	CosmicMoons: { CosmicMoonAnim },
 	Connections: { RBXScriptConnection },
 }
 
@@ -283,6 +306,73 @@ local function registerGoober(model: Instance)
 	local promptInst = primary:FindFirstChild("PickUpGooberPrompt")
 	local prompt = if promptInst and promptInst:IsA("ProximityPrompt") then promptInst else nil
 
+	-- Cache optional Zone 2 animated sub-parts (SolarHalo, ScorpionTail, PlanetRing_1..2, CosmicMoon_1..3)
+	-- Relative to primary.CFrame at spawn so PivotTo updates stay 100% drift-free at 60 FPS
+	local primaryBaseCf = primary.CFrame
+
+	local solarHalo: Model? = nil
+	local solarHaloLocalPos = Vector3.new(0, 0.28, 0.78)
+	local solarHaloSpeed = 1.35
+	local haloChild = model:FindFirstChild("SolarHalo")
+	if haloChild and haloChild:IsA("Model") and haloChild.PrimaryPart then
+		solarHalo = haloChild
+		solarHaloLocalPos = primaryBaseCf:PointToObjectSpace(haloChild.PrimaryPart.Position)
+		local rawSpd = haloChild:GetAttribute("SpinSpeed")
+		if type(rawSpd) == "number" then
+			solarHaloSpeed = rawSpd
+		end
+	end
+
+	local scorpionTail: Model? = nil
+	local scorpionTailLocalPos = Vector3.new(0, 0.18, 0.62)
+	local tailChild = model:FindFirstChild("ScorpionTail")
+	if tailChild and tailChild:IsA("Model") and tailChild.PrimaryPart then
+		scorpionTail = tailChild
+		scorpionTailLocalPos = primaryBaseCf:PointToObjectSpace(tailChild.PrimaryPart.Position)
+	end
+
+	local planetRings: { PlanetRingAnim } = {}
+	for _, ringName in { "PlanetRing_1", "PlanetRing_2" } do
+		local rChild = model:FindFirstChild(ringName)
+		if rChild and rChild:IsA("Model") and rChild.PrimaryPart then
+			local tiltX = rChild:GetAttribute("TiltX")
+			local tiltZ = rChild:GetAttribute("TiltZ")
+			local rSpeed = rChild:GetAttribute("RingSpeed")
+			table.insert(planetRings, {
+				Model = rChild,
+				BaseLocalPos = primaryBaseCf:PointToObjectSpace(rChild.PrimaryPart.Position),
+				TiltCf = CFrame.Angles(
+					if type(tiltX) == "number" then tiltX else 0,
+					0,
+					if type(tiltZ) == "number" then tiltZ else 0
+				),
+				Speed = if type(rSpeed) == "number" then rSpeed else 1.2,
+			})
+		end
+	end
+
+	local cosmicMoons: { CosmicMoonAnim } = {}
+	for i = 1, 3 do
+		local mChild = model:FindFirstChild("CosmicMoon_" .. tostring(i))
+		if mChild and mChild:IsA("BasePart") then
+			local rad = mChild:GetAttribute("OrbitRadius")
+			local spd = mChild:GetAttribute("OrbitSpeed")
+			local ang = mChild:GetAttribute("OrbitAngle")
+			local h = mChild:GetAttribute("OrbitHeight")
+			local bob = mChild:GetAttribute("OrbitBob")
+			if type(rad) == "number" and type(spd) == "number" and type(ang) == "number" then
+				table.insert(cosmicMoons, {
+					Part = mChild,
+					Radius = rad,
+					Speed = spd,
+					BaseAngle = ang,
+					BaseHeight = if type(h) == "number" then h else 0.25,
+					BobAmp = if type(bob) == "number" then bob else 0.16,
+				})
+			end
+		end
+	end
+
 	local conns: { RBXScriptConnection } = {}
 	local now = os.clock()
 
@@ -301,6 +391,13 @@ local function registerGoober(model: Instance)
 		NextCashPopTime = now + rng:NextNumber(0.8, 3.2),
 		SparkEmitter = createCelebrateSparks(primary),
 		Prompt = prompt,
+		SolarHalo = solarHalo,
+		SolarHaloLocalPos = solarHaloLocalPos,
+		SolarHaloSpeed = solarHaloSpeed,
+		ScorpionTail = scorpionTail,
+		ScorpionTailLocalPos = scorpionTailLocalPos,
+		PlanetRings = planetRings,
+		CosmicMoons = cosmicMoons,
 		Connections = conns,
 	}
 
@@ -718,6 +815,50 @@ function BaseGoobersVisuals.Init()
 				* CFrame.Angles(0, vis.VisualYaw + extraYaw, 0)
 				* CFrame.Angles(pitchX, 0, rollZ)
 			model:PivotTo(finalCFrame)
+
+			-- Species-specific 60 FPS secondary part animations (Zone 2: SolarSphinx halo, ScorpionGobbler tail, NebulaGobbler rings & moons)
+			if vis.SolarHalo and vis.SolarHalo.Parent then
+				local haloSpin = (now + vis.Phase) * vis.SolarHaloSpeed
+				vis.SolarHalo:PivotTo(finalCFrame * CFrame.new(vis.SolarHaloLocalPos) * CFrame.Angles(0, 0, haloSpin))
+			end
+
+			if vis.ScorpionTail and vis.ScorpionTail.Parent then
+				local tailFreq = if state == "Walk" then 7.5 elseif state == "Celebrate" then 11.0 else 3.2
+				local tailYaw = math.sin(now * tailFreq + vis.Phase) * math.rad(14)
+				local tailPitch = math.sin(now * (tailFreq * 0.75) + vis.Phase) * math.rad(8)
+				local tailRoll = math.cos(now * tailFreq + vis.Phase) * math.rad(7)
+				vis.ScorpionTail:PivotTo(
+					finalCFrame
+						* CFrame.new(vis.ScorpionTailLocalPos)
+						* CFrame.Angles(tailPitch, tailYaw, tailRoll)
+				)
+			end
+
+			if #vis.PlanetRings > 0 then
+				for _, rAnim in vis.PlanetRings do
+					if rAnim.Model.Parent then
+						rAnim.Model:PivotTo(
+							finalCFrame
+								* CFrame.new(rAnim.BaseLocalPos)
+								* rAnim.TiltCf
+								* CFrame.Angles(0, (now + vis.Phase) * rAnim.Speed, 0)
+						)
+					end
+				end
+			end
+
+			if #vis.CosmicMoons > 0 then
+				for _, mAnim in vis.CosmicMoons do
+					if mAnim.Part.Parent then
+						local ang = mAnim.BaseAngle + (now + vis.Phase) * mAnim.Speed
+						local yOff = mAnim.BaseHeight + math.sin(now * 2.8 + mAnim.BaseAngle + vis.Phase) * mAnim.BobAmp
+						local localPos = Vector3.new(math.cos(ang) * mAnim.Radius, yOff, math.sin(ang) * mAnim.Radius)
+						mAnim.Part.CFrame = finalCFrame
+							* CFrame.new(localPos)
+							* CFrame.Angles(now * 1.6 + mAnim.BaseAngle, ang, now * 1.2)
+					end
+				end
+			end
 
 			-- Staggered floating "+$X" above the owner's active Goobers every 2.5-3.5s
 			if vis.OwnerUserId == localPlayer.UserId and vis.CashPerSec > 0 and now >= vis.NextCashPopTime then

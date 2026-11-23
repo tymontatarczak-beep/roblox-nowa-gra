@@ -213,15 +213,17 @@ end
 
 local function pickPosition(area: BasePart, taken: { Vector3 }, obstacles: { Obstacle }): Vector3
 	local half = area.Size / 2
+	local marginX = math.min(EDGE_MARGIN, math.max(2, half.X - 2))
+	local marginZ = math.min(EDGE_MARGIN + 1.5, math.max(2, half.Z - 2)) -- extra Z margin keeps Zone 2 meteors away from Zone 1 border
 	local spacing = MeteorConfig.MinSpacing
 	local best = area.Position
 	local hasBest = false
-	for attempt = 1, 80 do
-		if attempt % 20 == 0 then
-			spacing *= 0.8 -- area crowded: relax meteor-to-meteor spacing, never obstacle clearance
+	for attempt = 1, 96 do
+		if attempt % 24 == 0 then
+			spacing *= 0.82 -- area crowded: relax meteor-to-meteor spacing, never obstacle clearance
 		end
-		local x = rng:NextNumber(-half.X + EDGE_MARGIN, half.X - EDGE_MARGIN)
-		local z = rng:NextNumber(-half.Z + EDGE_MARGIN, half.Z - EDGE_MARGIN)
+		local x = rng:NextNumber(-half.X + marginX, half.X - marginX)
+		local z = rng:NextNumber(-half.Z + marginZ, half.Z - marginZ)
 		local pos = area.CFrame:PointToWorldSpace(Vector3.new(x, 0, z))
 		if not isClearOfObstacles(pos, obstacles) then
 			continue
@@ -493,6 +495,12 @@ local function dropMeteorFromSky(plan: PlannedMeteor, token: number, onImpact: (
 	tween:Play()
 end
 
+local function getZoneMeteorCount(zoneCfg: MeteorConfig.Zone): number
+	local minCount = zoneCfg.MeteorsMin or MeteorConfig.MeteorsPerZoneMin
+	local maxCount = math.max(minCount, zoneCfg.MeteorsMax or MeteorConfig.MeteorsPerZoneMax)
+	return rng:NextInteger(minCount, maxCount)
+end
+
 local function planFullWave(): { PlannedMeteor }
 	waitForMap()
 	local zones = workspace:WaitForChild("MeteorZones")
@@ -505,7 +513,7 @@ local function planFullWave(): { PlannedMeteor }
 			local groundY = floor.Position.Y + floor.Size.Y / 2
 			local obstacles = getObstacles(zoneModel)
 			local taken: { Vector3 } = {}
-			local count = rng:NextInteger(MeteorConfig.MeteorsPerZoneMin, MeteorConfig.MeteorsPerZoneMax)
+			local count = getZoneMeteorCount(zoneCfg)
 			for _ = 1, count do
 				local pos = pickPosition(area, taken, obstacles)
 				table.insert(taken, pos)
@@ -520,7 +528,7 @@ local function planFullWave(): { PlannedMeteor }
 	return planned
 end
 
--- Spawns a full wave (9-12 meteors in every biome) immediately. Used on Day 1 start.
+-- Spawns a full wave (per-zone configured count, e.g. 9-12 in Zone 1 and 18-22 in Zone 2) immediately. Used on Day 1 start.
 function MeteorSpawner.SpawnWave()
 	waitForMap()
 	local zones = workspace:WaitForChild("MeteorZones")
@@ -532,7 +540,8 @@ function MeteorSpawner.SpawnWave()
 			local groundY = floor.Position.Y + floor.Size.Y / 2
 			local obstacles = getObstacles(zoneModel)
 			local taken: { Vector3 } = {}
-			for _ = 1, rng:NextInteger(MeteorConfig.MeteorsPerZoneMin, MeteorConfig.MeteorsPerZoneMax) do
+			local count = getZoneMeteorCount(zoneCfg)
+			for _ = 1, count do
 				spawnMeteor(zoneCfg.Index, area, groundY, taken, obstacles)
 			end
 		end

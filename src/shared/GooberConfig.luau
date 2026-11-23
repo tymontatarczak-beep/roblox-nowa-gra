@@ -36,18 +36,20 @@ local BASE_CASH_BY_RARITY: { [MeteorConfig.Rarity]: number } = {
 	Rare = 35,
 	Epic = 120,
 	Legendary = 500,
+	Cosmic = 1500, -- 3x Legendary earnings
 }
 
 local ZONE_CASH_MULT: { [number]: number } = {
 	[1] = 1,
-	[2] = 4,
+	[2] = 4.2, -- ~4.5x-5x Zone 1 earnings when combined with Zone 2 WeightMult (1.2x)
 	[3] = 16,
 	[4] = 65,
 	[5] = 250,
 }
 
--- 8 handcrafted Zone 1 Goober definitions keyed by MeteorType (VisualKey / GooberName)
+-- Handcrafted Zone 1 & Zone 2 Goober definitions keyed by MeteorType (VisualKey / GooberName)
 local DEFINITIONS: { [string]: GooberDef } = {
+	-- Zone 1 (Meadow)
 	MossStone = { MeteorType = "MossStone", DisplayName = "Mossy Goober", Rarity = "Common" },
 	RootClod = { MeteorType = "RootClod", DisplayName = "Rooty Goober", Rarity = "Common" },
 	BarkCore = { MeteorType = "BarkCore", DisplayName = "Acorn Goober", Rarity = "Common" },
@@ -56,6 +58,16 @@ local DEFINITIONS: { [string]: GooberDef } = {
 	AquaCrystal = { MeteorType = "AquaCrystal", DisplayName = "Splash Goober", Rarity = "Rare" },
 	AmethystGeode = { MeteorType = "AmethystGeode", DisplayName = "Amethyst Goober", Rarity = "Epic" },
 	SolarRelic = { MeteorType = "SolarRelic", DisplayName = "Solar Goober", Rarity = "Legendary" },
+
+	-- Zone 2 (Desert)
+	SandyGobbler = { MeteorType = "SandyGobbler", DisplayName = "Sandy Gobbler", Rarity = "Common" },
+	CactusGobbler = { MeteorType = "CactusGobbler", DisplayName = "Cactus Gobbler", Rarity = "Common" },
+	ScorpionGobbler = { MeteorType = "ScorpionGobbler", DisplayName = "Scorpion Gobbler", Rarity = "Uncommon" },
+	ScarabGobbler = { MeteorType = "ScarabGobbler", DisplayName = "Scarab Gobbler", Rarity = "Uncommon" },
+	MummyGobbler = { MeteorType = "MummyGobbler", DisplayName = "Mummy Gobbler", Rarity = "Rare" },
+	PharaohGobbler = { MeteorType = "PharaohGobbler", DisplayName = "Pharaoh Gobbler", Rarity = "Epic" },
+	SolarSphinx = { MeteorType = "SolarSphinx", DisplayName = "Solar Sphinx", Rarity = "Legendary" },
+	NebulaGobbler = { MeteorType = "NebulaGobbler", DisplayName = "Nebula Gobbler", Rarity = "Cosmic" },
 }
 
 GooberConfig.Definitions = DEFINITIONS
@@ -555,6 +567,622 @@ gooberBuilders.SolarRelic = function(model, s, withEffects)
 end
 
 -- ============================================================================
+-- 8 HANDCRAFTED ZONE 2 (DESERT) GOOBER BUILDERS
+-- ============================================================================
+
+-- Helper for glowing neon eyes (used by Mummy, Pharaoh, SolarSphinx, NebulaGobbler)
+local function addGlowingEyesFace(
+	model: Model,
+	s: number,
+	faceZ: number,
+	eyeY: number,
+	eyeSpacing: number,
+	eyeGlowColor: Color3,
+	pupilColor: Color3,
+	cheekColor: Color3?,
+	withSmile: boolean?
+)
+	for _, side in { -1, 1 } do
+		-- Glowing neon eye orb
+		makePart(
+			model,
+			BALL,
+			Vector3.new(0.26 * s, 0.28 * s, 0.14 * s),
+			CFrame.new(side * eyeSpacing * s, eyeY * s, faceZ * s),
+			eyeGlowColor,
+			M.Neon
+		)
+		-- Bright inner sparkle dot
+		makePart(
+			model,
+			BALL,
+			Vector3.new(0.11 * s, 0.11 * s, 0.08 * s),
+			CFrame.new((side * eyeSpacing - 0.045) * s, (eyeY + 0.055) * s, (faceZ - 0.055) * s),
+			pupilColor,
+			M.Neon
+		)
+		if cheekColor then
+			makePart(
+				model,
+				BALL,
+				Vector3.new(0.17 * s, 0.095 * s, 0.08 * s),
+				CFrame.new(side * (eyeSpacing + 0.18) * s, (eyeY - 0.15) * s, (faceZ - 0.01) * s),
+				cheekColor,
+				M.SmoothPlastic,
+				0.15
+			)
+		end
+	end
+	if withSmile ~= false then
+		makePart(
+			model,
+			BALL,
+			Vector3.new(0.17 * s, 0.07 * s, 0.08 * s),
+			CFrame.new(0, (eyeY - 0.18) * s, (faceZ - 0.02) * s),
+			rgb(52, 36, 28),
+			M.SmoothPlastic
+		)
+	end
+end
+
+-- 1. SandyGobbler -> "Sandy Gobbler" (Common): warm sandy body, small pebbles on head, cheerful eyes
+gooberBuilders.SandyGobbler = function(model, s, _withEffects)
+	local sandMain = rgb(242, 202, 128)
+	local sandBelly = rgb(255, 232, 178)
+	local sandDark = rgb(202, 158, 92)
+	local pebbleA = rgb(214, 168, 98)
+	local pebbleB = rgb(186, 142, 78)
+	local pebbleC = rgb(252, 220, 150)
+
+	local body = makePart(model, BALL, Vector3.new(1.46 * s, 1.34 * s, 1.38 * s), CFrame.new(0, 0.04 * s, 0), sandMain, M.SmoothPlastic)
+	-- Soft cream-sand belly patch & warm dune cheek Band
+	makePart(model, BALL, Vector3.new(0.86 * s, 0.64 * s, 0.34 * s), CFrame.new(0, -0.18 * s, -0.54 * s), sandBelly, M.SmoothPlastic)
+	makePart(model, CYL, Vector3.new(0.16 * s, 1.44 * s, 1.42 * s), CFrame.new(0, -0.22 * s, 0) * A(0.08, 0, math.pi * 0.5), sandDark, M.SmoothPlastic)
+
+	addLittleFeet(model, s, sandDark, -0.58, 0.34)
+	addCuteFace(model, s, -0.65, 0.12, 0.27, rgb(255, 156, 124))
+
+	-- Cluster of cute smooth desert pebbles on top of head
+	makePart(model, BALL, Vector3.new(0.54 * s, 0.32 * s, 0.48 * s), CFrame.new(0.04 * s, 0.72 * s, 0.02 * s) * A(0.1, 0.3, -0.12), pebbleA, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.36 * s, 0.26 * s, 0.34 * s), CFrame.new(-0.28 * s, 0.68 * s, -0.06 * s) * A(-0.15, 0.5, 0.2), pebbleB, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.32 * s, 0.24 * s, 0.3 * s), CFrame.new(0.28 * s, 0.66 * s, 0.14 * s) * A(0.18, -0.4, -0.15), pebbleC, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.24 * s, 0.2 * s, 0.24 * s), CFrame.new(-0.08 * s, 0.82 * s, -0.12 * s), pebbleC, M.SmoothPlastic)
+	return body
+end
+
+-- 2. CactusGobbler -> "Cactus Gobbler" (Common): juicy green with vertical stripes/ribs, tiny spines, and cute pink flower on head
+gooberBuilders.CactusGobbler = function(model, s, _withEffects)
+	local cactusGreen = rgb(72, 206, 86)
+	local ribLight = rgb(128, 242, 116)
+	local cactusDark = rgb(48, 158, 62)
+	local spineCream = rgb(255, 246, 196)
+	local petalPink = rgb(255, 106, 182)
+	local petalLight = rgb(255, 148, 208)
+
+	local body = makePart(model, BALL, Vector3.new(1.42 * s, 1.38 * s, 1.38 * s), CFrame.new(0, 0.05 * s, 0), cactusGreen, M.SmoothPlastic)
+	addLittleFeet(model, s, cactusDark, -0.58, 0.33)
+	addCuteFace(model, s, -0.66, 0.1, 0.27, rgb(255, 134, 188))
+
+	-- Vertical pale-green cactus stripes / ribs around the body (avoiding the center face area)
+	local ribAngles = { 38, 75, 115, 152, -152, -115, -75, -38 }
+	for _, deg in ribAngles do
+		local ang = math.rad(deg)
+		local rPos = Vector3.new(math.sin(ang) * 0.62 * s, 0.06 * s, -math.cos(ang) * 0.62 * s)
+		makePart(
+			model,
+			BALL,
+			Vector3.new(0.18 * s, 1.16 * s, 0.24 * s),
+			CFrame.new(rPos) * A(0, -ang, 0),
+			ribLight,
+			M.SmoothPlastic
+		)
+	end
+
+	-- Cute little cactus side arms & tiny cream spines
+	for _, side in { -1, 1 } do
+		makePart(
+			model,
+			BALL,
+			Vector3.new(0.32 * s, 0.44 * s, 0.32 * s),
+			CFrame.new(side * 0.78 * s, 0.14 * s, 0.04 * s) * A(0, 0, -side * 0.35),
+			cactusGreen,
+			M.SmoothPlastic
+		)
+		-- Tiny spines on sides & upper shoulders
+		makeWedge(
+			model,
+			Vector3.new(0.1 * s, 0.1 * s, 0.24 * s),
+			CFrame.new(side * 0.72 * s, 0.46 * s, -0.18 * s) * A(0.2, -side * 1.2, 0),
+			spineCream,
+			M.SmoothPlastic
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.1 * s, 0.1 * s, 0.24 * s),
+			CFrame.new(side * 0.68 * s, -0.14 * s, 0.32 * s) * A(-0.2, -side * 2.1, 0),
+			spineCream,
+			M.SmoothPlastic
+		)
+	end
+
+	-- Adorable pink desert blossom on the crown of the head
+	local flowerBase = CFrame.new(0, 0.78 * s, 0) * A(math.rad(-8), 0, math.rad(6))
+	makePart(model, BALL, Vector3.one * (0.3 * s), flowerBase * CFrame.new(0, 0.06 * s, 0), rgb(255, 232, 68), M.Neon)
+	for i = 1, 6 do
+		local ang = (i - 1) * (math.pi * 2 / 6)
+		local col = if i % 2 == 0 then petalLight else petalPink
+		local pOff = Vector3.new(math.cos(ang) * 0.3 * s, 0.04 * s, math.sin(ang) * 0.3 * s)
+		makePart(model, BALL, Vector3.new(0.32 * s, 0.16 * s, 0.32 * s), flowerBase * CFrame.new(pOff), col, M.SmoothPlastic)
+	end
+	return body
+end
+
+-- 3. ScorpionGobbler -> "Scorpion Gobbler" (Uncommon): amber-orange body, small front pincers, curved tail with stinger over back (animated wag!)
+gooberBuilders.ScorpionGobbler = function(model, s, withEffects)
+	local amberMain = rgb(238, 128, 42)
+	local amberBelly = rgb(255, 192, 96)
+	local amberDark = rgb(186, 84, 24)
+	local stingerNeon = rgb(255, 184, 48)
+
+	local body = makePart(model, BALL, Vector3.new(1.42 * s, 1.28 * s, 1.42 * s), CFrame.new(0, 0.02 * s, 0), amberMain, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.84 * s, 0.56 * s, 0.34 * s), CFrame.new(0, -0.2 * s, -0.56 * s), amberBelly, M.SmoothPlastic)
+	-- Segmented dorsal carapace ridge plate
+	makePart(model, BALL, Vector3.new(1.06 * s, 0.38 * s, 0.96 * s), CFrame.new(0, 0.54 * s, 0.1 * s), amberDark, M.SmoothPlastic)
+
+	addLittleFeet(model, s, amberDark, -0.58, 0.36)
+	addCuteFace(model, s, -0.67, 0.1, 0.27, rgb(255, 168, 72))
+
+	-- Cute little front pincers / claws on the -Z side
+	for _, side in { -1, 1 } do
+		local armCf = CFrame.new(side * 0.58 * s, -0.08 * s, -0.56 * s) * A(0.15, -side * 0.35, 0)
+		makePart(model, BALL, Vector3.new(0.24 * s, 0.22 * s, 0.42 * s), armCf, amberDark, M.SmoothPlastic)
+		local clawHub = armCf * CFrame.new(0, 0, -0.26 * s)
+		makePart(model, BALL, Vector3.new(0.32 * s, 0.26 * s, 0.32 * s), clawHub, amberMain, M.SmoothPlastic)
+		-- Inner and outer pincer tips
+		makeWedge(model, Vector3.new(0.11 * s, 0.16 * s, 0.28 * s), clawHub * CFrame.new(-side * 0.08 * s, 0, -0.2 * s) * A(0, side * 0.25, 0), amberDark, M.SmoothPlastic)
+		makeWedge(model, Vector3.new(0.11 * s, 0.16 * s, 0.28 * s), clawHub * CFrame.new(side * 0.09 * s, 0, -0.2 * s) * A(0, -side * 0.28, 0), amberMain, M.SmoothPlastic)
+	end
+
+	-- Characteristic curved scorpion tail arching up over the back (inside child Model "ScorpionTail" for 60 FPS tail wagging!)
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "ScorpionTail"
+	local tailBaseCf = CFrame.new(0, 0.18 * s, 0.62 * s)
+	tailModel:SetAttribute("BaseLocalPos", tailBaseCf.Position)
+	tailModel.Parent = model
+
+	local tailPivot = makePart(tailModel, BALL, Vector3.one * (0.12 * s), tailBaseCf, amberDark, M.SmoothPlastic, 1)
+	tailPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tailPivot
+
+	-- 4 curving tail segments arching up and forward over the head + glowing stinger tip
+	local tailSegments = {
+		{ Vector3.new(0, 0.18, 0.18), Vector3.new(0.42, 0.38, 0.42), amberDark },
+		{ Vector3.new(0, 0.50, 0.28), Vector3.new(0.36, 0.40, 0.36), amberMain },
+		{ Vector3.new(0, 0.84, 0.18), Vector3.new(0.32, 0.38, 0.32), amberDark },
+		{ Vector3.new(0, 1.06, -0.06), Vector3.new(0.30, 0.32, 0.34), amberMain },
+	}
+	for _, seg in tailSegments do
+		makePart(tailModel, BALL, seg[2] * s, tailBaseCf * CFrame.new(seg[1] * s), seg[3], M.SmoothPlastic)
+	end
+	-- Stinger bulb & sharp glowing neon stinger barb pointing forward (-Z)
+	makePart(tailModel, BALL, Vector3.new(0.34 * s, 0.34 * s, 0.38 * s), tailBaseCf * CFrame.new(0, 1.12 * s, -0.32 * s), amberDark, M.SmoothPlastic)
+	makeWedge(
+		tailModel,
+		Vector3.new(0.18 * s, 0.24 * s, 0.44 * s),
+		tailBaseCf * CFrame.new(0, 1.02 * s, -0.58 * s) * A(math.rad(-25), 0, 0),
+		stingerNeon,
+		M.Neon
+	)
+
+	if withEffects then
+		addLight(body, rgb(255, 158, 44), 7.5 * s, 0.95)
+	end
+	return body
+end
+
+-- 4. ScarabGobbler -> "Scarab Gobbler" (Uncommon): glossy turquoise-emerald shell with golden edges and small golden horns
+gooberBuilders.ScarabGobbler = function(model, s, withEffects)
+	local emeraldMain = rgb(28, 212, 186)
+	local emeraldBright = rgb(72, 248, 218)
+	local emeraldDeep = rgb(16, 148, 134)
+	local goldTrim = rgb(255, 206, 52)
+	local goldNeon = rgb(255, 232, 96)
+
+	local body = makePart(model, BALL, Vector3.new(1.42 * s, 1.28 * s, 1.44 * s), CFrame.new(0, 0.02 * s, 0), emeraldMain, M.SmoothPlastic, 0, 0.24)
+	-- Glossy split wing-carapace on back + golden center seam & golden rim belt
+	for _, side in { -1, 1 } do
+		makePart(
+			model,
+			BALL,
+			Vector3.new(0.68 * s, 1.12 * s, 1.24 * s),
+			CFrame.new(side * 0.32 * s, 0.14 * s, 0.12 * s) * A(-0.15, 0, -side * 0.18),
+			emeraldBright,
+			M.SmoothPlastic,
+			0.06,
+			0.28
+		)
+	end
+	-- Golden center dorsal ridge & waist rim
+	makePart(model, BLOCK, Vector3.new(0.14 * s, 0.86 * s, 1.18 * s), CFrame.new(0, 0.28 * s, 0.18 * s) * A(-0.16, 0, 0), goldTrim, M.SmoothPlastic, 0, 0.25)
+	makePart(model, CYL, Vector3.new(0.16 * s, 1.48 * s, 1.48 * s), CFrame.new(0, -0.14 * s, 0.02 * s) * A(0.08, 0, math.pi * 0.5), goldTrim, M.SmoothPlastic, 0, 0.25)
+
+	addLittleFeet(model, s, goldTrim, -0.58, 0.34)
+	addCuteFace(model, s, -0.68, 0.08, 0.27, goldNeon)
+
+	-- Small curved golden scarab horns + central neon emerald gem on forehead
+	makePart(model, BALL, Vector3.new(0.26 * s, 0.26 * s, 0.18 * s), CFrame.new(0, 0.48 * s, -0.58 * s), goldNeon, M.Neon)
+	for _, side in { -1, 1 } do
+		makeWedge(
+			model,
+			Vector3.new(0.18 * s, 0.22 * s, 0.46 * s),
+			CFrame.new(side * 0.32 * s, 0.74 * s, -0.24 * s) * A(math.rad(68), 0, -side * math.rad(24)),
+			goldTrim,
+			M.SmoothPlastic
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.12 * s, 0.14 * s, 0.26 * s),
+			CFrame.new(side * 0.24 * s, 0.92 * s, -0.28 * s) * A(math.rad(42), 0, side * math.rad(18)),
+			goldNeon,
+			M.Neon
+		)
+	end
+	makePart(model, BALL, Vector3.new(0.76 * s, 0.52 * s, 0.3 * s), CFrame.new(0, -0.22 * s, -0.54 * s), emeraldDeep, M.SmoothPlastic)
+
+	if withEffects then
+		addLight(body, rgb(56, 238, 208), 8.5 * s, 1.1)
+	end
+	return body
+end
+
+-- 5. MummyGobbler -> "Mummy Gobbler" (Rare): cream-white bandage strips around body, dark eye slit with glowing neon-blue eyes
+gooberBuilders.MummyGobbler = function(model, s, withEffects)
+	local bandageMain = rgb(245, 238, 218)
+	local bandageWarm = rgb(224, 214, 188)
+	local bandageLight = rgb(254, 250, 238)
+	local shadowDark = rgb(24, 22, 36)
+	local eyeCyan = rgb(62, 236, 255)
+	local eyeWhite = rgb(224, 252, 255)
+
+	local body = makePart(model, BALL, Vector3.new(1.4 * s, 1.34 * s, 1.36 * s), CFrame.new(0, 0.04 * s, 0), bandageMain, M.SmoothPlastic)
+	addLittleFeet(model, s, bandageWarm, -0.58, 0.33)
+
+	-- Dark recessed horizontal slit across the front face (-Z)
+	makePart(
+		model,
+		BLOCK,
+		Vector3.new(0.98 * s, 0.34 * s, 0.24 * s),
+		CFrame.new(0, 0.14 * s, -0.58 * s),
+		shadowDark,
+		M.SmoothPlastic
+	)
+	-- Glowing neon-cyan eyes inside the dark bandage slit
+	addGlowingEyesFace(model, s, -0.67, 0.14, 0.26, eyeCyan, eyeWhite, nil, false)
+
+	-- Criss-crossing cream-white linen bandage wraps around the body and head
+	local wraps = {
+		{ CFrame.new(0, 0.46 * s, 0) * A(0.14, 0.1, math.pi * 0.5 + 0.12), Vector3.new(0.22, 1.44, 1.42), bandageLight },
+		{ CFrame.new(0, 0.32 * s, -0.02 * s) * A(-0.18, 0.25, math.pi * 0.5 - 0.16), Vector3.new(0.18, 1.46, 1.44), bandageWarm },
+		{ CFrame.new(0, -0.08 * s, 0) * A(0.12, -0.2, math.pi * 0.5 + 0.18), Vector3.new(0.24, 1.46, 1.44), bandageLight },
+		{ CFrame.new(0, -0.28 * s, 0) * A(-0.1, 0.15, math.pi * 0.5 - 0.14), Vector3.new(0.2, 1.42, 1.4), bandageWarm },
+		{ CFrame.new(0, 0.62 * s, 0.04 * s) * A(0.22, 0.4, math.pi * 0.5 + 0.08), Vector3.new(0.18, 1.24, 1.24), bandageMain },
+	}
+	for _, w in wraps do
+		makePart(model, CYL, w[2] * s, w[1], w[3], M.SmoothPlastic)
+	end
+
+	-- Cute loose trailing bandage tail strip on the back of the head
+	makePart(
+		model,
+		BLOCK,
+		Vector3.new(0.26 * s, 0.52 * s, 0.08 * s),
+		CFrame.new(0.18 * s, 0.36 * s, 0.72 * s) * A(0.32, 0.18, -0.22),
+		bandageLight,
+		M.SmoothPlastic
+	)
+	makePart(
+		model,
+		BLOCK,
+		Vector3.new(0.22 * s, 0.38 * s, 0.08 * s),
+		CFrame.new(-0.12 * s, 0.24 * s, 0.72 * s) * A(0.24, -0.15, 0.18),
+		bandageWarm,
+		M.SmoothPlastic
+	)
+
+	if withEffects then
+		addLight(body, eyeCyan, 9.5 * s, 1.25)
+		local motes = Instance.new("ParticleEmitter")
+		motes.Name = "GooberMummyMotes"
+		motes.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(210, 252, 255)),
+			ColorSequenceKeypoint.new(1, eyeCyan),
+		})
+		motes.LightEmission = 0.9
+		motes.Rate = 8
+		motes.Lifetime = NumberRange.new(0.65, 1.25)
+		motes.Speed = NumberRange.new(1.0, 2.2)
+		motes.EmissionDirection = Enum.NormalId.Top
+		motes.SpreadAngle = Vector2.new(45, 45)
+		motes.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.2 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		motes.Parent = body
+	end
+	return body
+end
+
+-- 6. PharaohGobbler -> "Pharaoh Gobbler" (Epic): gold & navy striped Nemes headdress, golden collar, glowing golden eyes, floating gold sparks
+gooberBuilders.PharaohGobbler = function(model, s, withEffects)
+	local royalBody = rgb(228, 178, 84)
+	local royalGold = rgb(255, 206, 46)
+	local neonGold = rgb(255, 236, 96)
+	local nemesNavy = rgb(28, 52, 138)
+	local turquoiseGem = rgb(42, 224, 204)
+
+	local body = makePart(model, BALL, Vector3.new(1.38 * s, 1.32 * s, 1.34 * s), CFrame.new(0, 0.02 * s, 0), royalBody, M.SmoothPlastic)
+	addLittleFeet(model, s, royalGold, -0.58, 0.34)
+	addGlowingEyesFace(model, s, -0.66, 0.08, 0.27, neonGold, rgb(255, 255, 235), rgb(255, 180, 76), true)
+
+	-- Ornate golden pharaoh collar (usekh) with turquoise & lapis gem inlays
+	makePart(model, CYL, Vector3.new(0.22 * s, 1.48 * s, 1.48 * s), CFrame.new(0, -0.18 * s, 0) * A(0.14, 0, math.pi * 0.5), royalGold, M.SmoothPlastic, 0, 0.24)
+	makePart(model, CYL, Vector3.new(0.12 * s, 1.52 * s, 1.52 * s), CFrame.new(0, -0.18 * s, 0) * A(0.14, 0, math.pi * 0.5), turquoiseGem, M.Neon)
+
+	-- Gold-and-navy striped Nemes headdress framing top and sides of the head
+	makePart(model, BALL, Vector3.new(1.56 * s, 0.78 * s, 1.46 * s), CFrame.new(0, 0.48 * s, 0.06 * s), nemesNavy, M.SmoothPlastic)
+	-- Gold headband diadem across the brow
+	makePart(model, BLOCK, Vector3.new(1.36 * s, 0.18 * s, 0.28 * s), CFrame.new(0, 0.42 * s, -0.54 * s), royalGold, M.SmoothPlastic, 0, 0.25)
+	-- Golden striping ribs across the Nemes dome
+	for _, xOff in { -0.46, -0.16, 0.16, 0.46 } do
+		makePart(
+			model,
+			BLOCK,
+			Vector3.new(0.14 * s, 0.72 * s, 1.38 * s),
+			CFrame.new(xOff * s, 0.52 * s, 0.08 * s),
+			royalGold,
+			M.SmoothPlastic,
+			0,
+			0.2
+		)
+	end
+	-- Side lappets (striped gold & navy flaps hanging down both sides of the face)
+	for _, side in { -1, 1 } do
+		for tier = 0, 3 do
+			local col = if tier % 2 == 0 then royalGold else nemesNavy
+			makePart(
+				model,
+				BLOCK,
+				Vector3.new(0.28 * s, 0.22 * s, 0.42 * s),
+				CFrame.new(side * 0.72 * s, (0.34 - tier * 0.2) * s, -0.18 * s) * A(0, 0, -side * 0.08),
+				col,
+				M.SmoothPlastic
+			)
+		end
+	end
+	-- Royal golden cobra (Uraeus) emblem on the center of the brow
+	makePart(model, BALL, Vector3.new(0.22 * s, 0.34 * s, 0.22 * s), CFrame.new(0, 0.62 * s, -0.64 * s) * A(-0.2, 0, 0), neonGold, M.Neon)
+	makePart(model, BALL, Vector3.new(0.14 * s, 0.14 * s, 0.16 * s), CFrame.new(0, 0.76 * s, -0.72 * s), turquoiseGem, M.Neon)
+
+	if withEffects then
+		addLight(body, rgb(255, 212, 58), 11 * s, 1.45)
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "GooberPharaohSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 250, 195)),
+			ColorSequenceKeypoint.new(0.6, royalGold),
+			ColorSequenceKeypoint.new(1, turquoiseGem),
+		})
+		sparks.LightEmission = 1
+		sparks.Rate = 12
+		sparks.Lifetime = NumberRange.new(0.55, 1.1)
+		sparks.Speed = NumberRange.new(1.4, 3.0)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.28 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Parent = body
+	end
+	return body
+end
+
+-- 7. SolarSphinx -> "Solar Sphinx" (Legendary): regal gold-fire body, blazing neon eyes, rotating neon sun halo with rays behind back + warm sparks
+gooberBuilders.SolarSphinx = function(model, s, withEffects)
+	local solarGold = rgb(255, 198, 52)
+	local solarFire = rgb(255, 118, 28)
+	local solarBright = rgb(255, 240, 112)
+	local solarWhite = rgb(255, 252, 224)
+
+	local body = makePart(model, BALL, Vector3.new(1.44 * s, 1.36 * s, 1.38 * s), CFrame.new(0, 0.04 * s, 0), solarGold, M.SmoothPlastic, 0, 0.18)
+	-- Fiery solar mane / collar around chest and shoulders
+	makePart(model, BALL, Vector3.new(1.54 * s, 0.56 * s, 1.44 * s), CFrame.new(0, -0.14 * s, -0.04 * s), solarFire, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.84 * s, 0.62 * s, 0.36 * s), CFrame.new(0, -0.18 * s, -0.56 * s), solarBright, M.Neon, 0.08)
+
+	addLittleFeet(model, s, solarFire, -0.58, 0.35)
+	addGlowingEyesFace(model, s, -0.67, 0.12, 0.27, solarBright, solarWhite, solarFire, true)
+
+	-- Royal sphinx wing-ears & blazing solar diamond crest on forehead
+	makePart(model, BLOCK, Vector3.new(0.28 * s, 0.28 * s, 0.2 * s), CFrame.new(0, 0.52 * s, -0.62 * s) * A(0, 0, math.rad(45)), solarBright, M.Neon)
+	for _, side in { -1, 1 } do
+		makeWedge(
+			model,
+			Vector3.new(0.22 * s, 0.52 * s, 0.44 * s),
+			CFrame.new(side * 0.64 * s, 0.56 * s, -0.06 * s) * A(0.15, -side * 0.25, -side * 0.38),
+			solarGold,
+			M.SmoothPlastic,
+			0
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.14 * s, 0.38 * s, 0.32 * s),
+			CFrame.new(side * 0.72 * s, 0.58 * s, -0.08 * s) * A(0.15, -side * 0.25, -side * 0.38),
+			solarBright,
+			M.Neon,
+			0.05
+		)
+	end
+
+	-- Rotating neon Sun Halo with 8 radiant rays behind the back (child Model "SolarHalo" animated at 60 FPS!)
+	-- Kept safely above Y = -0.64*s so GetBoundingBox bottom stays flush with the feet (-0.70*s).
+	local haloModel = Instance.new("Model")
+	haloModel.Name = "SolarHalo"
+	local haloCenterPos = Vector3.new(0, 0.28 * s, 0.78 * s)
+	local haloCenterCf = CFrame.new(haloCenterPos)
+	haloModel:SetAttribute("BaseLocalPos", haloCenterPos)
+	haloModel:SetAttribute("SpinSpeed", 1.35)
+	haloModel.Parent = model
+
+	local haloPivot = makePart(haloModel, BALL, Vector3.one * (0.28 * s), haloCenterCf, solarBright, M.Neon)
+	haloPivot.Name = "HaloPivot"
+	haloModel.PrimaryPart = haloPivot
+
+	local haloRadius = 0.54 * s
+	local rayCount = 8
+	local segLen = (2 * math.pi * haloRadius / rayCount) * 1.12
+	for i = 0, rayCount - 1 do
+		local ang = i * (math.pi * 2 / rayCount)
+		local c = math.cos(ang)
+		local sn = math.sin(ang)
+		-- Halo ring segment in XY plane behind back
+		local segCf = haloCenterCf * CFrame.new(c * haloRadius, sn * haloRadius, 0) * A(0, 0, ang)
+		makePart(haloModel, BLOCK, Vector3.new(0.11 * s, segLen, 0.11 * s), segCf, solarBright, M.Neon, 0.04)
+
+		-- Outward sun-ray spike
+		local rayColor = if i % 2 == 0 then solarBright else solarFire
+		local rayDist = haloRadius + 0.18 * s
+		local rayCf = haloCenterCf * CFrame.new(c * rayDist, sn * rayDist, 0) * A(0, 0, ang - math.pi * 0.5) * A(math.rad(-90), 0, 0)
+		makeWedge(haloModel, Vector3.new(0.12 * s, 0.22 * s, 0.3 * s), rayCf, rayColor, M.Neon, 0.04)
+	end
+
+	if withEffects then
+		addLight(body, rgb(255, 204, 58), 14 * s, 1.8)
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "GooberSolarSphinxSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, solarWhite),
+			ColorSequenceKeypoint.new(0.45, solarBright),
+			ColorSequenceKeypoint.new(1, solarFire),
+		})
+		sparks.LightEmission = 1
+		sparks.Rate = 18
+		sparks.Lifetime = NumberRange.new(0.55, 1.2)
+		sparks.Speed = NumberRange.new(1.6, 3.8)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.34 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Parent = body
+	end
+	return body
+end
+
+-- 8. NebulaGobbler -> "Nebula Gobbler" (COSMIC): deep galactic purple (#5B17B8) with neon purple/pink core (#D95CFF),
+-- glowing white/cyan eyes, TWO tilted 3D neon planetary rings rotating around body, levitating crystal moons, stardust aura & purple PointLight
+gooberBuilders.NebulaGobbler = function(model, s, withEffects)
+	local galaxyDeep = Color3.fromHex("#5B17B8")
+	local coreNeon = Color3.fromHex("#D95CFF")
+	local cosmicNeon = Color3.fromHex("#D46BFF")
+	local pinkNeon = rgb(255, 108, 236)
+	local cyanStar = rgb(96, 244, 255)
+	local pureWhite = rgb(248, 252, 255)
+
+	-- Semi-translucent deep galactic outer body revealing the glowing neon-purple & pink core inside
+	local body = makePart(model, BALL, Vector3.new(1.44 * s, 1.36 * s, 1.4 * s), CFrame.new(0, 0.04 * s, 0), galaxyDeep, M.SmoothPlastic, 0.14, 0.18)
+	makePart(model, BALL, Vector3.new(0.98 * s, 0.92 * s, 0.94 * s), CFrame.new(0, 0.04 * s, 0), coreNeon, M.Neon, 0.06)
+	makePart(model, BALL, Vector3.new(0.58 * s, 0.54 * s, 0.56 * s), CFrame.new(0, 0.06 * s, 0), pureWhite, M.Neon, 0.15)
+
+	addLittleFeet(model, s, rgb(68, 18, 142), -0.58, 0.34)
+	addGlowingEyesFace(model, s, -0.68, 0.12, 0.27, cyanStar, pureWhite, pinkNeon, true)
+
+	-- Galactic star crown crest on forehead
+	makePart(model, BLOCK, Vector3.new(0.28 * s, 0.28 * s, 0.18 * s), CFrame.new(0, 0.54 * s, -0.62 * s) * A(0, 0, math.rad(45)), cyanStar, M.Neon)
+	makeWedge(model, Vector3.new(0.22 * s, 0.24 * s, 0.52 * s), CFrame.new(0, 0.88 * s, 0.02 * s) * A(math.rad(84), 0, 0), coreNeon, M.Neon, 0.04)
+	makeWedge(model, Vector3.new(0.18 * s, 0.2 * s, 0.42 * s), CFrame.new(-0.34 * s, 0.78 * s, 0.06 * s) * A(math.rad(72), 0, math.rad(28)), cyanStar, M.Neon, 0.06)
+	makeWedge(model, Vector3.new(0.18 * s, 0.2 * s, 0.42 * s), CFrame.new(0.34 * s, 0.78 * s, 0.06 * s) * A(math.rad(72), 0, math.rad(-28)), pinkNeon, M.Neon, 0.06)
+
+	-- TWO 3D neon planetary rings tilted at different angles around the body (animated at 60 FPS on client!)
+	-- Centered at Y = 0.14*s so their lowest tilted points stay well above the feet bottom (-0.70*s).
+	local ringCenterPos = Vector3.new(0, 0.14 * s, 0)
+	local ringSpecs = {
+		{ name = "PlanetRing_1", radius = 0.98 * s, thick = 0.085 * s, tiltX = 20, tiltZ = -18, speed = 1.45, color = cosmicNeon },
+		{ name = "PlanetRing_2", radius = 1.12 * s, thick = 0.075 * s, tiltX = -18, tiltZ = 22, speed = -1.08, color = pinkNeon },
+	}
+	for _, rSpec in ringSpecs do
+		local ringModel = Instance.new("Model")
+		ringModel.Name = rSpec.name
+		ringModel:SetAttribute("BaseLocalPos", ringCenterPos)
+		ringModel:SetAttribute("TiltX", math.rad(rSpec.tiltX))
+		ringModel:SetAttribute("TiltZ", math.rad(rSpec.tiltZ))
+		ringModel:SetAttribute("RingSpeed", rSpec.speed)
+		ringModel.Parent = model
+
+		local pivot = makePart(ringModel, BLOCK, Vector3.one * (0.08 * s), CFrame.new(ringCenterPos), rSpec.color, M.Neon, 1)
+		pivot.Name = "RingPivot"
+		ringModel.PrimaryPart = pivot
+
+		local segCount = 10
+		local segLen = (2 * math.pi * rSpec.radius / segCount) * 1.12
+		for i = 0, segCount - 1 do
+			local ang = i * (math.pi * 2 / segCount)
+			local localCf = CFrame.new(ringCenterPos)
+				* CFrame.new(math.cos(ang) * rSpec.radius, 0, math.sin(ang) * rSpec.radius)
+				* A(0, -ang, 0)
+			makePart(ringModel, BLOCK, Vector3.new(rSpec.thick, rSpec.thick, segLen), localCf, rSpec.color, M.Neon, 0.05)
+		end
+		ringModel:PivotTo(CFrame.new(ringCenterPos) * A(math.rad(rSpec.tiltX), 0, math.rad(rSpec.tiltZ)))
+	end
+
+	-- 3 levitating crystal moons orbiting & gently bobbing around NebulaGobbler
+	local moonColors = { cyanStar, pinkNeon, cosmicNeon }
+	for i = 1, 3 do
+		local baseAng = (i - 1) * (math.pi * 2 / 3)
+		local orbitRad = (1.16 + (i % 2) * 0.14) * s
+		local baseH = (0.28 + (i - 2) * 0.18) * s
+		local moonPos = Vector3.new(math.cos(baseAng) * orbitRad, baseH, math.sin(baseAng) * orbitRad)
+		local moon = makePart(
+			model,
+			BLOCK,
+			Vector3.new(0.22 * s, 0.34 * s, 0.22 * s),
+			CFrame.new(moonPos) * A(0.45, baseAng, 0.45),
+			moonColors[i],
+			M.Neon,
+			0.04
+		)
+		moon.Name = "CosmicMoon_" .. tostring(i)
+		moon:SetAttribute("OrbitRadius", orbitRad)
+		moon:SetAttribute("OrbitSpeed", 1.35 + i * 0.18)
+		moon:SetAttribute("OrbitAngle", baseAng)
+		moon:SetAttribute("OrbitHeight", baseH)
+		moon:SetAttribute("OrbitBob", 0.16 * s)
+	end
+
+	if withEffects then
+		addLight(body, cosmicNeon, 15 * s, 1.95)
+		local stardust = Instance.new("ParticleEmitter")
+		stardust.Name = "GooberNebulaStardust"
+		stardust.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, pureWhite),
+			ColorSequenceKeypoint.new(0.35, cyanStar),
+			ColorSequenceKeypoint.new(0.7, coreNeon),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#A83BFF")),
+		})
+		stardust.LightEmission = 1
+		stardust.Rate = 24
+		stardust.Lifetime = NumberRange.new(0.65, 1.35)
+		stardust.Speed = NumberRange.new(1.8, 4.0)
+		stardust.SpreadAngle = Vector2.new(180, 180)
+		stardust.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.36 * s),
+			NumberSequenceKeypoint.new(0.6, 0.22 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		stardust.Parent = body
+	end
+	return body
+end
+
+-- ============================================================================
 -- FALLBACK BUILDER FOR ZONES 2..5 (based on meteor & rarity colors)
 -- ============================================================================
 
@@ -570,7 +1198,7 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 	addCuteFace(model, s, -0.64, 0.1, 0.27, accentCol:Lerp(Color3.new(1, 1, 1), 0.25))
 
 	-- Rarity-themed head accent
-	if rarity == "Legendary" then
+	if rarity == "Cosmic" or rarity == "Legendary" then
 		local haloY = 1.02 * s
 		local haloRadius = 0.52 * s
 		local segCount = 8
@@ -590,7 +1218,7 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 		makePart(model, BALL, Vector3.new(0.32 * s, 0.34 * s, 0.28 * s), CFrame.new(0.46 * s, 0.62 * s, 0), accentCol, M.SmoothPlastic)
 	end
 
-	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary") then
+	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Cosmic") then
 		addLight(body, accentCol, 9.5 * s, 1.3)
 		local sparks = Instance.new("ParticleEmitter")
 		sparks.Name = "GooberSparks"
