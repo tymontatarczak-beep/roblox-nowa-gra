@@ -4,7 +4,9 @@
 -- Convention: all Goober models face -Z (front face is on the -Z side).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 
 export type GooberDef = {
 	MeteorType: string,
@@ -92,17 +94,27 @@ function GooberConfig.GetDisplayName(zoneIndex: number, meteorId: number, meteor
 	return "Mystery Goober"
 end
 
+-- Calculates CashPerSec normalized for 1..10,000 Size / WeightKg so Zone 1 economy stays balanced:
+-- A 10,000 Kg Gobbler earns ~4.74x more than a 1,000 Kg Gobbler of the same rarity.
 function GooberConfig.CalculateCashPerSec(zoneIndex: number, rarity: MeteorConfig.Rarity, sizeLevel: number): number
 	local base = BASE_CASH_BY_RARITY[rarity] or BASE_CASH_BY_RARITY.Common
 	local zoneMult = ZONE_CASH_MULT[zoneIndex] or 1
-	local clampedSize = math.clamp(sizeLevel, 1, 1000)
-	local sizeMult = 1 + ((clampedSize / 100) ^ 1.35)
-	return math.max(1, math.round(base * zoneMult * sizeMult))
+	local weightKg = ZoneConfig.CalculateWeightKg(sizeLevel, zoneIndex)
+	local weightMult = 0.65 + 7.35 * ((weightKg / ZoneConfig.MAX_SIZE) ^ 0.85)
+	return math.max(1, math.round(base * zoneMult * weightMult))
 end
 
--- Maps SizeLevel (1..1000) directly to display weight in Kg (e.g. 420Kg).
-function GooberConfig.CalculateWeightKg(sizeLevel: number): number
-	return math.clamp(math.round(sizeLevel), 1, 1000)
+-- Maps SizeLevel (1..10,000) and ZoneIndex to WeightKg using ZoneConfig.WeightMult.
+function GooberConfig.CalculateWeightKg(sizeLevel: number, zoneIndex: number?): number
+	return ZoneConfig.CalculateWeightKg(sizeLevel, zoneIndex)
+end
+
+function GooberConfig.FormatWeightKg(weightKg: number): string
+	return ZoneConfig.FormatWeightKg(weightKg)
+end
+
+function GooberConfig.FormatWeightCompact(weightKg: number): string
+	return ZoneConfig.FormatWeightCompact(weightKg)
 end
 
 -- Server-authoritative sell value:

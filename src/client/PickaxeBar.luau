@@ -28,6 +28,7 @@ export type InventoryItem = {
 	Rarity: MeteorConfig.Rarity,
 	Name: string?,
 	CashPerSec: number?,
+	WeightKg: number?,
 }
 
 type ItemSlotHandle = {
@@ -473,7 +474,11 @@ function PickaxeBar.Init()
 		if target and target.ItemKind == "Goober" then
 			local displayName = target.Name or GooberConfig.GetDisplayName(target.ZoneIndex, target.MeteorId, target.MeteorType)
 			local cashText = GooberConfig.FormatCashPerSec(target.CashPerSec or 1)
-			tooltipLabel.Text = displayName .. " • " .. cashText
+			if type(target.WeightKg) == "number" and target.WeightKg > 0 then
+				tooltipLabel.Text = displayName .. " • " .. GooberConfig.FormatWeightKg(target.WeightKg) .. " • " .. cashText
+			else
+				tooltipLabel.Text = displayName .. " • " .. cashText
+			end
 			tooltipLabel.TextColor3 = MeteorConfig.GetRarityColor(target.Rarity):Lerp(Color3.new(1, 1, 1), 0.35)
 			tooltipLabel.Visible = true
 		else

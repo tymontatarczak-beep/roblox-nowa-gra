@@ -19,6 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local PickaxeBar = require(script.Parent.PickaxeBar)
 
 local MAX_INCUBATING_ORBS = MeteorConfig.MAX_INCUBATING_ORBS or 15
@@ -125,8 +126,7 @@ local function formatTime(seconds: number): string
 end
 
 local function computeEndScale(sizeLevel: number): number
-	local tSize = math.clamp((sizeLevel - 1) / 999, 0, 1)
-	return 1.15 + 0.70 * (tSize ^ 0.75) -- 1.15x..1.85x: readable & clean even with 15 orbs on plot
+	return ZoneConfig.GetOrbVisualScale(sizeLevel)
 end
 
 -- Back.Out overshoot easing (0 -> ~1.1 -> 1.0)
@@ -582,12 +582,13 @@ local function registerOrb(plot: Model, orb: Instance)
 	light.Parent = att
 
 	local endScale = computeEndScale(sizeLevel)
+	local startScale = math.min(START_SCALE, endScale * 0.65)
 	local isFreshPlacement = type(rawStartTime) == "number"
 		and (workspace:GetServerTimeNow() - (rawStartTime :: number)) < 1.6
 	local initialScale = if isFreshPlacement
-		then START_SCALE * 0.2
+		then startScale * 0.2
 		elseif state == "Ready" then endScale
-		else START_SCALE
+		else startScale
 
 	local initialCoreY = floorTopY + 0.24 + baseHalfHeight * initialScale
 	coreModel:ScaleTo(math.max(0.05, initialScale))
@@ -608,7 +609,7 @@ local function registerOrb(plot: Model, orb: Instance)
 		LabelRig = labelRig,
 		BaseHalfHeight = baseHalfHeight,
 		FloorTopY = floorTopY,
-		StartScale = START_SCALE,
+		StartScale = startScale,
 		EndScale = endScale,
 		Token = token,
 		Duration = duration,
@@ -1156,7 +1157,7 @@ function IncubatorVisuals.Init()
 			)
 
 			-- Gently pulse the ground ring to match orb scale
-			local ringDiam = math.clamp(1.75 * finalScale, 1.2, 3.2)
+			local ringDiam = math.clamp(1.75 * finalScale, 0.75, 4.6)
 			vis.GroundRing.Size = Vector3.new(0.06, ringDiam, ringDiam)
 
 			-- Keep unrotated 3D BillboardGui cleanly above the top of the orb

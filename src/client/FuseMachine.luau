@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 
 type InventoryItem = {
 	Id: string,
@@ -999,7 +1000,7 @@ function FuseMachine.Init()
 				slot.BorderStroke.Color = rarityCol
 				slot.RarityLabel.Text = item.Rarity
 				slot.RarityLabel.TextColor3 = rarityCol:Lerp(Color3.new(1, 1, 1), 0.15)
-				slot.WeightLabel.Text = string.format("%dKg", getItemWeightKg(item))
+				slot.WeightLabel.Text = ZoneConfig.FormatWeightKg(getItemWeightKg(item))
 
 				if slot.Frame:GetAttribute("RenderedItemId") ~= item.Id then
 					slot.Frame:SetAttribute("RenderedItemId", item.Id)
@@ -1155,7 +1156,7 @@ function FuseMachine.Init()
 			wLbl.Size = UDim2.new(1, -12, 0, 18)
 			wLbl.BackgroundTransparency = 1
 			wLbl.Font = Enum.Font.FredokaOne
-			wLbl.Text = string.format("%dKg", getItemWeightKg(item))
+			wLbl.Text = ZoneConfig.FormatWeightKg(getItemWeightKg(item))
 			wLbl.TextColor3 = rgb(255, 224, 88)
 			wLbl.TextScaled = true
 			wLbl.ZIndex = 25
@@ -1251,7 +1252,8 @@ function FuseMachine.Init()
 		resultStroke.Color = rarityCol
 		revealRarityLbl.Text = rarity .. " Orb"
 		revealRarityLbl.TextColor3 = rarityCol:Lerp(Color3.new(1, 1, 1), 0.16)
-		revealSizeLbl.Text = string.format("Size %d (%dKg)", sizeLevel, payload.WeightKg or sizeLevel)
+		local weightKg = payload.WeightKg or ZoneConfig.CalculateWeightKg(sizeLevel, zoneIndex)
+		revealSizeLbl.Text = ZoneConfig.FormatWeightKg(weightKg)
 
 		-- Bright reveal flash & spring pop
 		flashOverlay.BackgroundColor3 = rarityCol:Lerp(Color3.new(1, 1, 1), 0.65)

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local Remotes = require(script.Parent.Remotes)
 local RockCarry = require(script.Parent.RockCarry)
 
@@ -91,7 +92,7 @@ local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
 			Rarity = item.Rarity,
 			Name = item.Name,
 			CashPerSec = item.CashPerSec,
-			WeightKg = GooberConfig.CalculateWeightKg(item.SizeLevel),
+			WeightKg = GooberConfig.CalculateWeightKg(item.SizeLevel, item.ZoneIndex),
 			SellPrice = GooberConfig.CalculateSellPrice(item.ItemKind, item.ZoneIndex, item.Rarity, item.SizeLevel, item.CashPerSec),
 		}
 	end
@@ -141,7 +142,7 @@ function CoreInventory.Add(player: Player, zoneIndex: number, meteorId: number, 
 		MeteorId = meteorId,
 		MeteorType = cfg.VisualKey or cfg.GooberName,
 		Rarity = cfg.Rarity,
-		SizeLevel = math.clamp(math.round(sizeLevel), 1, 1000),
+		SizeLevel = ZoneConfig.ClampSize(sizeLevel),
 		Name = nil,
 		CashPerSec = nil,
 	}
@@ -168,7 +169,7 @@ function CoreInventory.AddGoober(
 	local cfg = MeteorConfig.Get(zoneIndex, meteorId)
 	local meteorType = meteorTypeOverride or (if cfg then (cfg.VisualKey or cfg.GooberName) else "MossStone")
 	local rarity: MeteorConfig.Rarity = rarityOverride or (if cfg then cfg.Rarity else "Common")
-	local clampedSize = math.clamp(math.round(sizeLevel), 1, 1000)
+	local clampedSize = ZoneConfig.ClampSize(sizeLevel)
 	local displayName = GooberConfig.GetDisplayName(zoneIndex, meteorId, meteorType)
 	local cashPerSec = GooberConfig.CalculateCashPerSec(zoneIndex, rarity, clampedSize)
 

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local RockCarry = require(script.Parent.RockCarry)
 local Remotes = require(script.Parent.Remotes)
@@ -54,12 +55,13 @@ local function buildHeldModel(item: CoreInventory.CoreItem, targetCFrame: CFrame
 	local rawModel: Model?
 	local targetExtent: number
 
+	local handScale = ZoneConfig.GetHandVisualScale(item.SizeLevel)
 	if item.ItemKind == "Goober" then
 		rawModel = GooberConfig.BuildGoober(item.ZoneIndex, item.MeteorId, 1.0, true, item.MeteorType)
-		targetExtent = TARGET_GOOBER_SIZE
+		targetExtent = TARGET_GOOBER_SIZE * handScale
 	else
 		rawModel = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1.0, true)
-		targetExtent = TARGET_ORB_SIZE
+		targetExtent = TARGET_ORB_SIZE * handScale
 	end
 
 	if not rawModel then

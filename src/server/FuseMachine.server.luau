@@ -2,7 +2,7 @@
 -- Server-authoritative Fuse Machine handler:
 -- Listens on FuseGobblersRequest({ id1, id2, id3 }), strictly validates ownership of 3 unique
 -- inventory Goobers (never placed base Goobers), removes them (and clears held item if equipped),
--- rolls upgraded Orb rarity & Size (1..1000) with Luck & Lucky Size Boost, grants the new Orb
+-- rolls upgraded Orb rarity & Size (1..10,000) with Luck & Lucky Size Boost, grants the new Orb
 -- into CoreInventory, fires FuseResultEvent for the 1.5s client UI reveal, and sends a candy toast.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local HeldItem = require(script.Parent.HeldItem)
 local Remotes = require(script.Parent.Remotes)
@@ -175,10 +176,10 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 
 	local finalRarity: MeteorConfig.Rarity = RANK_TO_RARITY[finalRank] or "Common"
 
-	-- Roll Size (1..1000) with 10% Lucky Size Boost
+	-- Roll Size (1..10,000) with 10% Lucky Size Boost
 	local isLuckySize = rng:NextNumber() < 0.10
 	local randMult = if isLuckySize then rng:NextNumber(1.40, 1.75) else rng:NextNumber(0.85, 1.35)
-	local finalSize = math.clamp(math.floor(avgSize * (randMult + extraSizeBonus) + 0.5), 1, 1000)
+	local finalSize = math.clamp(math.floor(avgSize * (randMult + extraSizeBonus) + 0.5), ZoneConfig.MIN_SIZE, ZoneConfig.MAX_SIZE)
 
 	local chosenZone, chosenMeteor = pickMeteorForZoneAndRarity(avgZone, finalRarity)
 	local addedOrb = CoreInventory.Add(player, chosenZone, chosenMeteor.Id, finalSize)
@@ -191,7 +192,7 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 		return
 	end
 
-	local weightKg = GooberConfig.CalculateWeightKg(finalSize)
+	local weightKg = GooberConfig.CalculateWeightKg(finalSize, chosenZone)
 	local rarityHex = colorToHex(MeteorConfig.GetRarityColor(finalRarity))
 
 	-- Send result to client to play the 1.5s fusion animation & 3D Orb reveal
@@ -216,10 +217,10 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 		noticeRemote:FireClient(
 			player,
 			string.format(
-				'⚗️ Fused a <font color="%s">%s Orb</font> (<font color="#FFD43B">Size %d</font>)! ✨',
+				'⚗️ Fused a <font color="%s">%s Orb</font> (<font color="#FFD43B">%s</font>)! ✨',
 				rarityHex,
 				finalRarity,
-				finalSize
+				ZoneConfig.FormatWeightKg(weightKg)
 			)
 		)
 	end)

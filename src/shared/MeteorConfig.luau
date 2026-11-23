@@ -5,6 +5,8 @@ local SHOWER_DURATION = 10 -- seconds for the Meteor Shower event
 local MAX_INCUBATING_ORBS = 15 -- max active orbs per player plot (easy to boost later via Gamepass)
 -- =========================
 
+local ZoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
+
 -- Meteor / zone config (see docs/02-Mechaniki.md, docs/03-Mapa-i-Tagi.md).
 -- To add Zone 6: append ONE entry to `Zones` below (map + spawner pick it up automatically).
 -- NOTE: Meteor.GooberName is INTERNAL. Never show it on a meteor or on a carried rock (revealed in Stage 3 after hatching).
@@ -334,24 +336,7 @@ local Zones: { Zone } = {
 	},
 }
 
-export type SizeTier = {
-	min: number,
-	max: number,
-	weight: number,
-}
-
--- 1..1000 meteor SizeLevel roll tiers (weights sum to 100.00; easy to tweak)
-local SIZE_TIERS: { SizeTier } = {
-	{ min = 1, max = 100, weight = 72.00 },
-	{ min = 101, max = 250, weight = 20.00 },
-	{ min = 251, max = 500, weight = 6.50 },
-	{ min = 501, max = 750, weight = 1.25 },
-	{ min = 751, max = 900, weight = 0.20 },
-	{ min = 901, max = 980, weight = 0.04 },
-	{ min = 981, max = 1000, weight = 0.01 },
-}
-
--- Balanced HP scaling constants (easy to tweak)
+-- Balanced HP scaling constants for 1..10,000 Size scale (easy to tweak)
 local BASE_HP = 150
 local ZONE_HP_MULT: { [number]: number } = {
 	[1] = 1,
@@ -368,35 +353,29 @@ local RARITY_HP_MULT: { [Rarity]: number } = {
 	Legendary = 65,
 }
 
--- Incubation duration config (seconds)
+-- Base incubation duration by rarity (seconds, before x30 Meteor Shower boost & Zone IncubationTimeMult).
+-- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s.
 local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
-	Common = 10,
-	Uncommon = 20,
-	Rare = 40,
-	Epic = 75,
-	Legendary = 120,
-}
-local INCUBATION_ZONE_MULT: { [number]: number } = {
-	[1] = 1,
-	[2] = 1.6,
-	[3] = 2.5,
-	[4] = 4,
-	[5] = 6,
+	Common = 45,
+	Uncommon = 120,
+	Rare = 300,
+	Epic = 600,
+	Legendary = 1200,
 }
 
 local MeteorConfig = {
 	DAY_DURATION = DAY_DURATION,
 	SHOWER_DURATION = SHOWER_DURATION,
 	MAX_INCUBATING_ORBS = MAX_INCUBATING_ORBS,
+	MIN_SIZE = ZoneConfig.MIN_SIZE,
+	MAX_SIZE = ZoneConfig.MAX_SIZE,
 	Zones = Zones,
 	RarityColors = RARITY_COLORS,
 
-	SIZE_TIERS = SIZE_TIERS,
 	BASE_HP = BASE_HP,
 	ZONE_HP_MULT = ZONE_HP_MULT,
 	RARITY_HP_MULT = RARITY_HP_MULT,
 	INCUBATION_BASE_SECONDS = INCUBATION_BASE_SECONDS,
-	INCUBATION_ZONE_MULT = INCUBATION_ZONE_MULT,
 
 	Tag = "Meteor",
 	MeteorsPerZoneMin = 9,
@@ -431,57 +410,37 @@ function MeteorConfig.GetRarityColor(rarity: Rarity?): Color3
 	return RARITY_COLORS.Common
 end
 
--- Rolls an integer SizeLevel in 1..1000 using SIZE_TIERS weights.
--- Within the 1..100 tier, slightly favors smaller sizes (u ^ 1.4) for a smooth distribution.
-function MeteorConfig.RollSizeLevel(rng: Random?): number
-	local totalWeight = 0
-	for _, tier in SIZE_TIERS do
-		totalWeight += tier.weight
-	end
-
-	local roll = (if rng then rng:NextNumber() else math.random()) * totalWeight
-	local chosen: SizeTier = SIZE_TIERS[#SIZE_TIERS]
-	for _, tier in SIZE_TIERS do
-		roll -= tier.weight
-		if roll <= 0 then
-			chosen = tier
-			break
-		end
-	end
-
-	if chosen.min == 1 then
-		local u = if rng then rng:NextNumber() else math.random()
-		local span = chosen.max - chosen.min + 1
-		return math.clamp(chosen.min + math.floor((u ^ 1.4) * span), chosen.min, chosen.max)
-	end
-
-	if rng then
-		return rng:NextInteger(chosen.min, chosen.max)
-	end
-	return math.random(chosen.min, chosen.max)
+-- Rolls an integer Size in 1..10,000 via the shared ZoneConfig.RollMeteorSize() weighted ranges.
+function MeteorConfig.RollMeteorSize(): number
+	return ZoneConfig.RollMeteorSize()
 end
 
--- Maps SizeLevel (1..1000) to an aesthetic 3D scale on the map (~0.55x to 2.25x).
+function MeteorConfig.RollSizeLevel(): number
+	return ZoneConfig.RollMeteorSize()
+end
+
+-- Maps SizeLevel (1..10,000) to world meteor 3D scale (0.35x micro -> 1.0x at 2,500 -> 3.8x giant).
 function MeteorConfig.GetVisualScale(sizeLevel: number): number
-	local clamped = math.clamp(sizeLevel, 1, 1000)
-	return 0.55 + 1.70 * (((clamped - 1) / 999) ^ 0.72)
+	return ZoneConfig.GetMeteorVisualScale(sizeLevel)
 end
 
--- Calculates balanced meteor MaxHP from zone, rarity, and SizeLevel (1..1000).
+-- Calculates balanced meteor MaxHP from zone, rarity, and SizeLevel (1..10,000).
+-- Normalized by (size / 10,000) so micro/small meteors are accessible early while giant 7,000..10,000 Kg meteors
+-- require stronger pickaxes and higher Strength.
 function MeteorConfig.CalculateHP(zoneIndex: number, rarity: Rarity, sizeLevel: number): number
 	local zoneMult = ZONE_HP_MULT[zoneIndex] or 1
 	local rarityMult = RARITY_HP_MULT[rarity] or 1
-	local clampedSize = math.clamp(sizeLevel, 1, 1000)
-	local sizeHpMult = 1 + ((clampedSize / 35) ^ 1.75)
+	local clampedSize = ZoneConfig.ClampSize(sizeLevel)
+	local norm = clampedSize / ZoneConfig.MAX_SIZE
+	local sizeHpMult = 0.6 + 220 * (norm ^ 1.85)
 	return math.max(10, math.round(BASE_HP * zoneMult * rarityMult * sizeHpMult))
 end
 
--- Calculates incubation duration in seconds from zone, rarity, and SizeLevel (1..1000).
-function MeteorConfig.CalculateIncubationTime(zoneIndex: number, rarity: Rarity, sizeLevel: number): number
+-- Calculates incubation duration in seconds from rarity and ZoneConfig.IncubationTimeMult.
+function MeteorConfig.CalculateIncubationTime(zoneIndex: number, rarity: Rarity, _sizeLevel: number?): number
 	local base = INCUBATION_BASE_SECONDS[rarity] or INCUBATION_BASE_SECONDS.Common
-	local zoneMult = INCUBATION_ZONE_MULT[zoneIndex] or 1
-	local clampedSize = math.clamp(sizeLevel, 1, 1000)
-	return math.max(1, math.round(base * zoneMult * (1 + (clampedSize / 500) * 1.5)))
+	local zoneMult = ZoneConfig.Get(zoneIndex).IncubationTimeMult
+	return math.max(1, math.round(base * zoneMult))
 end
 
 -- Picks a random meteor type of a biome using Weight.

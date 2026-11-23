@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local PickaxeBar = require(script.Parent.PickaxeBar)
 local CandyNotify = require(script.Parent.CandyNotify)
 
@@ -29,8 +30,7 @@ local rng = Random.new()
 local fxFolder: Folder
 
 local function computeEndScale(sizeLevel: number): number
-	local tSize = math.clamp((sizeLevel - 1) / 999, 0, 1)
-	return 1.15 + 0.70 * (tSize ^ 0.75)
+	return ZoneConfig.GetOrbVisualScale(sizeLevel)
 end
 
 local function recenterModel(model: Model): number
@@ -457,7 +457,8 @@ local function playHatchSequence(
 	-- =========================================================================
 	spawnShatterEffects(coreCenter, deckTopY, rarityColor, math.min(endScale * 0.65, 1.8))
 
-	local gooberModel = GooberConfig.BuildGoober(zoneIndex, meteorId, 1.35, true, meteorType)
+	local hatchGooberScale = math.clamp(ZoneConfig.GetGooberVisualScale(sizeLevel), 0.48, 2.2) * 1.25
+	local gooberModel = GooberConfig.BuildGoober(zoneIndex, meteorId, hatchGooberScale, true, meteorType)
 	gooberModel.Name = "HatchedGooberFX"
 	local gooberHalfH = recenterModel(gooberModel)
 	gooberModel:ScaleTo(0.1)

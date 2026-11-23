@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local HeldItem = require(script.Parent.HeldItem)
 local Remotes = require(script.Parent.Remotes)
@@ -50,6 +51,7 @@ type ActiveGooberEntry = {
 	OwnerUserId: number,
 	Plot: Model,
 	Bounds: PlotBounds,
+	ExtraMargin: number,
 	Item: CoreInventory.CoreItem,
 	StandY: number,
 	State: "Idle" | "Walk" | "Celebrate",
@@ -162,9 +164,14 @@ local function isPositionInsidePlot(pos: Vector3, bounds: PlotBounds, grace: num
 		and pos.Z <= (bounds.FullMaxZ + grace)
 end
 
-local function clampToSafeInterior(x: number, z: number, standY: number, bounds: PlotBounds): Vector3
-	local cx = math.clamp(x, bounds.SafeMinX, bounds.SafeMaxX)
-	local cz = math.clamp(z, bounds.SafeMinZ, bounds.SafeMaxZ)
+local function clampToSafeInterior(x: number, z: number, standY: number, bounds: PlotBounds, extraMargin: number?): Vector3
+	local pad = math.max(0, extraMargin or 0)
+	local minX = math.min(bounds.SafeMinX + pad, (bounds.SafeMinX + bounds.SafeMaxX) * 0.5)
+	local maxX = math.max(bounds.SafeMaxX - pad, (bounds.SafeMinX + bounds.SafeMaxX) * 0.5)
+	local minZ = math.min(bounds.SafeMinZ + pad, (bounds.SafeMinZ + bounds.SafeMaxZ) * 0.5)
+	local maxZ = math.max(bounds.SafeMaxZ - pad, (bounds.SafeMinZ + bounds.SafeMaxZ) * 0.5)
+	local cx = math.clamp(x, minX, maxX)
+	local cz = math.clamp(z, minZ, maxZ)
 	return Vector3.new(cx, standY, cz)
 end
 
@@ -181,20 +188,26 @@ local function lerpAngle(a: number, b: number, alpha: number): number
 	return a + diff * alpha
 end
 
-local function pickNextWalkTarget(currentPos: Vector3, standY: number, bounds: PlotBounds): Vector3
+local function pickNextWalkTarget(currentPos: Vector3, standY: number, bounds: PlotBounds, extraMargin: number?): Vector3
+	local pad = math.max(0, extraMargin or 0)
+	local minX = math.min(bounds.SafeMinX + pad, (bounds.SafeMinX + bounds.SafeMaxX) * 0.5)
+	local maxX = math.max(bounds.SafeMaxX - pad, (bounds.SafeMinX + bounds.SafeMaxX) * 0.5)
+	local minZ = math.min(bounds.SafeMinZ + pad, (bounds.SafeMinZ + bounds.SafeMaxZ) * 0.5)
+	local maxZ = math.max(bounds.SafeMaxZ - pad, (bounds.SafeMinZ + bounds.SafeMaxZ) * 0.5)
+
 	for _ = 1, 12 do
 		local angle = rng:NextNumber(0, math.pi * 2)
 		local dist = rng:NextNumber(WALK_DIST_MIN, WALK_DIST_MAX)
 		local tx = currentPos.X + math.cos(angle) * dist
 		local tz = currentPos.Z + math.sin(angle) * dist
-		if tx >= bounds.SafeMinX and tx <= bounds.SafeMaxX and tz >= bounds.SafeMinZ and tz <= bounds.SafeMaxZ then
+		if tx >= minX and tx <= maxX and tz >= minZ and tz <= maxZ then
 			return Vector3.new(tx, standY, tz)
 		end
 	end
 
 	-- Fallback: random point anywhere inside safe interior
-	local rx = rng:NextNumber(bounds.SafeMinX, bounds.SafeMaxX)
-	local rz = rng:NextNumber(bounds.SafeMinZ, bounds.SafeMaxZ)
+	local rx = rng:NextNumber(minX, maxX)
+	local rz = rng:NextNumber(minZ, maxZ)
 	return Vector3.new(rx, standY, rz)
 end
 
@@ -240,20 +253,27 @@ local function clearPlotGoobers(plot: Model)
 	end
 end
 
-local function addInfoBillboard(primary: BasePart, displayName: string, rarity: MeteorConfig.Rarity, cashPerSec: number, topOffset: number)
+local function addInfoBillboard(
+	primary: BasePart,
+	displayName: string,
+	rarity: MeteorConfig.Rarity,
+	weightKg: number,
+	cashPerSec: number,
+	topOffset: number
+)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "GooberInfoBillboard"
 	bb.Adornee = primary
-	bb.Size = UDim2.fromOffset(175, 44)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, topOffset + 0.8, 0)
+	bb.Size = UDim2.fromOffset(186, 62)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, topOffset + 0.95, 0)
 	bb.AlwaysOnTop = true
-	bb.MaxDistance = 24
+	bb.MaxDistance = 28 + math.max(0, topOffset - 1.5) * 3
 	bb.ResetOnSpawn = false
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "NameLabel"
 	nameLabel.Position = UDim2.fromScale(0, 0)
-	nameLabel.Size = UDim2.fromScale(1, 0.54)
+	nameLabel.Size = UDim2.fromScale(1, 0.38)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.BorderSizePixel = 0
 	nameLabel.Font = Enum.Font.FredokaOne
@@ -269,10 +289,29 @@ local function addInfoBillboard(primary: BasePart, displayName: string, rarity: 
 	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
 	nameStroke.Parent = nameLabel
 
+	local weightLabel = Instance.new("TextLabel")
+	weightLabel.Name = "WeightLabel"
+	weightLabel.Position = UDim2.fromScale(0, 0.36)
+	weightLabel.Size = UDim2.fromScale(1, 0.31)
+	weightLabel.BackgroundTransparency = 1
+	weightLabel.BorderSizePixel = 0
+	weightLabel.Font = Enum.Font.FredokaOne
+	weightLabel.Text = ZoneConfig.FormatWeightKg(weightKg)
+	weightLabel.TextScaled = true
+	weightLabel.TextColor3 = Color3.fromRGB(255, 232, 118)
+	weightLabel.ZIndex = 2
+	weightLabel.Parent = bb
+
+	local weightStroke = Instance.new("UIStroke")
+	weightStroke.Color = Color3.fromRGB(10, 12, 18)
+	weightStroke.Thickness = 2.5
+	weightStroke.LineJoinMode = Enum.LineJoinMode.Round
+	weightStroke.Parent = weightLabel
+
 	local cashLabel = Instance.new("TextLabel")
 	cashLabel.Name = "CashLabel"
-	cashLabel.Position = UDim2.fromScale(0, 0.5)
-	cashLabel.Size = UDim2.fromScale(1, 0.5)
+	cashLabel.Position = UDim2.fromScale(0, 0.67)
+	cashLabel.Size = UDim2.fromScale(1, 0.33)
 	cashLabel.BackgroundTransparency = 1
 	cashLabel.BorderSizePixel = 0
 	cashLabel.Font = Enum.Font.FredokaOne
@@ -355,8 +394,9 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 	end
 	HeldItem.ClearIfHolding(player, gooberId)
 
-	-- Build 3D Goober model
-	local model = GooberConfig.BuildGoober(removed.ZoneIndex, removed.MeteorId, GOOBER_BASE_SCALE, true, removed.MeteorType)
+	-- Build 3D Goober model scaled from SizeLevel (0.35x micro -> 1.0x at 2,500 -> 3.2x giant)
+	local gooberScale = GOOBER_BASE_SCALE * ZoneConfig.GetGooberVisualScale(removed.SizeLevel)
+	local model = GooberConfig.BuildGoober(removed.ZoneIndex, removed.MeteorId, gooberScale, true, removed.MeteorType)
 	local primary = model.PrimaryPart
 	if not primary then
 		-- Safety fallback: restore Goober if model failed
@@ -382,6 +422,7 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 	local pivotToBottom = pivot.Position.Y - minY
 	local pivotToTop = maxY - pivot.Position.Y
 	local standY = bounds.FloorTopY + pivotToBottom
+	local extraMargin = math.max(0, math.max(bbSize.X, bbSize.Z) * 0.45 - 1.0)
 
 	-- Determine initial spawn position clamped inside safe interior
 	local spawnX: number
@@ -395,11 +436,12 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 		spawnZ = ahead.Z
 	end
 
-	local spawnPos = clampToSafeInterior(spawnX, spawnZ, standY, bounds)
+	local spawnPos = clampToSafeInterior(spawnX, spawnZ, standY, bounds, extraMargin)
 	local initialYaw = yawToward(hrp.Position.X - spawnPos.X, hrp.Position.Z - spawnPos.Z, rng:NextNumber(-math.pi, math.pi))
 
 	local displayName = removed.Name or GooberConfig.GetDisplayName(removed.ZoneIndex, removed.MeteorId, removed.MeteorType)
 	local cashPerSec = removed.CashPerSec or GooberConfig.CalculateCashPerSec(removed.ZoneIndex, removed.Rarity, removed.SizeLevel)
+	local weightKg = GooberConfig.CalculateWeightKg(removed.SizeLevel, removed.ZoneIndex)
 
 	model.Name = "Goober_" .. removed.Id
 	model:PivotTo(CFrame.new(spawnPos) * CFrame.Angles(0, initialYaw, 0))
@@ -409,6 +451,8 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 	model:SetAttribute("MeteorType", removed.MeteorType)
 	model:SetAttribute("Rarity", removed.Rarity)
 	model:SetAttribute("ZoneIndex", removed.ZoneIndex)
+	model:SetAttribute("SizeLevel", removed.SizeLevel)
+	model:SetAttribute("WeightKg", weightKg)
 	model:SetAttribute("CashPerSec", cashPerSec)
 	model:SetAttribute("OwnerUserId", player.UserId)
 	model:SetAttribute("PlotName", plot.Name)
@@ -419,7 +463,7 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 	model:SetAttribute("WalkSpeed", WALK_SPEED_MIN)
 	model:SetAttribute("TopOffset", pivotToTop)
 
-	addInfoBillboard(primary, displayName, removed.Rarity, cashPerSec, pivotToTop)
+	addInfoBillboard(primary, displayName, removed.Rarity, weightKg, cashPerSec, pivotToTop)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PickUpGooberPrompt"
@@ -427,7 +471,7 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 	prompt.ObjectText = displayName
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 9
+	prompt.MaxActivationDistance = math.max(9, 7 + math.max(bbSize.X, bbSize.Z) * 0.65)
 	prompt.RequiresLineOfSight = false
 	prompt.Enabled = true
 	prompt.Parent = primary
@@ -439,6 +483,7 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 		OwnerUserId = player.UserId,
 		Plot = plot,
 		Bounds = bounds,
+		ExtraMargin = extraMargin,
 		Item = removed,
 		StandY = standY,
 		State = "Idle",
@@ -546,7 +591,7 @@ local function stepAI(dt: number, now: number)
 
 		if entry.State == "Idle" then
 			if now >= entry.IdleUntil then
-				local target = pickNextWalkTarget(entry.AnchorPos, entry.StandY, entry.Bounds)
+				local target = pickNextWalkTarget(entry.AnchorPos, entry.StandY, entry.Bounds, entry.ExtraMargin)
 				entry.TargetPos = target
 				entry.WalkSpeed = rng:NextNumber(WALK_SPEED_MIN, WALK_SPEED_MAX)
 				entry.State = "Walk"
@@ -578,7 +623,8 @@ local function stepAI(dt: number, now: number)
 				entry.AnchorPos.X + dir.X * stepDist,
 				entry.AnchorPos.Z + dir.Z * stepDist,
 				entry.StandY,
-				entry.Bounds
+				entry.Bounds,
+				entry.ExtraMargin
 			)
 			local desiredYaw = yawToward(dir.X, dir.Z, entry.Yaw)
 			entry.Yaw = lerpAngle(entry.Yaw, desiredYaw, math.min(1, dt * 8))

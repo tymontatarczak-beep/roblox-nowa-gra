@@ -5,7 +5,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 
 local Remotes = require(script.Parent.Remotes)
 local MeteorVisuals = require(script.Parent.MeteorVisuals)
@@ -51,8 +53,9 @@ function RockCarry.Give(player: Player, zone: number, id: number, size: number, 
 	-- Unequip pickaxe so both hands cleanly hold the core overhead
 	humanoid:UnequipTools()
 
-	local clampedSize = math.clamp(size, 0.75, 1.28)
-	local model = MeteorVisuals.BuildCore(zone, id, CARRY_CORE_SCALE * clampedSize, true)
+	local effectiveSizeLevel = if type(sizeLevel) == "number" then ZoneConfig.ClampSize(sizeLevel) else ZoneConfig.NORMAL_SIZE
+	local carryScale = ZoneConfig.GetCarryVisualScale(effectiveSizeLevel)
+	local model = MeteorVisuals.BuildCore(zone, id, CARRY_CORE_SCALE * carryScale, true)
 	if not model or not model.PrimaryPart then
 		return false
 	end

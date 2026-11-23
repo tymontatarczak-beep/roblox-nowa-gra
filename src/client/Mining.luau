@@ -73,6 +73,8 @@ type MeteorRecord = {
 	hpBar: Frame?,
 	hpFill: Frame?,
 	hpStroke: UIStroke?,
+	hpWeightLabel: TextLabel?,
+	hpWeightStroke: UIStroke?,
 	connections: { RBXScriptConnection },
 }
 
@@ -760,14 +762,18 @@ local function trackMeteor(inst: Instance)
 	local function resolveHealthbar(rec: MeteorRecord)
 		local gui = body:FindFirstChild("Healthbar")
 		if gui and gui:IsA("BillboardGui") then
-			gui.MaxDistance = 42
+			gui.MaxDistance = math.max(42, gui.MaxDistance)
 			local bar = gui:FindFirstChild("Bar")
 			local fill = if bar then bar:FindFirstChild("Fill") else nil
 			local stroke = if bar then bar:FindFirstChildOfClass("UIStroke") else nil
+			local weightLabel = gui:FindFirstChild("WeightLabel")
+			local weightStroke = if weightLabel then weightLabel:FindFirstChildOfClass("UIStroke") else nil
 			rec.hpGui = gui
 			rec.hpBar = if bar and bar:IsA("Frame") then bar else nil
 			rec.hpFill = if fill and fill:IsA("Frame") then fill else nil
 			rec.hpStroke = stroke
+			rec.hpWeightLabel = if weightLabel and weightLabel:IsA("TextLabel") then weightLabel else nil
+			rec.hpWeightStroke = weightStroke
 		end
 	end
 
@@ -790,6 +796,8 @@ local function trackMeteor(inst: Instance)
 		hpBar = nil,
 		hpFill = nil,
 		hpStroke = nil,
+		hpWeightLabel = nil,
+		hpWeightStroke = nil,
 		connections = connections,
 	}
 
@@ -847,6 +855,12 @@ local function updateHealthbarFades()
 			if rec.hpStroke then
 				rec.hpStroke.Transparency = 0
 			end
+			if rec.hpWeightLabel then
+				rec.hpWeightLabel.TextTransparency = 0
+			end
+			if rec.hpWeightStroke then
+				rec.hpWeightStroke.Transparency = 0
+			end
 		elseif dist > HP_FADE_FAR then
 			gui.Enabled = false
 		else
@@ -861,6 +875,12 @@ local function updateHealthbarFades()
 			end
 			if rec.hpStroke then
 				rec.hpStroke.Transparency = tr
+			end
+			if rec.hpWeightLabel then
+				rec.hpWeightLabel.TextTransparency = tr
+			end
+			if rec.hpWeightStroke then
+				rec.hpWeightStroke.Transparency = tr
 			end
 		end
 	end

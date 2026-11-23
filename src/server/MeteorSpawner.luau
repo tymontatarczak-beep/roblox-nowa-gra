@@ -4,7 +4,9 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local MeteorConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MeteorConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local MeteorVisuals = require(script.Parent.MeteorVisuals)
 local Remotes = require(script.Parent.Remotes)
 
@@ -35,22 +37,44 @@ end
 
 local CHUNK_BREAK_THRESHOLDS = { 0.80, 0.60, 0.40, 0.20 }
 
-local function addHealthbar(model: Model, body: BasePart, rarityColor: Color3)
+local function addHealthbar(model: Model, body: BasePart, rarityColor: Color3, weightKg: number, visualScale: number)
 	local bbCf, bbSize = model:GetBoundingBox()
 	local top = (bbCf.Position.Y + bbSize.Y / 2) - body.Position.Y
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Healthbar"
 	gui.Adornee = body
-	gui.Size = UDim2.fromOffset(96, 10)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, top + 0.9, 0)
+	gui.Size = UDim2.fromOffset(128, 32)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, top + 1.0, 0)
 	gui.AlwaysOnTop = true
-	gui.MaxDistance = 42
+	gui.MaxDistance = 42 + math.max(0, visualScale - 1) * 8
 	gui.Parent = body
 
-	local back = Instance.new("Frame") -- bar only: no text, no name, no numbers
+	local weightLabel = Instance.new("TextLabel")
+	weightLabel.Name = "WeightLabel"
+	weightLabel.AnchorPoint = Vector2.new(0.5, 0)
+	weightLabel.Position = UDim2.new(0.5, 0, 0, 0)
+	weightLabel.Size = UDim2.new(1, 0, 0, 18)
+	weightLabel.BackgroundTransparency = 1
+	weightLabel.BorderSizePixel = 0
+	weightLabel.Font = Enum.Font.FredokaOne
+	weightLabel.Text = ZoneConfig.FormatWeightKg(weightKg)
+	weightLabel.TextScaled = true
+	weightLabel.TextColor3 = Color3.fromRGB(255, 232, 118)
+	weightLabel.ZIndex = 2
+	weightLabel.Parent = gui
+
+	local weightStroke = Instance.new("UIStroke")
+	weightStroke.Color = Color3.fromRGB(10, 12, 18)
+	weightStroke.Thickness = 2.4
+	weightStroke.LineJoinMode = Enum.LineJoinMode.Round
+	weightStroke.Parent = weightLabel
+
+	local back = Instance.new("Frame")
 	back.Name = "Bar"
-	back.Size = UDim2.fromScale(1, 1)
+	back.AnchorPoint = Vector2.new(0.5, 1)
+	back.Position = UDim2.new(0.5, 0, 1, 0)
+	back.Size = UDim2.fromOffset(96, 10)
 	back.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
 	back.BorderSizePixel = 0
 	back.Parent = gui
@@ -148,13 +172,13 @@ local function breakShellChunksForRatio(model: Model, ratio: number)
 	model:SetAttribute("BrokenChunks", brokenCount)
 end
 
-local function addPrompt(body: BasePart)
+local function addPrompt(body: BasePart, visualScale: number)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MinePrompt"
 	prompt.ActionText = "Mine"
 	prompt.ObjectText = ""
 	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = MeteorConfig.PromptRange
+	prompt.MaxActivationDistance = MeteorConfig.PromptRange + math.max(0, visualScale - 1) * 3.0
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = body
 end
@@ -223,7 +247,7 @@ end
 
 local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (Model?, BasePart?, CFrame, MeteorConfig.Meteor?, number)
 	local cfg = MeteorConfig.RandomType(zoneIdx, rng)
-	local sizeLevel = MeteorConfig.RollSizeLevel(rng)
+	local sizeLevel = ZoneConfig.RollMeteorSize()
 	local visualScale = MeteorConfig.GetVisualScale(sizeLevel)
 	local model = MeteorVisuals.Build(zoneIdx, cfg.Id, visualScale, true)
 	if not model or not model.PrimaryPart then
@@ -237,10 +261,12 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 	model:PivotTo(targetCf)
 
 	local maxHp = MeteorConfig.CalculateHP(zoneIdx, cfg.Rarity, sizeLevel)
+	local weightKg = ZoneConfig.CalculateWeightKg(sizeLevel, zoneIdx)
 	model:SetAttribute("Zone", zoneIdx)
 	model:SetAttribute("MeteorId", cfg.Id)
 	model:SetAttribute("Rarity", cfg.Rarity)
 	model:SetAttribute("SizeLevel", sizeLevel)
+	model:SetAttribute("WeightKg", weightKg)
 	model:SetAttribute("SizeMultiplier", visualScale)
 	model:SetAttribute("MaxHP", maxHp)
 	model:SetAttribute("HP", maxHp)
@@ -252,8 +278,12 @@ end
 
 local function activateMeteor(model: Model, body: BasePart, cfg: MeteorConfig.Meteor)
 	body.CanCollide = true
-	addHealthbar(model, body, MeteorConfig.GetRarityColor(cfg.Rarity))
-	addPrompt(body)
+	local rawWeight = model:GetAttribute("WeightKg")
+	local weightKg = if type(rawWeight) == "number" then rawWeight else 1
+	local rawScale = model:GetAttribute("SizeMultiplier")
+	local visualScale = if type(rawScale) == "number" then rawScale else 1
+	addHealthbar(model, body, MeteorConfig.GetRarityColor(cfg.Rarity), weightKg, visualScale)
+	addPrompt(body, visualScale)
 	CollectionService:AddTag(model, MeteorConfig.Tag)
 end
 

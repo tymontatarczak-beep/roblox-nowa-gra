@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 
 type SellInventoryItem = {
 	Id: string,
@@ -919,14 +920,14 @@ function SellShop.Init()
 			addCorner(card, 14)
 			local borderStroke = addBorderStroke(card, 4, rgb(12, 14, 20))
 
-			-- Top-left weight label: "(420Kg)"
+			-- Top-left weight label: e.g. "(12Kg)", "(9,840Kg)"
 			local weightTag = Instance.new("TextLabel")
 			weightTag.Name = "WeightTag"
 			weightTag.Position = UDim2.fromOffset(8, 5)
 			weightTag.Size = UDim2.new(0.72, 0, 0, 22)
 			weightTag.BackgroundTransparency = 1
 			weightTag.Font = Enum.Font.FredokaOne
-			weightTag.Text = string.format("(%dKg)", weightKg)
+			weightTag.Text = ZoneConfig.FormatWeightCompact(weightKg)
 			weightTag.TextColor3 = Color3.new(1, 1, 1)
 			weightTag.TextScaled = true
 			weightTag.TextXAlignment = Enum.TextXAlignment.Left
