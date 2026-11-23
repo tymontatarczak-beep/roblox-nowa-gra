@@ -1403,149 +1403,143 @@ local function buildGroupReward(parent: Instance, pos: Vector3, faceDir: Vector3
 	model.Parent = parent
 end
 
--- 5. MostMoneyLeaderboard: large cyan-framed leaderboard with high-res SurfaceGui and 7 placeholder rows
-local function buildMostMoneyLeaderboard(parent: Instance, pos: Vector3, faceDir: Vector3)
+-- 5. GlobalLeaderboard: massive candy-style 3D Top 100 ($/s) board in Safe Zone
+-- Dark-navy/purple frame, glowing neon gold trim, swaying 3D golden crown on top,
+-- and a clean BoardPanel adornee for the client's interactive scrollable SurfaceGui.
+local function buildGlobalLeaderboard(parent: Instance, pos: Vector3, faceDir: Vector3)
 	local model = Instance.new("Model")
-	model.Name = "MostMoneyLeaderboard"
+	model.Name = "GlobalLeaderboard"
 	local o = CFrame.lookAt(pos, pos + faceDir) -- local -Z = front toward courtyard
 
-	local frameCyan = rgb(62, 194, 255)
-	local frameDark = rgb(32, 118, 182)
-	local neonCyan = rgb(118, 242, 255)
-	local panelBg = rgb(20, 32, 54)
+	local frameDark = rgb(24, 20, 50)
+	local framePurple = rgb(40, 32, 82)
+	local frameAccent = rgb(62, 48, 120)
+	local neonGold = rgb(255, 212, 46)
+	local crownGold = rgb(255, 196, 34)
+	local crownGoldLight = rgb(255, 224, 78)
+	local panelBg = rgb(24, 26, 36)
 
-	local boardW = 12.0
-	local boardH = 16.0
-	local frameT = 0.85
-	local centerY = 9.4
+	local boardW = 14.0
+	local boardH = 18.0
+	local frameT = 1.05
+	local centerY = 10.9
 
-	-- Sturdy base pedestal legs
-	makePart(model, "PedestalLeft", Vector3.new(2.0, 1.4, 2.4), o * CFrame.new(4.4, 0.7, 0), frameDark, M.SmoothPlastic)
-	makePart(model, "PedestalRight", Vector3.new(2.0, 1.4, 2.4), o * CFrame.new(-4.4, 0.7, 0), frameDark, M.SmoothPlastic)
-	makePart(model, "PedestalBeam", Vector3.new(11.6, 0.7, 1.8), o * CFrame.new(0, 0.35, 0), frameCyan, M.SmoothPlastic)
+	-- Heavy stepped candy pedestal seated solidly at Y = 0
+	makePart(model, "PedestalBase", Vector3.new(boardW + 3.2, 0.7, 3.4), o * CFrame.new(0, 0.35, 0), frameDark, M.SmoothPlastic)
+	makePart(model, "PedestalTrim", Vector3.new(boardW + 2.4, 0.45, 2.8), o * CFrame.new(0, 0.925, 0), framePurple, M.SmoothPlastic)
+	local baseNeon = makePart(model, "PedestalNeon", Vector3.new(boardW + 2.5, 0.18, 0.18), o * CFrame.new(0, 0.92, -1.44), neonGold, M.Neon)
+	baseNeon.CanCollide = false
 
-	-- Thick light-blue/cyan outer frame (4 non-overlapping bars)
-	makePart(model, "FrameTop", Vector3.new(boardW + frameT * 2, frameT, 1.5), o * CFrame.new(0, centerY + boardH / 2 + frameT / 2, 0), frameCyan, M.SmoothPlastic)
-	makePart(model, "FrameBottom", Vector3.new(boardW + frameT * 2, frameT, 1.5), o * CFrame.new(0, centerY - boardH / 2 - frameT / 2, 0), frameCyan, M.SmoothPlastic)
-	makePart(model, "FrameLeft", Vector3.new(frameT, boardH, 1.5), o * CFrame.new(boardW / 2 + frameT / 2, centerY, 0), frameCyan, M.SmoothPlastic)
-	makePart(model, "FrameRight", Vector3.new(frameT, boardH, 1.5), o * CFrame.new(-boardW / 2 - frameT / 2, centerY, 0), frameCyan, M.SmoothPlastic)
+	makePart(model, "PedestalLeft", Vector3.new(2.2, 1.6, 2.4), o * CFrame.new(5.4, 1.35, 0), framePurple, M.SmoothPlastic)
+	makePart(model, "PedestalRight", Vector3.new(2.2, 1.6, 2.4), o * CFrame.new(-5.4, 1.35, 0), framePurple, M.SmoothPlastic)
 
-	-- Subtle neon accent strips along the front perimeter of the frame (offset forward cleanly)
-	local neonTop = makePart(model, "NeonTop", Vector3.new(boardW + frameT * 2 - 0.3, 0.22, 0.16), o * CFrame.new(0, centerY + boardH / 2 + frameT / 2, -0.82), neonCyan, M.Neon)
-	local neonBottom = makePart(model, "NeonBottom", Vector3.new(boardW + frameT * 2 - 0.3, 0.22, 0.16), o * CFrame.new(0, centerY - boardH / 2 - frameT / 2, -0.82), neonCyan, M.Neon)
-	local neonLeft = makePart(model, "NeonLeft", Vector3.new(0.22, boardH + 0.2, 0.16), o * CFrame.new(boardW / 2 + frameT / 2, centerY, -0.82), neonCyan, M.Neon)
-	local neonRight = makePart(model, "NeonRight", Vector3.new(0.22, boardH + 0.2, 0.16), o * CFrame.new(-boardW / 2 - frameT / 2, centerY, -0.82), neonCyan, M.Neon)
+	-- Thick dark-navy / deep-purple outer frame (4 non-overlapping bars)
+	makePart(model, "FrameTop", Vector3.new(boardW + frameT * 2, frameT, 1.7), o * CFrame.new(0, centerY + boardH / 2 + frameT / 2, 0), framePurple, M.SmoothPlastic)
+	makePart(model, "FrameBottom", Vector3.new(boardW + frameT * 2, frameT, 1.7), o * CFrame.new(0, centerY - boardH / 2 - frameT / 2, 0), framePurple, M.SmoothPlastic)
+	makePart(model, "FrameLeft", Vector3.new(frameT, boardH, 1.7), o * CFrame.new(boardW / 2 + frameT / 2, centerY, 0), framePurple, M.SmoothPlastic)
+	makePart(model, "FrameRight", Vector3.new(frameT, boardH, 1.7), o * CFrame.new(-boardW / 2 - frameT / 2, centerY, 0), framePurple, M.SmoothPlastic)
+
+	-- Solid back housing so the board looks clean from behind too
+	makePart(model, "BackHousing", Vector3.new(boardW + 0.6, boardH + 0.6, 0.5), o * CFrame.new(0, centerY, 0.68), frameDark, M.SmoothPlastic)
+
+	-- Chunky corner caps
+	for _, sx in { -1, 1 } do
+		for _, sy in { -1, 1 } do
+			makePart(
+				model,
+				"CornerCap",
+				Vector3.new(1.35, 1.35, 1.95),
+				o * CFrame.new(sx * (boardW / 2 + frameT / 2), centerY + sy * (boardH / 2 + frameT / 2), 0),
+				frameAccent,
+				M.SmoothPlastic
+			)
+		end
+	end
+
+	-- Glowing neon gold border strips along the front perimeter of the frame
+	local neonTop = makePart(model, "NeonTop", Vector3.new(boardW + frameT * 2 - 0.5, 0.28, 0.2), o * CFrame.new(0, centerY + boardH / 2 + frameT / 2, -0.92), neonGold, M.Neon)
+	local neonBottom = makePart(model, "NeonBottom", Vector3.new(boardW + frameT * 2 - 0.5, 0.28, 0.2), o * CFrame.new(0, centerY - boardH / 2 - frameT / 2, -0.92), neonGold, M.Neon)
+	local neonLeft = makePart(model, "NeonLeft", Vector3.new(0.28, boardH + 0.3, 0.2), o * CFrame.new(boardW / 2 + frameT / 2, centerY, -0.92), neonGold, M.Neon)
+	local neonRight = makePart(model, "NeonRight", Vector3.new(0.28, boardH + 0.3, 0.2), o * CFrame.new(-boardW / 2 - frameT / 2, centerY, -0.92), neonGold, M.Neon)
 	neonTop.CanCollide = false
 	neonBottom.CanCollide = false
 	neonLeft.CanCollide = false
 	neonRight.CanCollide = false
 
-	-- Backing board with high-resolution SurfaceGui (600x800)
-	local panel = makePart(model, "BoardPanel", Vector3.new(boardW, boardH, 0.9), o * CFrame.new(0, centerY, 0.1), panelBg, M.SmoothPlastic)
+	-- Main dark screen backing (client attaches interactive scrollable SurfaceGui with PixelsPerStud = 50)
+	local panel = makePart(model, "BoardPanel", Vector3.new(boardW, boardH, 0.9), o * CFrame.new(0, centerY, 0.08), panelBg, M.SmoothPlastic)
 
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "LeaderboardGui"
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(600, 800)
-	gui.LightInfluence = 0.08
-	gui.Parent = panel
+	-- Candy 3D Golden Crown perched on top (gently sways on client)
+	local crown = Instance.new("Model")
+	crown.Name = "TopCrown"
+	local crownY = centerY + boardH / 2 + frameT + 1.1
+	local crownOrigin = o * CFrame.new(0, crownY, -0.05)
 
-	-- Header: "MOST MONEY/S"
-	addOutlinedText(gui, "MOST MONEY/S", rgb(255, 224, 48), Enum.Font.FredokaOne, UDim2.new(0.92, 0, 0.12, 0), UDim2.new(0.04, 0, 0.025, 0), 6)
+	local crownBase = makePart(crown, "CrownBase", Vector3.new(5.8, 1.35, 2.0), crownOrigin, crownGold, M.SmoothPlastic)
+	makePart(crown, "CrownRimBottom", Vector3.new(6.15, 0.34, 2.25), crownOrigin * CFrame.new(0, -0.58, 0), crownGoldLight, M.SmoothPlastic)
+	makePart(crown, "CrownNeonBand", Vector3.new(5.96, 0.24, 2.12), crownOrigin * CFrame.new(0, 0.08, 0), neonGold, M.Neon)
 
-	-- 7 aesthetic white rounded placeholder rows managed by UIListLayout
-	local listHolder = Instance.new("Frame")
-	listHolder.Name = "Rows"
-	listHolder.Size = UDim2.new(0.92, 0, 0.81, 0)
-	listHolder.Position = UDim2.new(0.04, 0, 0.16, 0)
-	listHolder.BackgroundTransparency = 1
-	listHolder.Parent = gui
-
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Vertical
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 12)
-	layout.Parent = listHolder
-
-	local rankColors = {
-		rgb(255, 198, 36), -- #1 Gold
-		rgb(168, 180, 200), -- #2 Silver
-		rgb(218, 128, 62), -- #3 Bronze
-		rgb(66, 168, 255), -- #4..#7 Sky Blue
-		rgb(66, 168, 255),
-		rgb(66, 168, 255),
-		rgb(66, 168, 255),
+	-- 5 chunky crown spires with glowing neon gold orbs on their tips
+	local spireSpecs = {
+		{ x = -2.35, h = 1.55, w = 0.95, orb = 0.62 },
+		{ x = -1.2, h = 2.15, w = 1.0, orb = 0.72 },
+		{ x = 0, h = 2.85, w = 1.2, orb = 0.92 },
+		{ x = 1.2, h = 2.15, w = 1.0, orb = 0.72 },
+		{ x = 2.35, h = 1.55, w = 0.95, orb = 0.62 },
 	}
-
-	for rank = 1, 7 do
-		local row = Instance.new("Frame")
-		row.Name = "Row_" .. rank
-		row.LayoutOrder = rank
-		row.Size = UDim2.new(1, 0, 0, 80)
-		row.BackgroundColor3 = rgb(248, 250, 255)
-		row.BorderSizePixel = 0
-		row.Parent = listHolder
-		addCorner(row, UDim.new(0, 16))
-
-		local rowStroke = Instance.new("UIStroke")
-		rowStroke.Color = rgb(198, 214, 236)
-		rowStroke.Thickness = 3
-		rowStroke.Parent = row
-
-		-- Left rank badge (#1..#7)
-		local badge = Instance.new("Frame")
-		badge.Name = "RankBadge"
-		badge.Size = UDim2.new(0, 74, 0, 58)
-		badge.Position = UDim2.new(0, 12, 0.5, -29)
-		badge.BackgroundColor3 = rankColors[rank]
-		badge.BorderSizePixel = 0
-		badge.Parent = row
-		addCorner(badge, UDim.new(0, 12))
-
-		addOutlinedText(badge, "#" .. rank, rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.fromScale(0.9, 0.85), UDim2.fromScale(0.05, 0.08), 3)
-
-		-- Center placeholder player name
-		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Name = "PlayerName"
-		nameLbl.Size = UDim2.new(0, 260, 1, 0)
-		nameLbl.Position = UDim2.new(0, 102, 0, 0)
-		nameLbl.BackgroundTransparency = 1
-		nameLbl.Font = Enum.Font.GothamBold
-		nameLbl.Text = "---"
-		nameLbl.TextColor3 = rgb(120, 132, 154)
-		nameLbl.TextSize = 32
-		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		nameLbl.Parent = row
-
-		-- Right light-green Money/s plaque
-		local valueBadge = Instance.new("Frame")
-		valueBadge.Name = "ValueBadge"
-		valueBadge.Size = UDim2.new(0, 156, 0, 60)
-		valueBadge.Position = UDim2.new(1, -168, 0.5, -30)
-		valueBadge.BackgroundColor3 = rgb(78, 226, 114)
-		valueBadge.BorderSizePixel = 0
-		valueBadge.Parent = row
-		addCorner(valueBadge, UDim.new(0, 12))
-
-		local valueStroke = Instance.new("UIStroke")
-		valueStroke.Color = rgb(36, 146, 66)
-		valueStroke.Thickness = 3
-		valueStroke.Parent = valueBadge
-
-		local subLbl = Instance.new("TextLabel")
-		subLbl.Size = UDim2.new(0.92, 0, 0.34, 0)
-		subLbl.Position = UDim2.new(0.04, 0, 0.05, 0)
-		subLbl.BackgroundTransparency = 1
-		subLbl.Font = Enum.Font.GothamBold
-		subLbl.Text = "Money/s"
-		subLbl.TextColor3 = rgb(22, 86, 40)
-		subLbl.TextScaled = true
-		subLbl.Parent = valueBadge
-
-		addOutlinedText(valueBadge, "$0", rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.new(0.92, 0, 0.58, 0), UDim2.new(0.04, 0, 0.38, 0), 3)
+	for idx, sp in spireSpecs do
+		makePart(
+			crown,
+			"CrownSpire_" .. idx,
+			Vector3.new(sp.w, sp.h, 1.45),
+			crownOrigin * CFrame.new(sp.x, 0.65 + sp.h / 2, 0),
+			if idx == 3 then crownGoldLight else crownGold,
+			M.SmoothPlastic
+		)
+		local orb = makePart(
+			crown,
+			"CrownOrb_" .. idx,
+			Vector3.new(sp.orb, sp.orb, sp.orb),
+			crownOrigin * CFrame.new(sp.x, 0.65 + sp.h + sp.orb * 0.42, 0),
+			neonGold,
+			M.Neon
+		)
+		orb.Shape = Enum.PartType.Ball
 	end
+
+	-- Colorful candy gems embedded on the front of the crown
+	local gems = {
+		{ x = 0, s = 0.68, c = rgb(255, 62, 92) },
+		{ x = -1.65, s = 0.52, c = rgb(62, 232, 255) },
+		{ x = 1.65, s = 0.52, c = rgb(78, 255, 122) },
+	}
+	for idx, g in gems do
+		local gem = makePart(
+			crown,
+			"CrownGem_" .. idx,
+			Vector3.new(g.s, g.s, 0.34),
+			crownOrigin * CFrame.new(g.x, -0.02, -1.06) * CFrame.Angles(0, 0, math.rad(45)),
+			g.c,
+			M.Neon
+		)
+		gem.CanCollide = false
+	end
+
+	local crownLight = Instance.new("PointLight")
+	crownLight.Color = neonGold
+	crownLight.Brightness = 1.5
+	crownLight.Range = 18
+	crownLight.Parent = crownBase
+
+	for _, desc in crown:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
+	crown.PrimaryPart = crownBase
+	crown.Parent = model
 
 	model.PrimaryPart = panel
 	model.Parent = parent
@@ -1712,10 +1706,10 @@ local function buildSpawnZone()
 	-- Left side of entrance (left cliff -> gate): FuseMachine, SellShop
 	buildFuseMachine(folder, Vector3.new(-98.5, 0, -81.5), faceCourtyard)
 	buildSellShopStall(folder, Vector3.new(-66, 0, -79), faceCourtyard)
-	-- Right side of entrance (gate -> right cliff): PickaxeShop, GroupReward, MostMoneyLeaderboard
+	-- Right side of entrance (gate -> right cliff): PickaxeShop, GroupReward, GlobalLeaderboard
 	buildPickaxeShopStall(folder, Vector3.new(66, 0, -79), faceCourtyard)
 	buildGroupReward(folder, Vector3.new(89.5, 0, -79.5), faceCourtyard)
-	buildMostMoneyLeaderboard(folder, Vector3.new(105.5, 0, -86.0), faceCourtyard)
+	buildGlobalLeaderboard(folder, Vector3.new(105.5, 0, -82.5), Vector3.new(-0.18, 0, 1).Unit)
 end
 
 -- PlotSpawns & TrainingStations ---------------------------------------------------

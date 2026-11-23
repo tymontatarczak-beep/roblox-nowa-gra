@@ -1,5 +1,5 @@
 --!strict
--- Candy-style Sell Shop UI (Gobblers & Eggs tabs, Weight/Value sorting, Select All,
+-- Candy-style Sell Shop UI (Gobblers & Orbs tabs, Weight/Value sorting, Select All,
 -- 4-column 3D ViewportFrame grid, live Total Value & Sell button), proximity pad auto-open/close,
 -- and lightweight client-side animations for the Safe Zone Sell Shop stall.
 local Players = game:GetService("Players")
@@ -344,7 +344,7 @@ function SellShop.Init()
 	end
 
 	local gobblersTabBtn, gobblersTabGrad, gobblersTabLbl = createTabButton("GobblersTab", "Gobblers", 2)
-	local eggsTabBtn, eggsTabGrad, eggsTabLbl = createTabButton("EggsTab", "Eggs", 3)
+	local eggsTabBtn, eggsTabGrad, eggsTabLbl = createTabButton("OrbsTab", "Orbs", 3)
 
 	-- Square red X close button
 	local closeBtn = Instance.new("TextButton")
@@ -899,7 +899,7 @@ function SellShop.Init()
 
 		emptyLabel.Visible = (#filtered == 0)
 		if #filtered == 0 then
-			emptyLabel.Text = if activeTab == "Gobbler" then "No Gobblers in inventory!" else "No Eggs in inventory!"
+			emptyLabel.Text = if activeTab == "Gobbler" then "No Gobblers in inventory!" else "No Orbs in inventory!"
 		end
 
 		for idx, item in filtered do
