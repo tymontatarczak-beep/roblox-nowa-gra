@@ -241,7 +241,7 @@ function CandyNotify.Init()
 	end)
 
 	coreSecuredRemote.OnClientEvent:Connect(function()
-		CandyNotify.Show('✨ <font color="#52FF7A">Orb Secured!</font> Drop it on a pad! 🥚')
+		CandyNotify.Show('✨ <font color="#52FF7A">Orb Secured!</font> Place it on your Plot! 🥚')
 	end)
 end
 

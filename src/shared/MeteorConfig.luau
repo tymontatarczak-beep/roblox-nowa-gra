@@ -2,6 +2,7 @@
 -- ===== EASY TO TWEAK =====
 local DAY_DURATION = 300 -- seconds per in-game day (5 minutes)
 local SHOWER_DURATION = 10 -- seconds for the Meteor Shower event
+local MAX_INCUBATING_ORBS = 15 -- max active orbs per player plot (easy to boost later via Gamepass)
 -- =========================
 
 -- Meteor / zone config (see docs/02-Mechaniki.md, docs/03-Mapa-i-Tagi.md).
@@ -386,6 +387,7 @@ local INCUBATION_ZONE_MULT: { [number]: number } = {
 local MeteorConfig = {
 	DAY_DURATION = DAY_DURATION,
 	SHOWER_DURATION = SHOWER_DURATION,
+	MAX_INCUBATING_ORBS = MAX_INCUBATING_ORBS,
 	Zones = Zones,
 	RarityColors = RARITY_COLORS,
 

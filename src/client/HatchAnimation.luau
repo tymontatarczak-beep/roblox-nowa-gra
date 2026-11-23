@@ -30,7 +30,7 @@ local fxFolder: Folder
 
 local function computeEndScale(sizeLevel: number): number
 	local tSize = math.clamp((sizeLevel - 1) / 999, 0, 1)
-	return 1.8 + 1.6 * (tSize ^ 0.75)
+	return 1.15 + 0.70 * (tSize ^ 0.75)
 end
 
 local function recenterModel(model: Model): number
@@ -368,7 +368,7 @@ local function playHatchSequence(
 		coreModel.Parent = fxFolder
 	end
 
-	local coreCenter = Vector3.new(padPos.X, deckTopY + 0.72 + coreBaseHalfH * endScale, padPos.Z)
+	local coreCenter = Vector3.new(padPos.X, deckTopY + 0.24 + coreBaseHalfH * endScale, padPos.Z)
 
 	local highlight: Highlight? = nil
 	local coreLight: PointLight? = nil
