@@ -23,10 +23,10 @@ local PickaxeBar = require(script.Parent.PickaxeBar)
 
 local MAX_INCUBATING_ORBS = MeteorConfig.MAX_INCUBATING_ORBS or 15
 local PLOT_EDGE_MARGIN = 2.2
-local CLIENT_MIN_ORB_SPACING = 4.0
+local CLIENT_MIN_ORB_SPACING = 3.5
 local MIN_TREADMILL_CLEARANCE = 6.0
-local MAX_PLACE_REACH = 65
-local FALLBACK_PREVIEW_DIST = 5.0
+local NUDGE_RADII = { 1.6, 2.8, 3.8, 4.8 }
+local NUDGE_ANGLES = 12
 local PLACE_ANIM_DURATION = 0.35
 local START_SCALE = 0.78
 local SHOWER_SPEED_MULT = 30
@@ -81,8 +81,6 @@ type PreviewRig = {
 	Model: Model,
 	OuterRing: Part,
 	InnerDisc: Part,
-	GhostOuter: Part,
-	GhostCore: Part,
 	Light: PointLight,
 }
 
@@ -732,13 +730,13 @@ local function createPreviewRig(): PreviewRig
 	outerRing.Shape = Enum.PartType.Cylinder
 	outerRing.Material = Enum.Material.Neon
 	outerRing.Color = PREVIEW_GREEN
-	outerRing.Transparency = 0.28
+	outerRing.Transparency = 0.24
 	outerRing.Anchored = true
 	outerRing.CanCollide = false
 	outerRing.CanQuery = false
 	outerRing.CanTouch = false
 	outerRing.CastShadow = false
-	outerRing.Size = Vector3.new(0.08, 3.2, 3.2)
+	outerRing.Size = Vector3.new(0.08, 3.0, 3.0)
 	outerRing.Parent = model
 
 	local innerDisc = Instance.new("Part")
@@ -752,62 +750,25 @@ local function createPreviewRig(): PreviewRig
 	innerDisc.CanQuery = false
 	innerDisc.CanTouch = false
 	innerDisc.CastShadow = false
-	innerDisc.Size = Vector3.new(0.05, 2.5, 2.5)
+	innerDisc.Size = Vector3.new(0.05, 2.3, 2.3)
 	innerDisc.Parent = model
-
-	local ghostOuter = Instance.new("Part")
-	ghostOuter.Name = "PreviewGhostOuter"
-	ghostOuter.Shape = Enum.PartType.Ball
-	ghostOuter.Material = Enum.Material.Neon
-	ghostOuter.Color = PREVIEW_GREEN
-	ghostOuter.Transparency = 0.62
-	ghostOuter.Anchored = true
-	ghostOuter.CanCollide = false
-	ghostOuter.CanQuery = false
-	ghostOuter.CanTouch = false
-	ghostOuter.CastShadow = false
-	ghostOuter.Size = Vector3.one * 1.65
-	ghostOuter.Parent = model
-
-	local ghostCore = Instance.new("Part")
-	ghostCore.Name = "PreviewGhostCore"
-	ghostCore.Shape = Enum.PartType.Ball
-	ghostCore.Material = Enum.Material.SmoothPlastic
-	ghostCore.Color = Color3.new(1, 1, 1)
-	ghostCore.Transparency = 0.45
-	ghostCore.Anchored = true
-	ghostCore.CanCollide = false
-	ghostCore.CanQuery = false
-	ghostCore.CanTouch = false
-	ghostCore.CastShadow = false
-	ghostCore.Size = Vector3.one * 0.92
-	ghostCore.Parent = model
 
 	local light = Instance.new("PointLight")
 	light.Color = PREVIEW_GREEN
-	light.Brightness = 1.3
-	light.Range = 8
-	light.Parent = ghostOuter
+	light.Brightness = 1.2
+	light.Range = 7.5
+	light.Parent = outerRing
 
 	model.PrimaryPart = outerRing
 	return {
 		Model = model,
 		OuterRing = outerRing,
 		InnerDisc = innerDisc,
-		GhostOuter = ghostOuter,
-		GhostCore = ghostCore,
 		Light = light,
 	}
 end
 
-local function isClientSpotValid(worldPos: Vector3, plot: Model?, base: BasePart?, orbCount: number, maxOrbs: number): boolean
-	if not (plot and base) then
-		return false
-	end
-	if orbCount >= maxOrbs then
-		return false
-	end
-
+local function isSpotFreeOnPlot(worldPos: Vector3, plot: Model, base: BasePart): boolean
 	-- Inside own plot floor bounds (with fence margin)
 	local localPos = base.CFrame:PointToObjectSpace(worldPos)
 	local halfX = base.Size.X * 0.5 - PLOT_EDGE_MARGIN
@@ -816,17 +777,7 @@ local function isClientSpotValid(worldPos: Vector3, plot: Model?, base: BasePart
 		return false
 	end
 
-	-- Within comfortable placement reach of player
-	local character = localPlayer.Character
-	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	if not (hrp and hrp:IsA("BasePart")) then
-		return false
-	end
-	if (Vector3.new(worldPos.X, hrp.Position.Y, worldPos.Z) - hrp.Position).Magnitude > MAX_PLACE_REACH then
-		return false
-	end
-
-	-- Minimum spacing from other orbs on the plot (~4 studs)
+	-- Minimum spacing from other orbs on the plot (~3.5 studs)
 	local orbsFolder = plot:FindFirstChild("IncubatingOrbs")
 	if orbsFolder then
 		for _, child in orbsFolder:GetChildren() do
@@ -863,61 +814,47 @@ local function isClientSpotValid(worldPos: Vector3, plot: Model?, base: BasePart
 	return true
 end
 
-local function buildExcludeList(previewModel: Model): { Instance }
-	local exclude: { Instance } = { ensureFxFolder(), previewModel }
-	if localPlayer.Character then
-		table.insert(exclude, localPlayer.Character)
+local function canPlaceAtFeet(footPos: Vector3, plot: Model?, base: BasePart?, orbCount: number, maxOrbs: number): boolean
+	if not (plot and base) then
+		return false
 	end
-	local plotsFolder = workspace:FindFirstChild("PlotSpawns")
-	if plotsFolder then
-		for _, plot in plotsFolder:GetChildren() do
-			local activeGoobers = plot:FindFirstChild("ActiveGoobers")
-			if activeGoobers then
-				table.insert(exclude, activeGoobers)
-			end
-			local incubatingOrbs = plot:FindFirstChild("IncubatingOrbs")
-			if incubatingOrbs then
-				table.insert(exclude, incubatingOrbs)
+	if orbCount >= maxOrbs then
+		return false
+	end
+
+	-- Must be standing inside own plot floor
+	local localPos = base.CFrame:PointToObjectSpace(footPos)
+	local halfX = base.Size.X * 0.5 - PLOT_EDGE_MARGIN
+	local halfZ = base.Size.Z * 0.5 - PLOT_EDGE_MARGIN
+	if math.abs(localPos.X) > halfX or math.abs(localPos.Z) > halfZ then
+		return false
+	end
+
+	if isSpotFreeOnPlot(footPos, plot, base) then
+		return true
+	end
+
+	-- Mirror server's slight nudge check so ring stays green if a clean spot is right beside the player
+	for _, radius in NUDGE_RADII do
+		for i = 0, NUDGE_ANGLES - 1 do
+			local angle = (i / NUDGE_ANGLES) * (math.pi * 2)
+			local cand = Vector3.new(footPos.X + math.cos(angle) * radius, footPos.Y, footPos.Z + math.sin(angle) * radius)
+			if isSpotFreeOnPlot(cand, plot, base) then
+				return true
 			end
 		end
 	end
-	return exclude
+
+	return false
 end
 
-local function computeFallbackPosition(floorTopY: number): Vector3?
+local function getPlayerFootPosition(floorTopY: number): Vector3?
 	local character = localPlayer.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	if not (hrp and hrp:IsA("BasePart")) then
 		return nil
 	end
-	local look = hrp.CFrame.LookVector
-	local flatLook = Vector3.new(look.X, 0, look.Z)
-	if flatLook.Magnitude < 0.01 then
-		flatLook = Vector3.new(0, 0, -1)
-	else
-		flatLook = flatLook.Unit
-	end
-	local ahead = hrp.Position + flatLook * FALLBACK_PREVIEW_DIST
-	return Vector3.new(ahead.X, floorTopY, ahead.Z)
-end
-
-local function raycastFloorPoint(screenX: number, screenY: number, floorTopY: number, previewModel: Model, useScreenPoint: boolean?): Vector3?
-	local camera = workspace.CurrentCamera
-	if not camera then
-		return nil
-	end
-	local ray = if useScreenPoint
-		then camera:ScreenPointToRay(screenX, screenY)
-		else camera:ViewportPointToRay(screenX, screenY)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = buildExcludeList(previewModel)
-
-	local result = workspace:Raycast(ray.Origin, ray.Direction * 140, params)
-	if result and result.Position.Y <= 2.2 and result.Normal.Y >= 0.5 then
-		return Vector3.new(result.Position.X, floorTopY, result.Position.Z)
-	end
-	return nil
+	return Vector3.new(hrp.Position.X, floorTopY, hrp.Position.Z)
 end
 
 function IncubatorVisuals.Init()
@@ -972,7 +909,6 @@ function IncubatorVisuals.Init()
 	addStroke(capLabel, 2.8, Color3.fromRGB(10, 12, 18))
 
 	local previewRig = createPreviewRig()
-	local lastPreviewPos: Vector3? = nil
 	local lastPlaceClick = 0
 
 	-- Refresh HatchPrompts when Carry Mode toggles
@@ -1007,7 +943,7 @@ function IncubatorVisuals.Init()
 		end
 	end)
 
-	-- Left click / Tap to place held Orb at preview floor position
+	-- Left click / Tap to immediately place held Orb under the player's feet
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if gameProcessed then
 			return
@@ -1028,24 +964,13 @@ function IncubatorVisuals.Init()
 
 		local _plot, base = getOwnPlotAndBase()
 		local floorTopY = if base then (base.Position.Y + base.Size.Y * 0.5) else 0.3
-
-		local targetPos: Vector3? = nil
-		if input.UserInputType == Enum.UserInputType.Touch then
-			targetPos = raycastFloorPoint(input.Position.X, input.Position.Y, floorTopY, previewRig.Model, true)
-				or lastPreviewPos
-				or computeFallbackPosition(floorTopY)
-		else
-			targetPos = lastPreviewPos
-				or raycastFloorPoint(input.Position.X, input.Position.Y, floorTopY, previewRig.Model, true)
-				or computeFallbackPosition(floorTopY)
-		end
-
-		if not targetPos then
+		local footPos = getPlayerFootPosition(floorTopY)
+		if not footPos then
 			return
 		end
 
 		lastPlaceClick = now
-		placeOrbRemote:FireServer(item.Id, targetPos)
+		placeOrbRemote:FireServer(item.Id, footPos)
 	end)
 
 	-- Unified 60 FPS RenderStepped loop for placement preview + all incubating orb animations
@@ -1080,54 +1005,33 @@ function IncubatorVisuals.Init()
 				capStroke.Color = if isFull then PREVIEW_RED else Color3.fromRGB(115, 215, 255)
 			end
 
-			local targetPos: Vector3? = nil
-			local touchOnly = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
-			if not touchOnly then
-				local mouseLoc = UserInputService:GetMouseLocation()
-				targetPos = raycastFloorPoint(mouseLoc.X, mouseLoc.Y, floorTopY, previewRig.Model)
-			end
-			if not targetPos then
-				targetPos = computeFallbackPosition(floorTopY)
-			end
-
-			if targetPos then
-				lastPreviewPos = targetPos
-				local valid = isClientSpotValid(targetPos, ownPlot, ownBase, orbCount, maxOrbs)
+			local footPos = getPlayerFootPosition(floorTopY)
+			if footPos then
+				local valid = canPlaceAtFeet(footPos, ownPlot, ownBase, orbCount, maxOrbs)
 				local color = if valid then PREVIEW_GREEN else PREVIEW_RED
 
 				if previewRig.Model.Parent ~= ensureFxFolder() then
 					previewRig.Model.Parent = ensureFxFolder()
 				end
 
-				local pulse = 1 + 0.05 * math.sin(animClock * 5.2)
-				local bob = math.sin(animClock * 4.0) * 0.14
+				local pulse = 1 + 0.045 * math.sin(animClock * 5.0)
 				local ringY = floorTopY + 0.06
-				local ghostY = floorTopY + 1.05 + bob
 
 				previewRig.OuterRing.Color = color
-				previewRig.OuterRing.Size = Vector3.new(0.08, 3.2 * pulse, 3.2 * pulse)
-				previewRig.OuterRing.CFrame = CFrame.new(targetPos.X, ringY, targetPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
+				previewRig.OuterRing.Size = Vector3.new(0.08, 3.0 * pulse, 3.0 * pulse)
+				previewRig.OuterRing.CFrame = CFrame.new(footPos.X, ringY, footPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
 
 				previewRig.InnerDisc.Color = color
-				previewRig.InnerDisc.Size = Vector3.new(0.05, 2.45 * pulse, 2.45 * pulse)
-				previewRig.InnerDisc.CFrame = CFrame.new(targetPos.X, ringY + 0.02, targetPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
-
-				previewRig.GhostOuter.Color = color
-				previewRig.GhostOuter.Size = Vector3.one * (1.58 * pulse)
-				previewRig.GhostOuter.CFrame = CFrame.new(targetPos.X, ghostY, targetPos.Z)
-
-				previewRig.GhostCore.Color = color:Lerp(Color3.new(1, 1, 1), 0.55)
-				previewRig.GhostCore.CFrame = CFrame.new(targetPos.X, ghostY, targetPos.Z)
+				previewRig.InnerDisc.Size = Vector3.new(0.05, 2.3 * pulse, 2.3 * pulse)
+				previewRig.InnerDisc.CFrame = CFrame.new(footPos.X, ringY + 0.02, footPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
 
 				previewRig.Light.Color = color
 			else
-				lastPreviewPos = nil
 				if previewRig.Model.Parent then
 					previewRig.Model.Parent = nil
 				end
 			end
 		else
-			lastPreviewPos = nil
 			if capsule.Visible then
 				capsule.Visible = false
 			end

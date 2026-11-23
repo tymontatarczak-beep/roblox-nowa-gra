@@ -172,6 +172,38 @@ local function hasCollisionWithOrbsOrTreadmills(worldX: number, worldZ: number, 
 	return false
 end
 
+-- Resolves a clean placement spot at (desiredX, desiredZ) or nudges slightly outward in rings
+-- if the player is standing right next to another orb or treadmill.
+local NUDGE_RADII = { 1.6, 2.8, 3.8, 4.8 }
+local NUDGE_ANGLES = 12
+
+local function resolvePlacementSpot(
+	desiredX: number,
+	desiredZ: number,
+	base: BasePart,
+	orbsFolder: Folder
+): (number?, number?)
+	local floorTopY = base.Position.Y + base.Size.Y * 0.5
+	local exactPos = Vector3.new(desiredX, floorTopY, desiredZ)
+	if isInsidePlotFloor(exactPos, base) and not hasCollisionWithOrbsOrTreadmills(desiredX, desiredZ, orbsFolder) then
+		return desiredX, desiredZ
+	end
+
+	for _, radius in NUDGE_RADII do
+		for i = 0, NUDGE_ANGLES - 1 do
+			local angle = (i / NUDGE_ANGLES) * (math.pi * 2)
+			local candX = desiredX + math.cos(angle) * radius
+			local candZ = desiredZ + math.sin(angle) * radius
+			local candPos = Vector3.new(candX, floorTopY, candZ)
+			if isInsidePlotFloor(candPos, base) and not hasCollisionWithOrbsOrTreadmills(candX, candZ, orbsFolder) then
+				return candX, candZ
+			end
+		end
+	end
+
+	return nil, nil
+end
+
 local function createOrbInstance(
 	orbsFolder: Folder,
 	ownerUserId: number,
@@ -277,17 +309,18 @@ local function handlePlaceOrb(player: Player, orbId: any, worldPos: any, noticeR
 		return
 	end
 
-	if not isInsidePlotFloor(targetPos, base) then
-		sendNoticeThrottled(noticeRemote, player, '🏠 Place Orbs inside your own <font color="#52FF7A">Plot</font>!')
-		return
-	end
-
 	if (Vector3.new(targetPos.X, hrp.Position.Y, targetPos.Z) - hrp.Position).Magnitude > MAX_PLACE_REACH then
 		sendNoticeThrottled(noticeRemote, player, '🏠 Move closer to your <font color="#52FF7A">Plot</font> to place Orbs!')
 		return
 	end
 
-	if hasCollisionWithOrbsOrTreadmills(targetPos.X, targetPos.Z, orbsFolder) then
+	if not isInsidePlotFloor(targetPos, base) then
+		sendNoticeThrottled(noticeRemote, player, '🏠 Stand inside your own <font color="#52FF7A">Plot</font> to place Orbs!')
+		return
+	end
+
+	local placeX, placeZ = resolvePlacementSpot(targetPos.X, targetPos.Z, base, orbsFolder)
+	if not (placeX and placeZ) then
 		sendNoticeThrottled(noticeRemote, player, "⚠️ Too close to another Orb or object!")
 		return
 	end
@@ -308,9 +341,9 @@ local function handlePlaceOrb(player: Player, orbId: any, worldPos: any, noticeR
 		orbsFolder,
 		player.UserId,
 		chosenCore,
-		targetPos.X,
+		placeX,
 		floorTopY,
-		targetPos.Z,
+		placeZ,
 		duration,
 		startTime,
 		nextPlacementToken

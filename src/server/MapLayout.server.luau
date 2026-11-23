@@ -669,126 +669,227 @@ end
 
 -- SpawnZone ------------------------------------------------------------------------
 
--- 1. FuseMachine: blocky sci-fi machine with glowing "?" screen, top pipes, neon visor, side strip & control console
+-- 1. FuseMachine: candy purple-dark 3D machine with 3 top glass/neon capsules, colorful pipes into a central
+-- fusion chamber, spinning 3D mystery orb above roof, outlined "⚗️ FUSE MACHINE" sign, and glowing FuseMachinePad.
 local function buildFuseMachine(parent: Instance, pos: Vector3, faceDir: Vector3)
 	local model = Instance.new("Model")
 	model.Name = "FuseMachine"
 	-- Local -Z = front (toward courtyard), Local +X = viewer's left, Local -X = viewer's right
 	local o = CFrame.lookAt(pos, pos + faceDir)
 
-	local darkBase = rgb(40, 44, 56)
-	local darkBody = rgb(58, 64, 80)
-	local darkPipe = rgb(46, 52, 66)
-	local midTrim = rgb(78, 86, 106)
-	local frontBlue = rgb(88, 198, 255)
-	local bezelBlue = rgb(34, 82, 146)
-	local neonBlue = rgb(62, 214, 255)
-	local screenColor = rgb(218, 248, 255)
+	local darkChassis = rgb(34, 28, 52)
+	local deepPurple = rgb(58, 36, 94)
+	local brightPurple = rgb(134, 56, 218)
+	local candyMagenta = rgb(238, 62, 198)
+	local neonPink = rgb(255, 86, 218)
+	local neonViolet = rgb(196, 76, 255)
+	local neonCyan = rgb(72, 232, 255)
+	local neonLime = rgb(88, 255, 118)
+	local trimDark = rgb(24, 20, 38)
+	local glassTint = rgb(224, 204, 255)
 
-	-- Heavy stepped base & main dark-grey body
-	local base = makePart(model, "Base", Vector3.new(11.6, 1.2, 8.8), o * CFrame.new(0, 0.6, 0.2), darkBase, M.SmoothPlastic)
-	makePart(model, "Body", Vector3.new(10.6, 9.6, 7.6), o * CFrame.new(0, 6.0, 0.4), darkBody, M.SmoothPlastic)
-	makePart(model, "TopCap", Vector3.new(11.0, 0.8, 8.0), o * CFrame.new(0, 11.2, 0.4), midTrim, M.SmoothPlastic)
-	makePart(model, "FootFrontLeft", Vector3.new(2.2, 0.9, 1.8), o * CFrame.new(4.8, 0.45, -3.7), darkBase, M.SmoothPlastic)
-	makePart(model, "FootFrontRight", Vector3.new(2.2, 0.9, 1.8), o * CFrame.new(-4.8, 0.45, -3.7), darkBase, M.SmoothPlastic)
+	-- Stepped heavy dark-purple base & main candy housing
+	local base = makePart(model, "Base", Vector3.new(13.2, 1.3, 9.2), o * CFrame.new(0, 0.65, 0.2), darkChassis, M.SmoothPlastic)
+	makePart(model, "BaseTrim", Vector3.new(13.6, 0.4, 9.6), o * CFrame.new(0, 1.45, 0.2), neonViolet, M.Neon)
+	makePart(model, "Body", Vector3.new(12.2, 8.8, 7.6), o * CFrame.new(0, 6.0, 0.4), deepPurple, M.SmoothPlastic)
+	makePart(model, "TopDeck", Vector3.new(12.8, 0.9, 8.2), o * CFrame.new(0, 10.85, 0.4), darkChassis, M.SmoothPlastic)
+	makePart(model, "TopNeonTrim", Vector3.new(13.0, 0.28, 8.4), o * CFrame.new(0, 11.42, 0.4), candyMagenta, M.Neon)
 
-	-- Thick light-blue front block
-	makePart(model, "FrontBlock", Vector3.new(9.6, 8.6, 2.2), o * CFrame.new(0, 5.8, -4.2), frontBlue, M.SmoothPlastic)
-	makePart(model, "FrontLipBottom", Vector3.new(10.0, 0.7, 2.5), o * CFrame.new(0, 1.35, -4.25), midTrim, M.SmoothPlastic)
-
-	-- Glowing blue visor / lamp overhanging the top front
-	makePart(model, "VisorHood", Vector3.new(9.8, 0.7, 2.8), o * CFrame.new(0, 11.15, -4.1), darkBody, M.SmoothPlastic)
-	local visorLamp = makePart(model, "VisorLamp", Vector3.new(8.8, 0.65, 2.2), o * CFrame.new(0, 10.5, -4.15), neonBlue, M.Neon)
-	visorLamp.CanCollide = false
-
-	-- Curved dark-grey sci-fi pipes arching over the top (two parallel conduits)
-	for _, px in { -2.8, 2.8 } do
-		makePart(model, "PipeRear", Vector3.new(1.1, 2.2, 1.1), o * CFrame.new(px, 12.6, 2.2), darkPipe, M.SmoothPlastic)
-		makePart(model, "PipeElbowRear", Vector3.new(1.15, 1.4, 1.15), o * CFrame.new(px, 13.7, 1.55) * CFrame.Angles(math.rad(45), 0, 0), darkPipe, M.SmoothPlastic)
-		makePart(model, "PipeBridge", Vector3.new(1.1, 1.1, 4.6), o * CFrame.new(px, 14.05, -0.9), darkPipe, M.SmoothPlastic)
-		makePart(model, "PipeElbowFront", Vector3.new(1.15, 1.4, 1.15), o * CFrame.new(px, 13.45, -3.35) * CFrame.Angles(math.rad(-45), 0, 0), darkPipe, M.SmoothPlastic)
-		makePart(model, "PipeNozzle", Vector3.new(1.25, 1.8, 1.25), o * CFrame.new(px, 12.2, -3.95), darkPipe, M.SmoothPlastic)
-		makePart(model, "PipeCollar", Vector3.new(1.5, 0.45, 1.5), o * CFrame.new(px, 11.75, -3.95), midTrim, M.SmoothPlastic)
+	-- Corner candy pillars on front corners
+	for _, sx in { -5.7, 5.7 } do
+		makePart(model, "FrontPillar", Vector3.new(1.3, 9.2, 1.3), o * CFrame.new(sx, 6.0, -3.55), brightPurple, M.SmoothPlastic)
+		local strip = makePart(model, "PillarNeon", Vector3.new(0.32, 8.2, 0.32), o * CFrame.new(sx, 6.0, -4.25), neonPink, M.Neon)
+		strip.CanCollide = false
 	end
 
-	-- Large glowing light-cyan/white front screen with bold dark-blue "?" SurfaceGui
-	makePart(model, "ScreenBezel", Vector3.new(7.4, 6.4, 0.3), o * CFrame.new(0, 5.9, -5.35), bezelBlue, M.SmoothPlastic)
-	local screen = makePart(model, "Screen", Vector3.new(6.6, 5.6, 0.25), o * CFrame.new(0, 5.9, -5.56), screenColor, M.Neon)
+	-- 3 Glass/Neon Capsules on top (Slot 1, Slot 2, Slot 3) + colorful pipes leading into central fusion chamber
+	local capsuleSpecs = {
+		{ x = 3.8, coreCol = neonCyan, pipeCol = neonCyan },
+		{ x = 0.0, coreCol = neonLime, pipeCol = neonLime },
+		{ x = -3.8, coreCol = neonPink, pipeCol = neonPink },
+	}
+	for idx, spec in capsuleSpecs do
+		-- Capsule pedestal & cap
+		makePart(model, "CapBase_" .. idx, Vector3.new(2.5, 0.55, 2.5), o * CFrame.new(spec.x, 11.75, -0.3), trimDark, M.SmoothPlastic)
+		local capRing = makePart(model, "CapRing_" .. idx, Vector3.new(0.24, 2.55, 2.55), o * CFrame.new(spec.x, 12.1, -0.3) * CFrame.Angles(0, 0, math.pi / 2), spec.coreCol, M.Neon)
+		capRing.Shape = Enum.PartType.Cylinder
+		capRing.CanCollide = false
+
+		-- Translucent glass cylinder
+		local glass = makePart(model, "CapsuleGlass_" .. idx, Vector3.new(3.2, 2.2, 2.2), o * CFrame.new(spec.x, 13.7, -0.3) * CFrame.Angles(0, 0, math.pi / 2), glassTint, M.SmoothPlastic)
+		glass.Shape = Enum.PartType.Cylinder
+		glass.Transparency = 0.58
+		glass.Reflectance = 0.15
+
+		-- Glowing inner energy core inside each capsule
+		local innerCore = makePart(model, "CapsuleCore_" .. idx, Vector3.new(1.1, 1.1, 1.1), o * CFrame.new(spec.x, 13.7, -0.3), spec.coreCol, M.Neon)
+		innerCore.Shape = Enum.PartType.Ball
+		innerCore.CanCollide = false
+
+		-- Top dome cap
+		makePart(model, "CapTop_" .. idx, Vector3.new(2.4, 0.55, 2.4), o * CFrame.new(spec.x, 15.5, -0.3), darkChassis, M.SmoothPlastic)
+		local dome = makePart(model, "CapDome_" .. idx, Vector3.new(1.5, 0.5, 1.5), o * CFrame.new(spec.x, 15.9, -0.3), brightPurple, M.SmoothPlastic)
+		dome.Shape = Enum.PartType.Ball
+
+		-- Colorful front pipes dropping from each capsule down into the central fusion chamber
+		makePart(model, "PipeDrop_" .. idx, Vector3.new(0.75, 2.3, 0.75), o * CFrame.new(spec.x, 10.6, -3.55), trimDark, M.SmoothPlastic)
+		local pipeNeon = makePart(model, "PipeNeon_" .. idx, Vector3.new(0.42, 2.1, 0.42), o * CFrame.new(spec.x, 10.6, -3.82), spec.pipeCol, M.Neon)
+		pipeNeon.CanCollide = false
+
+		if math.abs(spec.x) > 0.1 then
+			-- Horizontal feeder pipe into center manifold
+			local midX = spec.x * 0.5
+			local span = math.abs(spec.x)
+			makePart(model, "PipeHoriz_" .. idx, Vector3.new(span + 0.5, 0.7, 0.7), o * CFrame.new(midX, 9.6, -3.55), trimDark, M.SmoothPlastic)
+			local hNeon = makePart(model, "PipeHorizNeon_" .. idx, Vector3.new(span + 0.2, 0.36, 0.36), o * CFrame.new(midX, 9.6, -3.82), spec.pipeCol, M.Neon)
+			hNeon.CanCollide = false
+		end
+	end
+
+	-- Central vertical feed pipe into the Fusion Chamber
+	makePart(model, "CenterFeedPipe", Vector3.new(1.1, 1.4, 0.9), o * CFrame.new(0, 8.85, -3.6), trimDark, M.SmoothPlastic)
+	local feedGlow = makePart(model, "CenterFeedGlow", Vector3.new(0.62, 1.25, 0.45), o * CFrame.new(0, 8.85, -3.92), neonLime, M.Neon)
+	feedGlow.CanCollide = false
+
+	-- Central Fusion Chamber on front face (bezel + dark glowing core + "?" display)
+	makePart(model, "ChamberHousing", Vector3.new(7.6, 6.2, 1.8), o * CFrame.new(0, 5.2, -3.95), darkChassis, M.SmoothPlastic)
+	makePart(model, "ChamberRim", Vector3.new(7.0, 5.6, 0.35), o * CFrame.new(0, 5.2, -4.9), candyMagenta, M.Neon)
+	local chamberScreen = makePart(model, "ChamberScreen", Vector3.new(6.1, 4.7, 0.28), o * CFrame.new(0, 5.2, -5.12), rgb(28, 22, 48), M.SmoothPlastic)
+
+	local chamberLight = Instance.new("PointLight")
+	chamberLight.Color = neonViolet
+	chamberLight.Brightness = 1.6
+	chamberLight.Range = 14
+	chamberLight.Parent = chamberScreen
 
 	local screenGui = Instance.new("SurfaceGui")
 	screenGui.Name = "QuestionScreenGui"
 	screenGui.Face = Enum.NormalId.Front
 	screenGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	screenGui.CanvasSize = Vector2.new(400, 340)
+	screenGui.CanvasSize = Vector2.new(360, 280)
 	screenGui.LightInfluence = 0
-	screenGui.Parent = screen
+	screenGui.Parent = chamberScreen
 
 	local qLabel = Instance.new("TextLabel")
 	qLabel.Size = UDim2.fromScale(1, 1)
 	qLabel.BackgroundTransparency = 1
 	qLabel.Font = Enum.Font.FredokaOne
 	qLabel.Text = "?"
-	qLabel.TextColor3 = rgb(20, 58, 136)
+	qLabel.TextColor3 = rgb(255, 118, 232)
 	qLabel.TextScaled = true
 	qLabel.Parent = screenGui
 
 	local qStroke = Instance.new("UIStroke")
-	qStroke.Color = rgb(10, 32, 86)
-	qStroke.Thickness = 6
+	qStroke.Color = rgb(14, 10, 24)
+	qStroke.Thickness = 7
 	qStroke.LineJoinMode = Enum.LineJoinMode.Round
 	qStroke.Parent = qLabel
 
-	-- Right side (viewer's right = local -X): vertical glowing blue neon strip
-	makePart(model, "SideStripHousing", Vector3.new(0.55, 8.4, 1.4), o * CFrame.new(-5.55, 6.0, -0.6), darkBase, M.SmoothPlastic)
-	local sideStrip = makePart(model, "SideNeonStrip", Vector3.new(0.3, 7.6, 0.7), o * CFrame.new(-5.88, 6.0, -0.6), neonBlue, M.Neon)
-	sideStrip.CanCollide = false
+	-- Rotating 3D Mystery Orb floating above the roof (animated client-side at 60 FPS)
+	local orbModel = Instance.new("Model")
+	orbModel.Name = "RoofMysteryOrb"
+	local orbOrigin = o * CFrame.new(0, 18.2, -0.3)
 
-	-- Left side (viewer's left = local +X): small attached control panel with two thin antennas & colorful buttons/stars
-	makePart(model, "ControlBase", Vector3.new(2.8, 4.4, 4.2), o * CFrame.new(6.65, 2.2, -0.8), darkBody, M.SmoothPlastic)
-	makePart(model, "ControlTrim", Vector3.new(3.0, 0.5, 4.4), o * CFrame.new(6.65, 4.65, -0.8), midTrim, M.SmoothPlastic)
-	makePart(model, "ControlFace", Vector3.new(2.2, 2.8, 0.25), o * CFrame.new(6.65, 2.75, -2.98), darkBase, M.SmoothPlastic)
+	local orbCore = makePart(orbModel, "OrbCore", Vector3.one * 2.5, orbOrigin, neonViolet, M.Neon)
+	orbCore.Shape = Enum.PartType.Ball
+	local orbShell = makePart(orbModel, "OrbShell", Vector3.one * 3.05, orbOrigin, neonPink, M.Neon)
+	orbShell.Shape = Enum.PartType.Ball
+	orbShell.Transparency = 0.62
 
-	-- Two thin antennas with small glowing tips
-	makePart(model, "AntennaTall", Vector3.new(0.18, 3.6, 0.18), o * CFrame.new(6.15, 6.7, -0.2), darkPipe, M.SmoothPlastic)
-	local tipTall = makePart(model, "AntennaTipTall", Vector3.new(0.45, 0.45, 0.45), o * CFrame.new(6.15, 8.6, -0.2), neonBlue, M.Neon)
-	tipTall.Shape = Enum.PartType.Ball
-	tipTall.CanCollide = false
-
-	makePart(model, "AntennaShort", Vector3.new(0.18, 2.4, 0.18), o * CFrame.new(7.15, 6.1, -1.2), darkPipe, M.SmoothPlastic)
-	local tipShort = makePart(model, "AntennaTipShort", Vector3.new(0.42, 0.42, 0.42), o * CFrame.new(7.15, 7.4, -1.2), rgb(255, 224, 68), M.Neon)
-	tipShort.Shape = Enum.PartType.Ball
-	tipShort.CanCollide = false
-
-	-- Colorful buttons & star indicators on the control panel front face
-	local buttonSpecs = {
-		{ x = 6.05, y = 3.55, c = rgb(255, 76, 88) },
-		{ x = 6.65, y = 3.55, c = rgb(255, 218, 56) },
-		{ x = 7.25, y = 3.55, c = rgb(72, 242, 114) },
-		{ x = 6.25, y = 2.65, c = rgb(72, 218, 255) },
-		{ x = 7.05, y = 2.65, c = rgb(255, 118, 218) },
-	}
-	for idx, btn in buttonSpecs do
-		local b = makePart(
-			model,
-			"ControlBtn_" .. idx,
-			Vector3.new(0.42, 0.42, 0.2),
-			o * CFrame.new(btn.x, btn.y, -3.16) * CFrame.Angles(0, 0, if idx > 3 then math.rad(45) else 0),
-			btn.c,
-			M.Neon
-		)
-		b.CanCollide = false
+	-- Orbiting candy energy ring around the mystery orb
+	local ringTilt = CFrame.Angles(math.rad(25), 0, math.rad(-18))
+	local ringRadius = 2.15
+	for i = 0, 7 do
+		local ang = i * (math.pi * 2 / 8)
+		local segCf = orbOrigin * ringTilt * CFrame.new(math.cos(ang) * ringRadius, 0, math.sin(ang) * ringRadius) * CFrame.Angles(0, -ang, 0)
+		local segCol = if i % 2 == 0 then neonCyan else rgb(255, 224, 72)
+		makePart(orbModel, "OrbRingSeg", Vector3.new(0.24, 0.24, 1.85), segCf, segCol, M.Neon)
 	end
 
-	-- Floating BillboardGui above the machine: "Fuse Machine" / "0/3"
-	local anchor = makePart(model, "LabelAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 14.8, -1.0), darkBase, M.SmoothPlastic)
-	anchor.Transparency = 1
-	anchor.CanCollide = false
-	anchor.CanQuery = false
-	anchor.CanTouch = false
+	for _, desc in orbModel:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
+	orbModel.PrimaryPart = orbCore
+	orbModel.Parent = model
 
-	local bb = makeFloatingBillboard(anchor, "FuseBillboard", 2.4, UDim2.fromScale(13, 4.4))
-	addOutlinedText(bb, "Fuse Machine", rgb(110, 224, 255), Enum.Font.FredokaOne, UDim2.fromScale(1, 0.58), UDim2.fromScale(0, 0), 4)
-	addOutlinedText(bb, "0/3", rgb(255, 255, 255), Enum.Font.FredokaOne, UDim2.fromScale(1, 0.42), UDim2.fromScale(0, 0.56), 4)
+	-- Clean outlined floating 3D sign above the rotating mystery orb (NO dark box)
+	local signAnchor = makePart(model, "SignAnchor", Vector3.new(0.5, 0.5, 0.5), o * CFrame.new(0, 21.8, -0.4), darkChassis, M.SmoothPlastic)
+	signAnchor.Transparency = 1
+	signAnchor.CanCollide = false
+	signAnchor.CanQuery = false
+	signAnchor.CanTouch = false
+
+	local bb = makeFloatingBillboard(signAnchor, "FuseBillboard", 0.6, UDim2.fromScale(18.0, 3.8), 210)
+	addOutlinedText(bb, "⚗️ FUSE MACHINE", rgb(255, 128, 245), Enum.Font.FredokaOne, UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 6)
+
+	-- Flat glowing purple-pink trigger pad on the ground in front of the machine (zero Z-fighting)
+	local padCenterCf = o * CFrame.new(0, 0, -7.8)
+	local outerH = 0.14
+	local outerRing = makePart(
+		model,
+		"FuseMachinePadOuter",
+		Vector3.new(outerH, 10.6, 10.6),
+		padCenterCf * CFrame.new(0, 0.04 + outerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		neonViolet,
+		M.Neon
+	)
+	outerRing.Shape = Enum.PartType.Cylinder
+	outerRing.Transparency = 0.12
+	outerRing.CanCollide = false
+	outerRing.CanQuery = false
+	outerRing.CanTouch = false
+
+	local innerH = 0.12
+	local pad = makePart(
+		model,
+		"FuseMachinePad",
+		Vector3.new(innerH, 8.6, 8.6),
+		padCenterCf * CFrame.new(0, 0.10 + innerH / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		neonPink,
+		M.Neon
+	)
+	pad.Shape = Enum.PartType.Cylinder
+	pad.Transparency = 0.26
+	pad.CanCollide = false
+	pad.CanQuery = false
+	pad.CanTouch = false
+
+	local padLight = Instance.new("PointLight")
+	padLight.Color = neonPink
+	padLight.Brightness = 1.65
+	padLight.Range = 14
+	padLight.Parent = pad
+
+	-- Floating purple-pink sparks rising from the pad (default built-in particle, zero rbxassetid)
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Name = "PadSparkles"
+	sparkles.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, neonViolet),
+		ColorSequenceKeypoint.new(0.5, neonPink),
+		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+	})
+	sparkles.LightEmission = 1
+	sparkles.LightInfluence = 0
+	sparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.24),
+		NumberSequenceKeypoint.new(0.6, 0.32),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparkles.Lifetime = NumberRange.new(0.9, 1.55)
+	sparkles.Rate = 14
+	sparkles.Speed = NumberRange.new(1.8, 3.4)
+	sparkles.EmissionDirection = Enum.NormalId.Right -- Cylinder local +X points world +Y after Z=90deg rotation
+	sparkles.SpreadAngle = Vector2.new(20, 20)
+	sparkles.Parent = pad
 
 	model.PrimaryPart = base
 	model.Parent = parent
