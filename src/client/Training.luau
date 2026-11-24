@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local RigPoseController = require(script.Parent.RigPoseController)
+local UISounds = require(script.Parent.UISounds)
 
 local Training = {}
 
@@ -452,6 +453,7 @@ function Training.Init()
 				activeBoostButton = nil
 			end
 			if clicked then
+				UISounds.PlayClick()
 				boostRemote:FireServer()
 			end
 			local outTween = TweenService:Create(
@@ -567,6 +569,7 @@ function Training.Init()
 		end
 		if trainingPlayer == localPlayer then
 			triggerCameraMicroShake(boosted)
+			UISounds.PlayTrainTick()
 		end
 		spawnFloatingGain3D(trainingPlayer, gain, boosted)
 	end)

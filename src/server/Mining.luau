@@ -12,6 +12,7 @@ local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
 local MeteorSpawner = require(script.Parent.MeteorSpawner)
 local RockCarry = require(script.Parent.RockCarry)
+local CoreInventory = require(script.Parent.CoreInventory)
 
 local Mining = {}
 
@@ -89,6 +90,16 @@ local function isAlive(meteor: Model): boolean
 end
 
 local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent, noticeRemote: RemoteEvent)
+	-- Orb inventory capacity: block mining (and thus picking up a new Orb) while full
+	if CoreInventory.IsFull(player, "Core") then
+		local now = os.clock()
+		if now - (lastNotice[player] or 0) > 1.5 then
+			lastNotice[player] = now
+			noticeRemote:FireClient(player, CoreInventory.GetFullMessage("Core"))
+		end
+		return
+	end
+
 	setMiningTarget(player, meteor)
 
 	-- Auto-equip pickaxe and turn toward the meteor on start

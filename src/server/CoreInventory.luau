@@ -38,7 +38,9 @@ export type ClientInventoryItem = {
 	SellPrice: number,
 }
 
-local MAX_ITEMS = 24
+local InventoryConfig = require(Shared:WaitForChild("InventoryConfig"))
+local MAX_GOBBLERS = InventoryConfig.MaxGobblers
+local MAX_ORBS = InventoryConfig.MaxOrbs
 local SAFE_ZONE_POLL_INTERVAL = 0.2
 
 local CoreInventory = {}
@@ -118,6 +120,28 @@ function CoreInventory.GetCount(player: Player): number
 	return #getOrCreateList(player)
 end
 
+function CoreInventory.GetCountByKind(player: Player, kind: ItemKind): number
+	local n = 0
+	for _, item in getOrCreateList(player) do
+		if item.ItemKind == kind then
+			n += 1
+		end
+	end
+	return n
+end
+
+function CoreInventory.IsFull(player: Player, kind: ItemKind): boolean
+	local limit = if kind == "Goober" then MAX_GOBBLERS else MAX_ORBS
+	return CoreInventory.GetCountByKind(player, kind) >= limit
+end
+
+function CoreInventory.GetFullMessage(kind: ItemKind): string
+	if kind == "Goober" then
+		return string.format("🎒 Gobbler inventory full (%d/%d)! Place or sell some Gobblers!", MAX_GOBBLERS, MAX_GOBBLERS)
+	end
+	return string.format("🎒 Orb inventory full (%d/%d)! Place or sell some Orbs!", MAX_ORBS, MAX_ORBS)
+end
+
 function CoreInventory.GetById(player: Player, itemId: string): CoreItem?
 	for _, item in getOrCreateList(player) do
 		if item.Id == itemId then
@@ -129,7 +153,7 @@ end
 
 function CoreInventory.Add(player: Player, zoneIndex: number, meteorId: number, sizeLevel: number): (CoreItem?, string?)
 	local list = getOrCreateList(player)
-	if #list >= MAX_ITEMS then
+	if CoreInventory.IsFull(player, "Core") then
 		return nil, "InventoryFull"
 	end
 
@@ -166,7 +190,7 @@ function CoreInventory.AddGoober(
 	deferReveal: boolean?
 ): (CoreItem?, string?)
 	local list = getOrCreateList(player)
-	if #list >= MAX_ITEMS then
+	if CoreInventory.IsFull(player, "Goober") then
 		return nil, "InventoryFull"
 	end
 
@@ -262,7 +286,7 @@ end
 -- Restores a previously placed Goober back into inventory, preserving its exact Id and stats.
 function CoreInventory.RestoreGoober(player: Player, item: CoreItem): (CoreItem?, string?)
 	local list = getOrCreateList(player)
-	if #list >= MAX_ITEMS then
+	if CoreInventory.IsFull(player, "Goober") then
 		return nil, "InventoryFull"
 	end
 
@@ -327,13 +351,12 @@ local function secureCarriedCore(player: Player)
 	end
 	local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 
-	local list = getOrCreateList(player)
-	if #list >= MAX_ITEMS then
+	if CoreInventory.IsFull(player, "Core") then
 		local now = os.clock()
 		if now - (lastFullNotice[player] or 0) > 2.5 then
 			lastFullNotice[player] = now
 			if noticeRemote then
-				noticeRemote:FireClient(player, '🎒 Bag Full! <font color="#FF6B6B">Hatch an Orb</font> to make room! ✨')
+				noticeRemote:FireClient(player, CoreInventory.GetFullMessage("Core"))
 			end
 		end
 		return

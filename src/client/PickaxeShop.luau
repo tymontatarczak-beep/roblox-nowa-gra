@@ -11,6 +11,7 @@ local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
 local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 local SpeedConfig = require(Shared:WaitForChild("SpeedConfig"))
 local CandyNotify = require(script.Parent.CandyNotify)
+local UISounds = require(script.Parent.UISounds)
 
 local PickaxeShop = {}
 
@@ -82,12 +83,23 @@ end
 type CardRef = {
 	Config: PickaxeConfig.Pickaxe,
 	Root: Frame,
+	CardScale: UIScale,
+	CardStroke: UIStroke,
+	StrokeGrad: UIGradient?,
+	SheenGrad: UIGradient?,
+	BaseStrokeColor: Color3,
+	BaseStrokeThickness: number,
+	ShimmerSpeed: number,
+	FlashOverlay: Frame,
+	ActionHolder: Frame,
+	ActionBevel: Frame,
 	ActionBtn: TextButton,
 	ActionGrad: UIGradient,
 	ActionLabel: TextLabel,
 	ActionBasePos: UDim2,
 	PreviewModel: Model,
 	PreviewCenterOffset: Vector3,
+	PreviewBaseYaw: number,
 	Shaking: boolean,
 }
 
@@ -123,28 +135,83 @@ function PickaxeShop.Init()
 	gui.DisplayOrder = 15
 	gui.Parent = playerGui
 
-	-- Main centered candy window (~72% width, responsive)
-	local window = Instance.new("Frame")
-	window.Name = "ShopWindow"
-	window.AnchorPoint = Vector2.new(0.5, 0.5)
-	window.Position = UDim2.fromScale(0.5, 0.5)
-	window.Size = UDim2.fromScale(0.72, 0.66)
-	window.BackgroundColor3 = rgb(34, 36, 44) -- #22242C
-	window.BorderSizePixel = 0
-	window.ClipsDescendants = true
-	window.Visible = false
-	window.Parent = gui
-	addCorner(window, 22)
-	addBorderStroke(window, 5.5, rgb(14, 16, 22))
+	-- Subtle dark candy backdrop behind the shop window
+	local backdrop = Instance.new("Frame")
+	backdrop.Name = "ShopBackdrop"
+	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.BackgroundColor3 = rgb(14, 10, 28)
+	backdrop.BackgroundTransparency = 1
+	backdrop.BorderSizePixel = 0
+	backdrop.Visible = false
+	backdrop.ZIndex = 1
+	backdrop.Parent = gui
+
+	-- Outer wrapper for drop shadow + scale pop-in animation
+	local windowWrapper = Instance.new("Frame")
+	windowWrapper.Name = "ShopWindowWrapper"
+	windowWrapper.AnchorPoint = Vector2.new(0.5, 0.5)
+	windowWrapper.Position = UDim2.fromScale(0.5, 0.5)
+	windowWrapper.Size = UDim2.fromScale(0.74, 0.68)
+	windowWrapper.BackgroundTransparency = 1
+	windowWrapper.BorderSizePixel = 0
+	windowWrapper.Visible = false
+	windowWrapper.ZIndex = 2
+	windowWrapper.Parent = gui
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(540, 350)
-	sizeConstraint.MaxSize = Vector2.new(1020, 560)
-	sizeConstraint.Parent = window
+	sizeConstraint.MinSize = Vector2.new(560, 370)
+	sizeConstraint.MaxSize = Vector2.new(1060, 590)
+	sizeConstraint.Parent = windowWrapper
 
 	local windowScale = Instance.new("UIScale")
 	windowScale.Scale = 0.01
-	windowScale.Parent = window
+	windowScale.Parent = windowWrapper
+
+	-- Soft candy drop shadow behind window
+	local windowShadow = Instance.new("Frame")
+	windowShadow.Name = "DropShadow"
+	windowShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+	windowShadow.Position = UDim2.new(0.5, 0, 0.5, 10)
+	windowShadow.Size = UDim2.new(1, 14, 1, 14)
+	windowShadow.BackgroundColor3 = rgb(10, 6, 22)
+	windowShadow.BackgroundTransparency = 0.42
+	windowShadow.BorderSizePixel = 0
+	windowShadow.ZIndex = 1
+	windowShadow.Parent = windowWrapper
+	addCorner(windowShadow, 26)
+
+	-- Main centered candy window (~74% width, responsive)
+	local window = Instance.new("Frame")
+	window.Name = "ShopWindow"
+	window.Size = UDim2.fromScale(1, 1)
+	window.BackgroundColor3 = Color3.new(1, 1, 1)
+	window.BorderSizePixel = 0
+	window.ClipsDescendants = true
+	window.ZIndex = 2
+	window.Parent = windowWrapper
+	addCorner(window, 24)
+	addBorderStroke(window, 5.5, rgb(14, 10, 26))
+
+	local windowBgGrad = Instance.new("UIGradient")
+	windowBgGrad.Rotation = 90
+	windowBgGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, rgb(42, 30, 74)),
+		ColorSequenceKeypoint.new(1, rgb(22, 16, 44)),
+	})
+	windowBgGrad.Parent = window
+
+	-- Subtle pastel inner rim glow on the main window
+	local windowInnerRim = Instance.new("Frame")
+	windowInnerRim.Name = "InnerRim"
+	windowInnerRim.AnchorPoint = Vector2.new(0.5, 0.5)
+	windowInnerRim.Position = UDim2.fromScale(0.5, 0.5)
+	windowInnerRim.Size = UDim2.new(1, -6, 1, -6)
+	windowInnerRim.BackgroundTransparency = 1
+	windowInnerRim.ZIndex = 12
+	windowInnerRim.Parent = window
+	addCorner(windowInnerRim, 20)
+	local innerRimStroke = addBorderStroke(windowInnerRim, 2, rgb(255, 182, 255))
+	innerRimStroke.Transparency = 0.72
 
 	-- Top Header Bar (~17% height) with purple-pink gradient and diagonal stripes
 	local header = Instance.new("Frame")
@@ -160,12 +227,24 @@ function PickaxeShop.Init()
 	local headerGrad = Instance.new("UIGradient")
 	headerGrad.Rotation = 0
 	headerGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, rgb(217, 43, 255)), -- #D92BFF
-		ColorSequenceKeypoint.new(1, rgb(255, 61, 200)), -- #FF3DC8
+		ColorSequenceKeypoint.new(0, rgb(186, 48, 255)), -- vibrant candy purple
+		ColorSequenceKeypoint.new(0.55, rgb(255, 62, 198)), -- hot candy pink
+		ColorSequenceKeypoint.new(1, rgb(255, 118, 176)), -- strawberry-pink highlight
 	})
 	headerGrad.Parent = header
 
-	addDiagonalStripes(header, 22, 24, 54, 0.85)
+	addDiagonalStripes(header, 22, 24, 54, 0.84)
+
+	-- Soft glossy top sheen across the header bar
+	local headerGloss = Instance.new("Frame")
+	headerGloss.Name = "HeaderGloss"
+	headerGloss.Position = UDim2.fromOffset(0, 0)
+	headerGloss.Size = UDim2.new(1, 0, 0.42, 0)
+	headerGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	headerGloss.BackgroundTransparency = 0.84
+	headerGloss.BorderSizePixel = 0
+	headerGloss.ZIndex = 2
+	headerGloss.Parent = header
 
 	-- Subtle dark divider at bottom of header
 	local headerDivider = Instance.new("Frame")
@@ -262,6 +341,7 @@ function PickaxeShop.Init()
 		scale.Scale = 1
 		scale.Parent = btn
 		btn.MouseEnter:Connect(function()
+			UISounds.PlayHover()
 			TweenService:Create(scale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
 		end)
 		btn.MouseLeave:Connect(function()
@@ -387,8 +467,8 @@ function PickaxeShop.Init()
 	scrollFrame.ZIndex = 3
 	scrollFrame.Parent = body
 
-	local CARD_GAP = 14
-	local CARD_PAD_X = 6
+	local CARD_GAP = 16
+	local CARD_PAD_X = 10
 	local cardsLayout = Instance.new("UIListLayout")
 	cardsLayout.FillDirection = Enum.FillDirection.Horizontal
 	cardsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -398,34 +478,72 @@ function PickaxeShop.Init()
 
 	local scrollPad = Instance.new("UIPadding")
 	scrollPad.PaddingLeft = UDim.new(0, CARD_PAD_X)
-	scrollPad.PaddingRight = UDim.new(0, CARD_PAD_X + 10)
-	scrollPad.PaddingTop = UDim.new(0, 4)
-	scrollPad.PaddingBottom = UDim.new(0, 14)
+	scrollPad.PaddingRight = UDim.new(0, CARD_PAD_X + 12)
+	scrollPad.PaddingTop = UDim.new(0, 12)
+	scrollPad.PaddingBottom = UDim.new(0, 18)
 	scrollPad.Parent = scrollFrame
 
 	local cardRefs: { CardRef } = {}
+	local cardRefsById: { [string]: CardRef } = {}
+
+	local function playPurchaseFeedback(cardId: string, isNewPurchase: boolean)
+		local ref = cardRefsById[cardId]
+		if not ref then
+			return
+		end
+		if isNewPurchase then
+			UISounds.PlayBuy()
+		else
+			UISounds.PlayEquip()
+		end
+
+		-- Brief celebratory white-gold flash across the card
+		ref.FlashOverlay.BackgroundColor3 = if isNewPurchase then rgb(255, 244, 176) else rgb(172, 248, 255)
+		ref.FlashOverlay.BackgroundTransparency = 0.18
+		ref.FlashOverlay.Visible = true
+		local flashTween = TweenService:Create(
+			ref.FlashOverlay,
+			TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 1 }
+		)
+		flashTween.Completed:Once(function()
+			if ref.FlashOverlay.Parent then
+				ref.FlashOverlay.Visible = false
+			end
+		end)
+		flashTween:Play()
+
+		-- Celebratory card bounce
+		ref.CardScale.Scale = 1.07
+		TweenService:Create(
+			ref.CardScale,
+			TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1.0 }
+		):Play()
+	end
 
 	local function shakeButton(ref: CardRef)
 		if ref.Shaking then
 			return
 		end
 		ref.Shaking = true
+		UISounds.PlayError()
 		local base = ref.ActionBasePos
 		task.spawn(function()
 			local offsets = { -9, 9, -6, 6, -3, 0 }
 			for _, dx in offsets do
-				if not ref.ActionBtn.Parent then
+				if not ref.ActionHolder.Parent then
 					break
 				end
 				TweenService:Create(
-					ref.ActionBtn,
+					ref.ActionHolder,
 					TweenInfo.new(0.045, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 					{ Position = UDim2.new(base.X.Scale, base.X.Offset + dx, base.Y.Scale, base.Y.Offset) }
 				):Play()
 				task.wait(0.045)
 			end
-			if ref.ActionBtn.Parent then
-				ref.ActionBtn.Position = base
+			if ref.ActionHolder.Parent then
+				ref.ActionHolder.Position = base
 			end
 			ref.Shaking = false
 		end)
@@ -441,52 +559,100 @@ function PickaxeShop.Init()
 			local isEquipped = equippedPickaxeId == cfg.Id
 
 			if isEquipped then
-				ref.ActionLabel.Text = "Equipped ✓"
+				ref.ActionLabel.Text = "✓ EQUIPPED"
 				ref.ActionLabel.TextColor3 = Color3.new(1, 1, 1)
 				ref.ActionGrad.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, rgb(66, 212, 255)),
-					ColorSequenceKeypoint.new(1, rgb(255, 206, 52)),
+					ColorSequenceKeypoint.new(0, rgb(64, 224, 255)),
+					ColorSequenceKeypoint.new(1, rgb(255, 202, 48)),
 				})
+				ref.ActionBevel.BackgroundColor3 = rgb(168, 118, 18)
 			elseif isOwned then
-				ref.ActionLabel.Text = "Equip"
+				ref.ActionLabel.Text = "EQUIP"
 				ref.ActionLabel.TextColor3 = Color3.new(1, 1, 1)
 				ref.ActionGrad.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, rgb(76, 248, 108)),
-					ColorSequenceKeypoint.new(1, rgb(28, 182, 62)),
+					ColorSequenceKeypoint.new(0, rgb(74, 212, 255)),
+					ColorSequenceKeypoint.new(1, rgb(28, 126, 242)),
 				})
+				ref.ActionBevel.BackgroundColor3 = rgb(16, 78, 168)
 			elseif cash >= cfg.Price then
-				ref.ActionLabel.Text = PickaxeConfig.FormatCash(cfg.Price)
+				ref.ActionLabel.Text = "BUY • " .. PickaxeConfig.FormatCash(cfg.Price)
 				ref.ActionLabel.TextColor3 = Color3.new(1, 1, 1)
 				ref.ActionGrad.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, rgb(86, 255, 112)),
-					ColorSequenceKeypoint.new(1, rgb(32, 192, 64)),
+					ColorSequenceKeypoint.new(0, rgb(92, 255, 114)),
+					ColorSequenceKeypoint.new(1, rgb(28, 196, 62)),
 				})
+				ref.ActionBevel.BackgroundColor3 = rgb(14, 126, 36)
 			else
 				ref.ActionLabel.Text = PickaxeConfig.FormatCash(cfg.Price)
-				ref.ActionLabel.TextColor3 = rgb(235, 215, 220)
+				ref.ActionLabel.TextColor3 = rgb(244, 224, 232)
 				ref.ActionGrad.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, rgb(156, 82, 92)),
-					ColorSequenceKeypoint.new(1, rgb(104, 52, 62)),
+					ColorSequenceKeypoint.new(0, rgb(166, 86, 108)),
+					ColorSequenceKeypoint.new(1, rgb(112, 52, 72)),
 				})
+				ref.ActionBevel.BackgroundColor3 = rgb(74, 30, 46)
 			end
 		end
 	end
 
-	-- Build the 5 shop cards
+	-- Build the shop cards (Pet Simulator 99 candy card style)
+	local maxMult = math.max(1, PickaxeConfig.MaxStrengthMult)
 	for idx, cfg in PickaxeConfig.ShopList do
 		local style = PickaxeConfig.GetRarityStyle(cfg.Rarity)
+		local isFeatured = cfg.Featured == true
+		local isLegendary = cfg.Rarity == "Legendary"
+		local isCosmic = cfg.Rarity == "Cosmic"
+		local hasAnimatedBorder = isLegendary or isCosmic
+		local baseStrokeThickness = if isCosmic then 5.4 elseif isLegendary then 4.8 else 4.2
+		-- White stroke color when using a UIGradient so the gradient renders at full vibrancy
+		local baseStrokeColor = if hasAnimatedBorder then Color3.new(1, 1, 1) else style.StrokeColor
 
 		local card = Instance.new("Frame")
 		card.Name = "Card_" .. cfg.Id
 		card.LayoutOrder = idx
-		card.Size = UDim2.new(0, 210, 1, -8)
+		card.Size = UDim2.new(0, 210, 1, -12)
 		card.BackgroundColor3 = Color3.new(1, 1, 1)
 		card.BorderSizePixel = 0
 		card.ClipsDescendants = true
 		card.ZIndex = 3
 		card.Parent = scrollFrame
-		addCorner(card, 18)
-		addBorderStroke(card, 4.5, rgb(14, 16, 22))
+		addCorner(card, 20)
+		local cardStroke = addBorderStroke(card, baseStrokeThickness, baseStrokeColor)
+
+		local strokeGrad: UIGradient? = nil
+		local sheenGrad: UIGradient? = nil
+		local shimmerSpeed = 0
+		if hasAnimatedBorder then
+			local grad = Instance.new("UIGradient")
+			grad.Name = "BorderShimmerGradient"
+			grad.Rotation = 35
+			if isCosmic then
+				-- Luminous animated gold border gradient for Cosmic (Candy Pickaxe)
+				grad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(255, 184, 34)),
+					ColorSequenceKeypoint.new(0.26, rgb(255, 232, 96)),
+					ColorSequenceKeypoint.new(0.5, rgb(255, 255, 236)),
+					ColorSequenceKeypoint.new(0.74, rgb(255, 212, 58)),
+					ColorSequenceKeypoint.new(1, rgb(255, 162, 26)),
+				})
+				shimmerSpeed = 128
+			else
+				-- Molten gold-orange shimmer border gradient for Legendary
+				grad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(255, 152, 18)),
+					ColorSequenceKeypoint.new(0.30, rgb(255, 218, 66)),
+					ColorSequenceKeypoint.new(0.5, rgb(255, 252, 212)),
+					ColorSequenceKeypoint.new(0.70, rgb(255, 198, 42)),
+					ColorSequenceKeypoint.new(1, rgb(242, 128, 12)),
+				})
+				shimmerSpeed = 92
+			end
+			grad.Parent = cardStroke
+			strokeGrad = grad
+		end
+
+		local cardScale = Instance.new("UIScale")
+		cardScale.Scale = 1
+		cardScale.Parent = card
 
 		local cardGrad = Instance.new("UIGradient")
 		cardGrad.Rotation = 90
@@ -496,111 +662,278 @@ function PickaxeShop.Init()
 		})
 		cardGrad.Parent = card
 
-		addDiagonalStripes(card, 10, 18, 42, 0.88)
+		addDiagonalStripes(card, 10, 18, 42, 0.87)
 
-		-- Top title: Pickaxe Name
+		if hasAnimatedBorder then
+			-- Subtle sweeping sheen across Legendary & Cosmic cards
+			local shimmerOverlay = Instance.new("Frame")
+			shimmerOverlay.Name = "RarityShimmerOverlay"
+			shimmerOverlay.Size = UDim2.fromScale(1, 1)
+			shimmerOverlay.BackgroundColor3 = if isCosmic then rgb(255, 244, 198) else rgb(255, 248, 214)
+			shimmerOverlay.BackgroundTransparency = 0
+			shimmerOverlay.BorderSizePixel = 0
+			shimmerOverlay.ZIndex = 2
+			shimmerOverlay.Parent = card
+			addCorner(shimmerOverlay, 20)
+
+			local sg = Instance.new("UIGradient")
+			sg.Name = "ShimmerSweep"
+			sg.Rotation = 28
+			sg.Offset = Vector2.new(-1.3, 0)
+			sg.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.38, 1),
+				NumberSequenceKeypoint.new(0.5, if isCosmic then 0.78 else 0.84),
+				NumberSequenceKeypoint.new(0.62, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			sg.Parent = shimmerOverlay
+			sheenGrad = sg
+		end
+
+		-- Soft top sheen on card
+		local cardSheen = Instance.new("Frame")
+		cardSheen.Name = "TopSheen"
+		cardSheen.Position = UDim2.fromOffset(0, 0)
+		cardSheen.Size = UDim2.new(1, 0, 0.24, 0)
+		cardSheen.BackgroundColor3 = Color3.new(1, 1, 1)
+		cardSheen.BackgroundTransparency = 0.86
+		cardSheen.BorderSizePixel = 0
+		cardSheen.ZIndex = 2
+		cardSheen.Parent = card
+
+		-- Top Rarity Pill Badge
+		local rarityPill = Instance.new("Frame")
+		rarityPill.Name = "RarityPill"
+		rarityPill.AnchorPoint = Vector2.new(0.5, 0)
+		rarityPill.Position = UDim2.new(0.5, 0, 0.032, 0)
+		rarityPill.Size = UDim2.new(0.58, 0, 0.082, 0)
+		rarityPill.BackgroundColor3 = style.PillBg
+		rarityPill.BackgroundTransparency = 0.08
+		rarityPill.BorderSizePixel = 0
+		rarityPill.ZIndex = 5
+		rarityPill.Parent = card
+		addCorner(rarityPill, 999)
+		addBorderStroke(rarityPill, 2.8, style.StrokeColor)
+
+		local rarityLbl = Instance.new("TextLabel")
+		rarityLbl.Name = "RarityName"
+		rarityLbl.Size = UDim2.new(0.88, 0, 0.86, 0)
+		rarityLbl.Position = UDim2.new(0.06, 0, 0.07, 0)
+		rarityLbl.BackgroundTransparency = 1
+		rarityLbl.Font = Enum.Font.FredokaOne
+		rarityLbl.Text = string.upper(cfg.Rarity)
+		rarityLbl.TextColor3 = style.PillText
+		rarityLbl.TextScaled = true
+		rarityLbl.ZIndex = 6
+		rarityLbl.Parent = rarityPill
+		addStroke(rarityLbl, 2.4, rgb(12, 10, 20))
+
+		-- Optional Featured / NEW badge (e.g. CandyPickaxe)
+		if cfg.Badge and cfg.Badge ~= "" then
+			local newBadge = Instance.new("Frame")
+			newBadge.Name = "FeaturedBadge"
+			newBadge.AnchorPoint = Vector2.new(1, 0)
+			newBadge.Position = UDim2.new(0.96, 0, 0.024, 0)
+			newBadge.Size = UDim2.new(0.32, 0, 0.082, 0)
+			newBadge.Rotation = 7
+			newBadge.BackgroundColor3 = Color3.new(1, 1, 1)
+			newBadge.BorderSizePixel = 0
+			newBadge.ZIndex = 8
+			newBadge.Parent = card
+			addCorner(newBadge, 999)
+			addBorderStroke(newBadge, 2.6, rgb(18, 12, 26))
+
+			local badgeGrad = Instance.new("UIGradient")
+			badgeGrad.Rotation = 90
+			badgeGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 232, 74)),
+				ColorSequenceKeypoint.new(1, rgb(255, 114, 184)),
+			})
+			badgeGrad.Parent = newBadge
+
+			local badgeLbl = Instance.new("TextLabel")
+			badgeLbl.Size = UDim2.new(0.88, 0, 0.86, 0)
+			badgeLbl.Position = UDim2.new(0.06, 0, 0.07, 0)
+			badgeLbl.BackgroundTransparency = 1
+			badgeLbl.Font = Enum.Font.FredokaOne
+			badgeLbl.Text = "★ " .. cfg.Badge
+			badgeLbl.TextColor3 = Color3.new(1, 1, 1)
+			badgeLbl.TextScaled = true
+			badgeLbl.ZIndex = 9
+			badgeLbl.Parent = newBadge
+			addStroke(badgeLbl, 2.4, rgb(18, 10, 24))
+		end
+
+		-- Pickaxe Name
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Name = "PickaxeName"
 		nameLbl.AnchorPoint = Vector2.new(0.5, 0)
-		nameLbl.Position = UDim2.new(0.5, 0, 0.03, 0)
-		nameLbl.Size = UDim2.new(0.92, 0, 0.11, 0)
+		nameLbl.Position = UDim2.new(0.5, 0, 0.125, 0)
+		nameLbl.Size = UDim2.new(0.92, 0, 0.105, 0)
 		nameLbl.BackgroundTransparency = 1
 		nameLbl.Font = Enum.Font.FredokaOne
 		nameLbl.Text = cfg.Name
 		nameLbl.TextColor3 = Color3.new(1, 1, 1)
 		nameLbl.TextScaled = true
-		nameLbl.ZIndex = 4
+		nameLbl.ZIndex = 5
 		nameLbl.Parent = card
-		addStroke(nameLbl, 3.4, rgb(14, 16, 22))
+		addStroke(nameLbl, 3.4, rgb(14, 12, 24))
 
-		-- Rarity subtitle
-		local rarityLbl = Instance.new("TextLabel")
-		rarityLbl.Name = "RarityName"
-		rarityLbl.AnchorPoint = Vector2.new(0.5, 0)
-		rarityLbl.Position = UDim2.new(0.5, 0, 0.135, 0)
-		rarityLbl.Size = UDim2.new(0.84, 0, 0.075, 0)
-		rarityLbl.BackgroundTransparency = 1
-		rarityLbl.Font = Enum.Font.FredokaOne
-		rarityLbl.Text = cfg.Rarity
-		rarityLbl.TextColor3 = style.Color:Lerp(Color3.new(1, 1, 1), 0.35)
-		rarityLbl.TextScaled = true
-		rarityLbl.ZIndex = 4
-		rarityLbl.Parent = card
-		addStroke(rarityLbl, 2.8, rgb(14, 16, 22))
+		-- Glowing circular candy stage behind the 3D ViewportFrame
+		local stageBg = Instance.new("Frame")
+		stageBg.Name = "PreviewStage"
+		stageBg.AnchorPoint = Vector2.new(0.5, 0.5)
+		stageBg.Position = UDim2.new(0.5, 0, 0.445, 0)
+		stageBg.Size = UDim2.new(0.41, 0, 0.41, 0)
+		stageBg.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		stageBg.BackgroundColor3 = Color3.new(1, 1, 1)
+		stageBg.BackgroundTransparency = if isFeatured then 0.72 else 0.80
+		stageBg.BorderSizePixel = 0
+		stageBg.ZIndex = 3
+		stageBg.Parent = card
+		addCorner(stageBg, 999)
+		local stageStroke = addBorderStroke(stageBg, 3, if isFeatured then rgb(255, 232, 138) else Color3.new(1, 1, 1))
+		stageStroke.Transparency = if isFeatured then 0.28 else 0.55
 
 		-- Middle: Large 3D ViewportFrame with spinning pickaxe
 		local vp = Instance.new("ViewportFrame")
 		vp.Name = "PickaxeViewport"
 		vp.AnchorPoint = Vector2.new(0.5, 0.5)
-		vp.Position = UDim2.new(0.5, 0, 0.44, 0)
-		vp.Size = UDim2.new(0.90, 0, 0.44, 0)
+		vp.Position = UDim2.new(0.5, 0, 0.445, 0)
+		vp.Size = UDim2.new(0.92, 0, 0.44, 0)
 		vp.BackgroundTransparency = 1
-		vp.Ambient = rgb(232, 236, 248)
-		vp.LightColor = rgb(255, 252, 244)
-		vp.LightDirection = Vector3.new(-1, -1, -0.7)
-		vp.ZIndex = 4
+		vp.Ambient = rgb(242, 238, 255)
+		vp.LightColor = rgb(255, 250, 238)
+		vp.LightDirection = Vector3.new(-0.9, -1.0, -0.75)
+		vp.ZIndex = 5
 		vp.Parent = card
-
-		local cam = Instance.new("Camera")
-		cam.FieldOfView = 38
-		cam.CFrame = CFrame.lookAt(Vector3.new(5.2, 0.25, 0.3), Vector3.new(0, 0, 0))
-		cam.Parent = vp
-		vp.CurrentCamera = cam
 
 		local preview = PickaxeModel.CreatePreviewModel(cfg.Id, 1, false)
 		preview.Parent = vp
-		local bbCf = preview:GetBoundingBox()
+		local bbCf, bbSize = preview:GetBoundingBox()
 		local centerOffset = preview:GetPivot():ToObjectSpace(bbCf).Position
-		preview:PivotTo(CFrame.Angles(math.rad(-26), 0, 0) * CFrame.new(-centerOffset))
+		-- Guarantee the full pickaxe silhouette (blades + front crystal) faces the +X camera
+		local previewBaseYaw = if bbSize.X > bbSize.Z * 1.12 then math.rad(90) else 0
+		preview:PivotTo(
+			CFrame.Angles(0, previewBaseYaw, 0)
+				* CFrame.Angles(math.rad(-18), 0, math.rad(8))
+				* CFrame.new(-centerOffset)
+		)
 
-		-- Stat bar (dark gray with black outline): green "x1.5" + white " Strength"
+		-- Auto-frame camera cleanly based on bounding box so every procedural pickaxe pops
+		local radius = math.max(1.4, bbSize.Magnitude * 0.5)
+		local fovDeg = 38
+		local camDist = (radius / math.sin(math.rad(fovDeg * 0.5))) * 0.82
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = fovDeg
+		cam.CFrame = CFrame.lookAt(Vector3.new(camDist, camDist * 0.06, camDist * 0.08), Vector3.new(0, 0, 0))
+		cam.Parent = vp
+		vp.CurrentCamera = cam
+
+		-- Stat box with multiplier + visual power progress bar
 		local statBar = Instance.new("Frame")
 		statBar.Name = "StatBar"
 		statBar.AnchorPoint = Vector2.new(0.5, 0)
-		statBar.Position = UDim2.new(0.5, 0, 0.675, 0)
-		statBar.Size = UDim2.new(0.88, 0, 0.115, 0)
-		statBar.BackgroundColor3 = rgb(36, 40, 52)
+		statBar.Position = UDim2.new(0.5, 0, 0.665, 0)
+		statBar.Size = UDim2.new(0.88, 0, 0.132, 0)
+		statBar.BackgroundColor3 = rgb(24, 20, 42)
+		statBar.BackgroundTransparency = 0.12
 		statBar.BorderSizePixel = 0
-		statBar.ZIndex = 4
+		statBar.ZIndex = 5
 		statBar.Parent = card
-		addCorner(statBar, 10)
-		addBorderStroke(statBar, 3.2, rgb(14, 16, 22))
+		addCorner(statBar, 12)
+		addBorderStroke(statBar, 3.2, rgb(14, 12, 24))
 
 		local statLbl = Instance.new("TextLabel")
 		statLbl.Name = "StatText"
-		statLbl.Size = UDim2.new(0.94, 0, 0.88, 0)
-		statLbl.Position = UDim2.new(0.03, 0, 0.06, 0)
+		statLbl.Size = UDim2.new(0.92, 0, 0.56, 0)
+		statLbl.Position = UDim2.new(0.04, 0, 0.05, 0)
 		statLbl.BackgroundTransparency = 1
 		statLbl.Font = Enum.Font.FredokaOne
 		statLbl.RichText = true
-		statLbl.Text = string.format('<font color="#52FF7A">%s</font> Strength', PickaxeConfig.FormatMult(cfg.StrengthMult))
+		statLbl.Text = string.format('⚡ <font color="#5EFF82">%s</font> Strength', PickaxeConfig.FormatMult(cfg.StrengthMult))
 		statLbl.TextColor3 = Color3.new(1, 1, 1)
 		statLbl.TextScaled = true
-		statLbl.ZIndex = 5
+		statLbl.ZIndex = 6
 		statLbl.Parent = statBar
-		addStroke(statLbl, 2.8, rgb(12, 14, 20))
+		addStroke(statLbl, 2.6, rgb(12, 10, 20))
 
-		-- Bottom action button (large, glossy, black outline)
-		local actionBasePos = UDim2.new(0.5, 0, 0.96, 0)
+		local powerTrack = Instance.new("Frame")
+		powerTrack.Name = "PowerTrack"
+		powerTrack.AnchorPoint = Vector2.new(0.5, 1)
+		powerTrack.Position = UDim2.new(0.5, 0, 0.90, 0)
+		powerTrack.Size = UDim2.new(0.88, 0, 0.24, 0)
+		powerTrack.BackgroundColor3 = rgb(14, 12, 26)
+		powerTrack.BorderSizePixel = 0
+		powerTrack.ClipsDescendants = true
+		powerTrack.ZIndex = 6
+		powerTrack.Parent = statBar
+		addCorner(powerTrack, 999)
+
+		local powerFill = Instance.new("Frame")
+		powerFill.Name = "PowerFill"
+		powerFill.Size = UDim2.fromScale(math.clamp(cfg.StrengthMult / maxMult, 0.14, 1), 1)
+		powerFill.BackgroundColor3 = Color3.new(1, 1, 1)
+		powerFill.BorderSizePixel = 0
+		powerFill.ZIndex = 7
+		powerFill.Parent = powerTrack
+		addCorner(powerFill, 999)
+
+		local powerFillGrad = Instance.new("UIGradient")
+		powerFillGrad.Color = if isFeatured
+			then ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(0, 245, 255)),
+				ColorSequenceKeypoint.new(0.5, rgb(206, 78, 255)),
+				ColorSequenceKeypoint.new(1, rgb(255, 206, 62)),
+			})
+			else ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(64, 245, 126)),
+				ColorSequenceKeypoint.new(1, rgb(255, 218, 66)),
+			})
+		powerFillGrad.Parent = powerFill
+
+		-- Bottom 3D chunky candy action button (with bevel + press animation)
+		local actionBasePos = UDim2.new(0.5, 0, 0.968, 0)
+		local actionHolder = Instance.new("Frame")
+		actionHolder.Name = "ActionHolder"
+		actionHolder.AnchorPoint = Vector2.new(0.5, 1)
+		actionHolder.Position = actionBasePos
+		actionHolder.Size = UDim2.new(0.88, 0, 0.148, 0)
+		actionHolder.BackgroundTransparency = 1
+		actionHolder.BorderSizePixel = 0
+		actionHolder.ZIndex = 5
+		actionHolder.Parent = card
+
+		local actionBevel = Instance.new("Frame")
+		actionBevel.Name = "Bevel"
+		actionBevel.Position = UDim2.fromOffset(0, 4)
+		actionBevel.Size = UDim2.new(1, 0, 1, -4)
+		actionBevel.BackgroundColor3 = rgb(14, 126, 36)
+		actionBevel.BorderSizePixel = 0
+		actionBevel.ZIndex = 5
+		actionBevel.Parent = actionHolder
+		addCorner(actionBevel, 13)
+		addBorderStroke(actionBevel, 3.6, rgb(14, 12, 24))
+
 		local actionBtn = Instance.new("TextButton")
 		actionBtn.Name = "ActionButton"
-		actionBtn.AnchorPoint = Vector2.new(0.5, 1)
-		actionBtn.Position = actionBasePos
-		actionBtn.Size = UDim2.new(0.88, 0, 0.145, 0)
+		actionBtn.Position = UDim2.fromOffset(0, 0)
+		actionBtn.Size = UDim2.new(1, 0, 1, -4)
 		actionBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 		actionBtn.BorderSizePixel = 0
 		actionBtn.AutoButtonColor = false
 		actionBtn.Text = ""
-		actionBtn.ZIndex = 4
-		actionBtn.Parent = card
-		addCorner(actionBtn, 12)
-		addBorderStroke(actionBtn, 3.8, rgb(14, 16, 22))
+		actionBtn.ZIndex = 6
+		actionBtn.Parent = actionHolder
+		addCorner(actionBtn, 13)
+		addBorderStroke(actionBtn, 3.6, rgb(14, 12, 24))
 
 		local actionGrad = Instance.new("UIGradient")
 		actionGrad.Rotation = 90
 		actionGrad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(86, 255, 112)),
-			ColorSequenceKeypoint.new(1, rgb(32, 192, 64)),
+			ColorSequenceKeypoint.new(0, rgb(92, 255, 114)),
+			ColorSequenceKeypoint.new(1, rgb(28, 196, 62)),
 		})
 		actionGrad.Parent = actionBtn
 
@@ -610,47 +943,107 @@ function PickaxeShop.Init()
 		actionGloss.Position = UDim2.new(0.5, 0, 0, 3)
 		actionGloss.Size = UDim2.new(0.90, 0, 0.36, 0)
 		actionGloss.BackgroundColor3 = Color3.new(1, 1, 1)
-		actionGloss.BackgroundTransparency = 0.72
+		actionGloss.BackgroundTransparency = 0.70
 		actionGloss.BorderSizePixel = 0
-		actionGloss.ZIndex = 5
+		actionGloss.ZIndex = 7
 		actionGloss.Parent = actionBtn
 		addCorner(actionGloss, 8)
 
 		local actionLbl = Instance.new("TextLabel")
 		actionLbl.Name = "Label"
-		actionLbl.Size = UDim2.new(0.92, 0, 0.86, 0)
-		actionLbl.Position = UDim2.new(0.04, 0, 0.07, 0)
+		actionLbl.Size = UDim2.new(0.90, 0, 0.84, 0)
+		actionLbl.Position = UDim2.new(0.05, 0, 0.08, 0)
 		actionLbl.BackgroundTransparency = 1
 		actionLbl.Font = Enum.Font.FredokaOne
 		actionLbl.Text = PickaxeConfig.FormatCash(cfg.Price)
 		actionLbl.TextColor3 = Color3.new(1, 1, 1)
 		actionLbl.TextScaled = true
-		actionLbl.ZIndex = 6
+		actionLbl.ZIndex = 8
 		actionLbl.Parent = actionBtn
-		addStroke(actionLbl, 3.2, rgb(14, 16, 22))
+		addStroke(actionLbl, 3.2, rgb(14, 12, 24))
 
 		local actionScale = Instance.new("UIScale")
 		actionScale.Scale = 1
-		actionScale.Parent = actionBtn
+		actionScale.Parent = actionHolder
+
+		-- Purchase flash overlay
+		local flashOverlay = Instance.new("Frame")
+		flashOverlay.Name = "PurchaseFlash"
+		flashOverlay.Size = UDim2.fromScale(1, 1)
+		flashOverlay.BackgroundColor3 = Color3.new(1, 1, 1)
+		flashOverlay.BackgroundTransparency = 1
+		flashOverlay.BorderSizePixel = 0
+		flashOverlay.Visible = false
+		flashOverlay.ZIndex = 12
+		flashOverlay.Parent = card
+		addCorner(flashOverlay, 20)
 
 		local ref: CardRef = {
 			Config = cfg,
 			Root = card,
+			CardScale = cardScale,
+			CardStroke = cardStroke,
+			StrokeGrad = strokeGrad,
+			SheenGrad = sheenGrad,
+			BaseStrokeColor = baseStrokeColor,
+			BaseStrokeThickness = baseStrokeThickness,
+			ShimmerSpeed = shimmerSpeed,
+			FlashOverlay = flashOverlay,
+			ActionHolder = actionHolder,
+			ActionBevel = actionBevel,
 			ActionBtn = actionBtn,
 			ActionGrad = actionGrad,
 			ActionLabel = actionLbl,
 			ActionBasePos = actionBasePos,
 			PreviewModel = preview,
 			PreviewCenterOffset = centerOffset,
+			PreviewBaseYaw = previewBaseYaw,
 			Shaking = false,
 		}
 		table.insert(cardRefs, ref)
+		cardRefsById[cfg.Id] = ref
 
+		-- Smooth card hover pop + highlight
+		card.MouseEnter:Connect(function()
+			UISounds.PlayHover()
+			TweenService:Create(cardScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.035 }):Play()
+			if hasAnimatedBorder then
+				TweenService:Create(cardStroke, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Thickness = baseStrokeThickness + 1.2,
+				}):Play()
+			else
+				TweenService:Create(cardStroke, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Color = Color3.new(1, 1, 1),
+				}):Play()
+			end
+		end)
+		card.MouseLeave:Connect(function()
+			TweenService:Create(cardScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+			if hasAnimatedBorder then
+				TweenService:Create(cardStroke, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Thickness = baseStrokeThickness,
+				}):Play()
+			else
+				TweenService:Create(cardStroke, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Color = baseStrokeColor,
+				}):Play()
+			end
+		end)
+
+		-- Tactile button hover & press-down micro-animations
 		actionBtn.MouseEnter:Connect(function()
+			UISounds.PlayHover()
 			TweenService:Create(actionScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
 		end)
 		actionBtn.MouseLeave:Connect(function()
 			TweenService:Create(actionScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+			TweenService:Create(actionBtn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+		end)
+		actionBtn.MouseButton1Down:Connect(function()
+			TweenService:Create(actionBtn, TweenInfo.new(0.05, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 3) }):Play()
+		end)
+		actionBtn.MouseButton1Up:Connect(function()
+			TweenService:Create(actionBtn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
 		end)
 
 		actionBtn.Activated:Connect(function()
@@ -665,9 +1058,10 @@ function PickaxeShop.Init()
 				CandyNotify.Show(string.format('💸 Need <font color="#FF5A68">%s</font> more Cash!', PickaxeConfig.FormatCash(missing)))
 				return
 			end
-			-- Tactile pop feedback
-			actionScale.Scale = 0.94
-			TweenService:Create(actionScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+			-- Tactile pop feedback + immediate request
+			UISounds.PlayClick()
+			actionScale.Scale = 0.93
+			TweenService:Create(actionScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 			buyOrEquipRemote:FireServer(cfg.Id)
 		end)
 	end
@@ -679,11 +1073,11 @@ function PickaxeShop.Init()
 			return
 		end
 		-- 3.22 cards visible across width -> 3 full cards + clean ~22% peek of the 4th card
-		local cardW = math.max(150, math.floor((availW - CARD_PAD_X * 2 - CARD_GAP * 3) / 3.22))
+		local cardW = math.max(156, math.floor((availW - CARD_PAD_X * 2 - CARD_GAP * 3) / 3.22))
 		for _, ref in cardRefs do
-			ref.Root.Size = UDim2.new(0, cardW, 1, -8)
+			ref.Root.Size = UDim2.new(0, cardW, 1, -12)
 		end
-		local totalW = CARD_PAD_X * 2 + 10 + (#cardRefs * cardW) + (math.max(0, #cardRefs - 1) * CARD_GAP)
+		local totalW = CARD_PAD_X * 2 + 12 + (#cardRefs * cardW) + (math.max(0, #cardRefs - 1) * CARD_GAP)
 		scrollFrame.CanvasSize = UDim2.fromOffset(totalW, 0)
 	end
 	scrollFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateCardSizes)
@@ -1384,6 +1778,7 @@ function PickaxeShop.Init()
 			return
 		end
 		speedShaking = true
+		UISounds.PlayError()
 		task.spawn(function()
 			local offsets = { -9, 9, -6, 6, -3, 0 }
 			for _, dx in offsets do
@@ -1510,6 +1905,7 @@ function PickaxeShop.Init()
 		if speedLevel >= SpeedConfig.MAX_LEVEL then
 			return
 		end
+		UISounds.PlayHover()
 		TweenService:Create(speedBuyScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
 	end)
 	speedBuyBtn.MouseLeave:Connect(function()
@@ -1539,6 +1935,7 @@ function PickaxeShop.Init()
 			CandyNotify.Show(string.format('💸 Need <font color="#FF5A68">%s</font> more Cash!', SpeedConfig.FormatCash(missing)))
 			return
 		end
+		UISounds.PlayClick()
 		speedBuyScale.Scale = 0.95
 		TweenService:Create(speedBuyScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 		buySpeedRemote:FireServer()
@@ -1576,6 +1973,7 @@ function PickaxeShop.Init()
 		if activeTab == "Pickaxes" then
 			return
 		end
+		UISounds.PlayTab()
 		activeTab = "Pickaxes"
 		refreshTabs()
 		updateCardSizes()
@@ -1585,6 +1983,7 @@ function PickaxeShop.Init()
 		if activeTab == "Speed" then
 			return
 		end
+		UISounds.PlayTab()
 		activeTab = "Speed"
 		refreshTabs()
 		refreshSpeedCard()
@@ -1599,18 +1998,26 @@ function PickaxeShop.Init()
 	local isOpen = false
 	local dismissedUntilExit = false
 	local activeTween: Tween? = nil
+	local shopSpinStartTime = os.clock()
 
 	local function openShop()
 		if isOpen then
 			return
 		end
 		isOpen = true
+		shopSpinStartTime = os.clock()
+		UISounds.PlayOpen()
 		if activeTween then
 			activeTween:Cancel()
 		end
 		refreshTabs()
 		refreshAll()
-		window.Visible = true
+		backdrop.Visible = true
+		backdrop.BackgroundTransparency = 1
+		TweenService:Create(backdrop, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.52,
+		}):Play()
+		windowWrapper.Visible = true
 		updateCardSizes()
 		windowScale.Scale = 0.25
 		activeTween = TweenService:Create(
@@ -1629,9 +2036,13 @@ function PickaxeShop.Init()
 			return
 		end
 		isOpen = false
+		UISounds.PlayClose()
 		if activeTween then
 			activeTween:Cancel()
 		end
+		TweenService:Create(backdrop, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			BackgroundTransparency = 1,
+		}):Play()
 		local t = TweenService:Create(
 			windowScale,
 			TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
@@ -1640,13 +2051,15 @@ function PickaxeShop.Init()
 		activeTween = t
 		t.Completed:Once(function(state)
 			if state == Enum.PlaybackState.Completed and not isOpen then
-				window.Visible = false
+				windowWrapper.Visible = false
+				backdrop.Visible = false
 			end
 		end)
 		t:Play()
 	end
 
 	closeBtn.MouseEnter:Connect(function()
+		UISounds.PlayHover()
 		TweenService:Create(closeScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.08 }):Play()
 	end)
 	closeBtn.MouseLeave:Connect(function()
@@ -1656,13 +2069,21 @@ function PickaxeShop.Init()
 		closeShop(true)
 	end)
 
-	-- Sync with server pickaxe state & live Cash
+	-- Sync with server pickaxe state & live Cash (with purchase/equip flash + chime feedback)
+	local hasSyncedOnce = false
 	pickaxeDataUpdatedRemote.OnClientEvent:Connect(function(owned: any, equippedId: any)
+		local prevOwned = ownedPickaxes
+		local prevEquipped = equippedPickaxeId
+		local newlyBoughtId: string? = nil
+
 		if type(owned) == "table" then
 			ownedPickaxes = {}
 			for id, has in owned do
 				if type(id) == "string" and has then
 					ownedPickaxes[id] = true
+					if hasSyncedOnce and not prevOwned[id] then
+						newlyBoughtId = id
+					end
 				end
 			end
 		end
@@ -1670,6 +2091,15 @@ function PickaxeShop.Init()
 			equippedPickaxeId = equippedId
 		end
 		refreshCards()
+
+		if hasSyncedOnce and isOpen then
+			if newlyBoughtId then
+				playPurchaseFeedback(newlyBoughtId, true)
+			elseif equippedPickaxeId ~= prevEquipped then
+				playPurchaseFeedback(equippedPickaxeId, false)
+			end
+		end
+		hasSyncedOnce = true
 	end)
 
 	cashValue.Changed:Connect(refreshAll)
@@ -1682,8 +2112,12 @@ function PickaxeShop.Init()
 		end
 	end)
 	player:GetAttributeChangedSignal("SpeedLevel"):Connect(function()
+		local prevLevel = speedLevel
 		speedLevel = SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
 		refreshSpeedCard()
+		if isOpen and speedLevel > prevLevel then
+			UISounds.PlayBuy()
+		end
 	end)
 
 	-- Request initial sync from server
@@ -1727,16 +2161,26 @@ function PickaxeShop.Init()
 		local elapsed = os.clock() - startTime
 		resolveStallRefs()
 
-		-- 1. Spin 3D previews inside open shop cards
+		-- 1. Spin 3D previews inside open shop cards (gentle float + slow showcase rotation)
 		if isOpen then
 			if activeTab == "Pickaxes" then
+				local spinElapsed = os.clock() - shopSpinStartTime
 				for i, ref in cardRefs do
-					local yaw = elapsed * 1.15 + i * 0.7
+					local yaw = ref.PreviewBaseYaw + spinElapsed * 0.58 + (i - 1) * 0.35
+					local bobY = math.sin(elapsed * 2.2 + i * 0.8) * 0.07
 					ref.PreviewModel:PivotTo(
-						CFrame.Angles(0, yaw, 0)
-							* CFrame.Angles(math.rad(-28), 0, 0)
+						CFrame.new(0, bobY, 0)
+							* CFrame.Angles(0, yaw, 0)
+							* CFrame.Angles(math.rad(-18), 0, math.rad(8))
 							* CFrame.new(-ref.PreviewCenterOffset)
 					)
+					if ref.StrokeGrad then
+						ref.StrokeGrad.Rotation = (elapsed * ref.ShimmerSpeed + i * 45) % 360
+					end
+					if ref.SheenGrad then
+						local sweep = -1.35 + ((elapsed * 0.58 + i * 0.37) % 2.7)
+						ref.SheenGrad.Offset = Vector2.new(sweep, 0)
+					end
 				end
 			else
 				local yaw = elapsed * 1.35

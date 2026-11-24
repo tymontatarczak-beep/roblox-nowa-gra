@@ -1,0 +1,139 @@
+--!strict
+-- Lightweight client-side UI & gameplay sound module.
+-- Uses clean, subtle soft-pop & built-in chime assets with low volume and slight PlaybackSpeed jitter.
+local SoundService = game:GetService("SoundService")
+
+local UISounds = {}
+
+local SOUND_SOFT_POP = "rbxassetid://6895079853"
+local SOUND_HATCH_CRACK = "rbxassetid://6895079853"
+local SOUND_PING = "rbxasset://sounds/electronicpingshort.wav"
+
+local HOVER_COOLDOWN = 0.045
+local lastHoverAt = 0
+
+local soundFolder: Folder? = nil
+
+local function getSoundFolder(): Folder
+	if soundFolder and soundFolder.Parent then
+		return soundFolder
+	end
+	local existing = SoundService:FindFirstChild("UISounds")
+	if existing and existing:IsA("Folder") then
+		soundFolder = existing
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "UISounds"
+	folder.Parent = SoundService
+	soundFolder = folder
+	return folder
+end
+
+local function jitter(basePitch: number, spread: number): number
+	if spread <= 0 then
+		return basePitch
+	end
+	return basePitch + (math.random() * 2 - 1) * spread
+end
+
+local function playOneShot(soundId: string, volume: number, basePitch: number, pitchSpread: number?, maxLifetime: number?)
+	pcall(function()
+		local sound = Instance.new("Sound")
+		sound.SoundId = soundId
+		sound.Volume = volume
+		sound.PlaybackSpeed = jitter(basePitch, pitchSpread or 0.04)
+		sound.Parent = getSoundFolder()
+		sound:Play()
+
+		local cleaned = false
+		local function cleanup()
+			if cleaned then
+				return
+			end
+			cleaned = true
+			if sound.Parent then
+				sound:Destroy()
+			end
+		end
+
+		sound.Ended:Once(cleanup)
+		task.delay(maxLifetime or 1.2, cleanup)
+	end)
+end
+
+-- Very quiet, subtle tick when hovering buttons or cards (throttled to prevent spam)
+function UISounds.PlayHover()
+	local now = os.clock()
+	if (now - lastHoverAt) < HOVER_COOLDOWN then
+		return
+	end
+	lastHoverAt = now
+	playOneShot(SOUND_SOFT_POP, 0.14, 1.32, 0.04, 0.4)
+end
+
+-- Short, soft click for HUD buttons and actions
+function UISounds.PlayClick()
+	playOneShot(SOUND_SOFT_POP, 0.22, 1.05, 0.04, 0.5)
+end
+
+-- Slightly brighter soft click for switching tabs (Pickaxes / Speed, Gobblers / Orbs, etc.)
+function UISounds.PlayTab()
+	playOneShot(SOUND_SOFT_POP, 0.22, 1.15, 0.03, 0.5)
+end
+
+-- Soft pop when opening a window or panel (Shop, Inventory, HUD modals)
+function UISounds.PlayOpen()
+	playOneShot(SOUND_SOFT_POP, 0.25, 1.1, 0.02, 0.5)
+end
+
+-- Slightly lower soft pop when closing a window or panel
+function UISounds.PlayClose()
+	playOneShot(SOUND_SOFT_POP, 0.25, 0.9, 0.02, 0.5)
+end
+
+-- Light, non-fatiguing tick/pop for each Strength training rep (PlaybackSpeed 0.95–1.10)
+function UISounds.PlayTrainTick()
+	playOneShot(SOUND_SOFT_POP, 0.2, 1.025, 0.075, 0.45)
+end
+
+-- Subtle egg crack / pop during hatch shake & burst
+function UISounds.PlayHatchCrack(pitch: number?)
+	playOneShot(SOUND_HATCH_CRACK, 0.22, pitch or 1.25, 0.04, 0.5)
+end
+
+-- Clean, satisfying chime / sparkle when a hatched Gobbler is revealed
+function UISounds.PlayHatchReveal(rarity: string?)
+	playOneShot(SOUND_PING, 0.35, 1.32, 0.02, 0.8)
+	task.delay(0.07, function()
+		playOneShot(SOUND_PING, 0.28, 1.68, 0.02, 0.8)
+	end)
+	if rarity == "Legendary" or rarity == "Cosmic" then
+		task.delay(0.14, function()
+			playOneShot(SOUND_PING, 0.24, 2.02, 0.02, 0.85)
+		end)
+	end
+end
+
+-- Crisp chime when equipping an owned pickaxe / item
+function UISounds.PlayEquip()
+	playOneShot(SOUND_PING, 0.34, 1.16, 0.04, 0.8)
+end
+
+-- Cheerful two-note chime / cash confirmation on purchase or sale
+function UISounds.PlayBuy()
+	playOneShot(SOUND_PING, 0.38, 1.24, 0.03, 0.8)
+	task.delay(0.075, function()
+		playOneShot(SOUND_PING, 0.34, 1.58, 0.03, 0.8)
+	end)
+end
+
+-- Short low buzz when player cannot afford an item or action is rejected
+function UISounds.PlayError()
+	playOneShot(SOUND_PING, 0.30, 0.52, 0.03, 0.6)
+	task.delay(0.08, function()
+		playOneShot(SOUND_PING, 0.26, 0.42, 0.02, 0.6)
+	end)
+end
+
+return UISounds

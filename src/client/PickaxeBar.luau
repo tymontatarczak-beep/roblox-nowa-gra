@@ -75,6 +75,7 @@ local pendingPopInIds: { [string]: boolean } = {}
 local rebuildVisibleSlotsFn: (() -> ())? = nil
 local getSelectedItemFn: (() -> InventoryItem?)? = nil
 local setTooltipLiftFn: ((number) -> ())? = nil
+local selectItemFn: ((string) -> boolean)? = nil
 
 function PickaxeBar.GetSelectedCoreId(): string?
 	return selectedItemId
@@ -91,6 +92,18 @@ function PickaxeBar.SetTooltipLift(offsetPx: number)
 	if setTooltipLiftFn then
 		setTooltipLiftFn(offsetPx)
 	end
+end
+
+-- Used by the Backpack window: select (hold) / deselect an item by Id exactly like a hotbar slot.
+function PickaxeBar.SelectItem(itemId: string): boolean
+	if selectItemFn then
+		return selectItemFn(itemId)
+	end
+	return false
+end
+
+function PickaxeBar.IsItemHidden(itemId: string): boolean
+	return pendingRevealIds[itemId] == true
 end
 
 local function playPopInOnHandle(handle: ItemSlotHandle)
@@ -496,9 +509,13 @@ function PickaxeBar.Init()
 		local model = PickaxeModel.CreatePreviewModel(cfg.Id)
 		model.Parent = viewport
 
-		local bbCFrame = model:GetBoundingBox()
+		local bbCFrame, bbSize = model:GetBoundingBox()
 		local centerOffset = model:GetPivot():ToObjectSpace(bbCFrame).Position
 		model:PivotTo(CFrame.Angles(math.rad(-45), math.rad(-14), 0) * CFrame.new(-centerOffset))
+
+		local radius = math.max(1.4, bbSize.Magnitude * 0.5)
+		local camDist = (radius / math.sin(math.rad(19))) * 0.78
+		camera.CFrame = CFrame.lookAt(Vector3.new(camDist, camDist * 0.03, camDist * 0.04), Vector3.new(0, 0, 0))
 
 		previewModel = model
 	end
@@ -782,6 +799,32 @@ function PickaxeBar.Init()
 	end
 
 	rebuildVisibleSlotsFn = rebuildVisibleSlots
+	selectItemFn = function(itemId: string): boolean
+		if isCarrying() then
+			return false
+		end
+		local found: InventoryItem? = nil
+		for _, it in latestRawItems do
+			if it.Id == itemId then
+				found = it
+				break
+			end
+		end
+		if not found then
+			return false
+		end
+		if selectedItemId == itemId then
+			setSelectedItem(nil, true, nil)
+			return true
+		end
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid:UnequipTools()
+		end
+		setSelectedItem(itemId, true, found.ItemKind)
+		return true
+	end
 	getSelectedItemFn = function(): InventoryItem?
 		if not selectedItemId then
 			return nil

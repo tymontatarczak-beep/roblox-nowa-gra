@@ -12,6 +12,8 @@ export type Pickaxe = {
 	StrengthMult: number,
 	InShop: boolean,
 	World: number,
+	Featured: boolean?,
+	Badge: string?,
 }
 
 export type RarityStyle = {
@@ -19,6 +21,9 @@ export type RarityStyle = {
 	Hex: string,
 	CardTop: Color3,
 	CardBottom: Color3,
+	StrokeColor: Color3,
+	PillBg: Color3,
+	PillText: Color3,
 }
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -27,46 +32,67 @@ end
 
 local RARITY_STYLES: { [Rarity]: RarityStyle } = {
 	Starter = {
-		Color = rgb(218, 174, 118),
-		Hex = "#DAAE76",
-		CardTop = rgb(184, 142, 94),
-		CardBottom = rgb(120, 86, 52),
+		Color = rgb(196, 210, 228),
+		Hex = "#C4D2E4",
+		CardTop = rgb(188, 200, 220),
+		CardBottom = rgb(116, 128, 150),
+		StrokeColor = rgb(214, 226, 244),
+		PillBg = rgb(36, 44, 62),
+		PillText = rgb(232, 242, 255),
 	},
 	Common = {
-		Color = rgb(185, 192, 204),
-		Hex = "#B9C0CC",
-		CardTop = rgb(168, 176, 192),
-		CardBottom = rgb(98, 106, 122),
+		Color = rgb(196, 212, 232),
+		Hex = "#C4D4E8",
+		CardTop = rgb(188, 202, 222),
+		CardBottom = rgb(110, 124, 148),
+		StrokeColor = rgb(216, 230, 248),
+		PillBg = rgb(34, 44, 64),
+		PillText = rgb(236, 244, 255),
 	},
 	Uncommon = {
-		Color = rgb(78, 235, 96),
-		Hex = "#4EEB60",
-		CardTop = rgb(72, 224, 98),
-		CardBottom = rgb(26, 144, 58),
+		Color = rgb(78, 240, 102),
+		Hex = "#4EF066",
+		CardTop = rgb(74, 228, 104),
+		CardBottom = rgb(22, 138, 54),
+		StrokeColor = rgb(118, 255, 138),
+		PillBg = rgb(14, 52, 26),
+		PillText = rgb(146, 255, 162),
 	},
 	Rare = {
-		Color = rgb(58, 175, 255),
-		Hex = "#3AAFFF",
-		CardTop = rgb(58, 176, 255),
-		CardBottom = rgb(22, 96, 212),
+		Color = rgb(58, 184, 255),
+		Hex = "#3AB8FF",
+		CardTop = rgb(56, 182, 255),
+		CardBottom = rgb(18, 88, 208),
+		StrokeColor = rgb(116, 220, 255),
+		PillBg = rgb(14, 38, 78),
+		PillText = rgb(144, 226, 255),
 	},
 	Epic = {
-		Color = rgb(198, 82, 255),
-		Hex = "#C652FF",
-		CardTop = rgb(196, 78, 255),
-		CardBottom = rgb(108, 32, 196),
+		Color = rgb(196, 84, 255),
+		Hex = "#C454FF",
+		CardTop = rgb(186, 72, 255),
+		CardBottom = rgb(94, 24, 182),
+		StrokeColor = rgb(220, 136, 255),
+		PillBg = rgb(44, 16, 76),
+		PillText = rgb(232, 168, 255),
 	},
 	Legendary = {
-		Color = rgb(255, 208, 42),
-		Hex = "#FFD02A",
-		CardTop = rgb(255, 216, 62),
-		CardBottom = rgb(224, 124, 16),
+		Color = rgb(255, 206, 42),
+		Hex = "#FFCE2A",
+		CardTop = rgb(255, 214, 56),
+		CardBottom = rgb(226, 112, 14),
+		StrokeColor = rgb(255, 234, 102),
+		PillBg = rgb(74, 38, 8),
+		PillText = rgb(255, 236, 128),
 	},
 	Cosmic = {
-		Color = rgb(168, 59, 255),
-		Hex = "#A83BFF",
-		CardTop = rgb(212, 107, 255),
-		CardBottom = rgb(91, 23, 184),
+		Color = rgb(255, 108, 216),
+		Hex = "#FF6CD8",
+		CardTop = rgb(255, 92, 198),
+		CardBottom = rgb(134, 36, 222),
+		StrokeColor = rgb(255, 216, 68),
+		PillBg = rgb(62, 16, 76),
+		PillText = rgb(255, 198, 244),
 	},
 }
 
@@ -74,7 +100,7 @@ local List: { Pickaxe } = {
 	{
 		Id = "WoodenPickaxe",
 		Name = "Wooden Pickaxe",
-		Rarity = "Starter",
+		Rarity = "Common",
 		Price = 0,
 		StrengthMult = 1.0,
 		InShop = false,
@@ -101,7 +127,7 @@ local List: { Pickaxe } = {
 	{
 		Id = "AquaPickaxe",
 		Name = "Aqua Pickaxe",
-		Rarity = "Rare",
+		Rarity = "Uncommon",
 		Price = 120000,
 		StrengthMult = 2.5,
 		InShop = true,
@@ -110,7 +136,7 @@ local List: { Pickaxe } = {
 	{
 		Id = "AmethystPickaxe",
 		Name = "Amethyst Pickaxe",
-		Rarity = "Epic",
+		Rarity = "Rare",
 		Price = 850000,
 		StrengthMult = 3.0,
 		InShop = true,
@@ -119,21 +145,36 @@ local List: { Pickaxe } = {
 	{
 		Id = "SolarPickaxe",
 		Name = "Solar Pickaxe",
-		Rarity = "Legendary",
+		Rarity = "Rare",
 		Price = 5000000,
 		StrengthMult = 3.5,
 		InShop = true,
 		World = 1,
+	},
+	{
+		Id = "CandyPickaxe",
+		Name = "Candy Pickaxe",
+		Rarity = "Epic",
+		Price = 25000000,
+		StrengthMult = 4.5,
+		InShop = true,
+		World = 1,
+		Featured = true,
+		Badge = "NEW",
 	},
 }
 
 local ShopList: { Pickaxe } = {}
 local ById: { [string]: Pickaxe } = {}
 local ByName: { [string]: Pickaxe } = {}
+local MaxStrengthMult = 1.0
 
 for _, pickaxe in List do
 	ById[pickaxe.Id] = pickaxe
 	ByName[pickaxe.Name] = pickaxe
+	if pickaxe.StrengthMult > MaxStrengthMult then
+		MaxStrengthMult = pickaxe.StrengthMult
+	end
 	if pickaxe.InShop then
 		table.insert(ShopList, pickaxe)
 	end
@@ -149,6 +190,7 @@ PickaxeConfig.ByName = ByName
 PickaxeConfig.DefaultId = DefaultId
 PickaxeConfig.Default = DefaultId
 PickaxeConfig.RarityStyles = RARITY_STYLES
+PickaxeConfig.MaxStrengthMult = MaxStrengthMult
 
 function PickaxeConfig.Get(idOrName: string?): Pickaxe?
 	if type(idOrName) ~= "string" then

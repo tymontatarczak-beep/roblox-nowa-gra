@@ -25,6 +25,7 @@ local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CandyNotify = require(script.Parent.CandyNotify)
+local UISounds = require(script.Parent.UISounds)
 
 local ActiveGobblersHud = {}
 
@@ -417,6 +418,7 @@ function ActiveGobblersHud.Init()
 		btnScale.Parent = holder
 
 		btn.MouseEnter:Connect(function()
+			UISounds.PlayHover()
 			TweenService:Create(btnScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.07 }):Play()
 		end)
 		btn.MouseLeave:Connect(function()
@@ -542,6 +544,7 @@ function ActiveGobblersHud.Init()
 		collapseScale.Scale = 1
 		collapseScale.Parent = collapseHolder
 		collapseBtn.MouseEnter:Connect(function()
+			UISounds.PlayHover()
 			TweenService:Create(collapseScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.08 }):Play()
 		end)
 		collapseBtn.MouseLeave:Connect(function()
@@ -576,10 +579,12 @@ function ActiveGobblersHud.Init()
 		topBar.Size = UDim2.new(1, 0, 0, 44)
 		topBar.BackgroundColor3 = Color3.new(1, 1, 1)
 		topBar.BorderSizePixel = 0
-		topBar.ZIndex = 6
-		topBar.Parent = mainCard
-		addGradient(topBar, rgb(255, 208, 138), rgb(255, 155, 61), 90) -- #FFD08A -> #FF9B3D
-		addGloss(topBar, 8, 0.72)
+		topBar.ZIndex = 7
+		-- Parented to the wrapper (not the clipped, rounded card) so the header is a sharp rectangle: no UICorner at all.
+		topBar.Parent = wrapper
+		addStroke(topBar, 3, rgb(10, 10, 12), true)
+		-- Subtle warm orange (#E09145) -> peach (#F7C88B), slightly diagonal
+		addGradient(topBar, rgb(224, 145, 69), rgb(247, 200, 139), 12)
 
 		local topDivider = Instance.new("Frame")
 		topDivider.Name = "Divider"
@@ -751,6 +756,7 @@ function ActiveGobblersHud.Init()
 			return
 		end
 		plusShaking = true
+		UISounds.PlayError()
 		task.spawn(function()
 			local offsets = { -6, 6, -4, 4, -2, 0 }
 			for _, dx in offsets do
@@ -833,6 +839,7 @@ function ActiveGobblersHud.Init()
 	equipBestScale.Parent = equipBestHolder
 
 	equipBestBtn.MouseEnter:Connect(function()
+		UISounds.PlayHover()
 		TweenService:Create(equipBestScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
 	end)
 	equipBestBtn.MouseLeave:Connect(function()
@@ -846,6 +853,7 @@ function ActiveGobblersHud.Init()
 		TweenService:Create(equipBestBtn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
 	end)
 	equipBestBtn.Activated:Connect(function()
+		UISounds.PlayClick()
 		equipBestScale.Scale = 0.94
 		TweenService:Create(equipBestScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 		equipBestRemote:FireServer()
@@ -941,6 +949,9 @@ function ActiveGobblersHud.Init()
 	growAllScale.Scale = 1
 	growAllScale.Parent = growAllHolder
 
+	growAllBtn.MouseEnter:Connect(function()
+		UISounds.PlayHover()
+	end)
 	growAllBtn.MouseButton1Down:Connect(function()
 		growAllBtn.Position = UDim2.fromOffset(0, 2)
 	end)
@@ -951,6 +962,7 @@ function ActiveGobblersHud.Init()
 		growAllBtn.Position = UDim2.fromOffset(0, 0)
 	end)
 	growAllBtn.Activated:Connect(function()
+		UISounds.PlayClick()
 		growAllScale.Scale = 0.92
 		TweenService:Create(growAllScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 		CandyNotify.Show('✨ <font color="#FFE45E">Grow All Orbs (Robux)</font> — Coming Soon!')
@@ -1078,15 +1090,19 @@ function ActiveGobblersHud.Init()
 	end
 
 	gobblersToggleBtn.Activated:Connect(function()
+		UISounds.PlayClick()
 		setActivePanel("Gobblers")
 	end)
 	orbsToggleBtn.Activated:Connect(function()
+		UISounds.PlayClick()
 		setActivePanel("Orbs")
 	end)
 	gobblersShell.CollapseBtn.Activated:Connect(function()
+		UISounds.PlayClose()
 		setActivePanel("None")
 	end)
 	orbsShell.CollapseBtn.Activated:Connect(function()
+		UISounds.PlayClose()
 		setActivePanel("None")
 	end)
 

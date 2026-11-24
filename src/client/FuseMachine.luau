@@ -13,6 +13,7 @@ local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
+local UISounds = require(script.Parent.UISounds)
 
 type InventoryItem = {
 	Id: string,
@@ -1292,6 +1293,7 @@ function FuseMachine.Init()
 			table.insert(ids, id)
 		end
 
+		UISounds.PlayClick()
 		resetResultDisplay()
 		closePicker()
 		isFusing = true
@@ -1329,6 +1331,7 @@ function FuseMachine.Init()
 			return
 		end
 		isOpen = true
+		UISounds.PlayOpen()
 		window.Visible = true
 		closePicker()
 		refreshAllUI()
@@ -1354,6 +1357,7 @@ function FuseMachine.Init()
 			return
 		end
 		isOpen = false
+		UISounds.PlayClose()
 		closePicker()
 
 		if activeOpenTween then
@@ -1374,6 +1378,7 @@ function FuseMachine.Init()
 	end
 
 	closeBtn.MouseEnter:Connect(function()
+		UISounds.PlayHover()
 		TweenService:Create(closeScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.08 }):Play()
 	end)
 	closeBtn.MouseLeave:Connect(function()

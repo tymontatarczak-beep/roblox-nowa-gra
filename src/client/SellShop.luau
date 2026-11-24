@@ -12,6 +12,7 @@ local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
+local UISounds = require(script.Parent.UISounds)
 
 type SellInventoryItem = {
 	Id: string,
@@ -1037,6 +1038,7 @@ function SellShop.Init()
 		if activeTab == "Gobbler" then
 			return
 		end
+		UISounds.PlayTab()
 		activeTab = "Gobbler"
 		table.clear(selectedIds)
 		rebuildGrid()
@@ -1046,12 +1048,14 @@ function SellShop.Init()
 		if activeTab == "Egg" then
 			return
 		end
+		UISounds.PlayTab()
 		activeTab = "Egg"
 		table.clear(selectedIds)
 		rebuildGrid()
 	end)
 
 	weightBtn.Activated:Connect(function()
+		UISounds.PlayClick()
 		if sortField == "Weight" then
 			sortDescending = not sortDescending
 		else
@@ -1062,6 +1066,7 @@ function SellShop.Init()
 	end)
 
 	valueBtn.Activated:Connect(function()
+		UISounds.PlayClick()
 		if sortField == "Value" then
 			sortDescending = not sortDescending
 		else
@@ -1075,6 +1080,7 @@ function SellShop.Init()
 		if #cardEntries == 0 then
 			return
 		end
+		UISounds.PlayClick()
 		local allSelected = selectedCount == #cardEntries
 		table.clear(selectedIds)
 		if not allSelected then
@@ -1087,6 +1093,7 @@ function SellShop.Init()
 
 	sellBtn.MouseEnter:Connect(function()
 		if selectedCount > 0 then
+			UISounds.PlayHover()
 			TweenService:Create(sellScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
 		end
 	end)
@@ -1108,6 +1115,7 @@ function SellShop.Init()
 			return
 		end
 
+		UISounds.PlayBuy()
 		sellScale.Scale = 0.94
 		TweenService:Create(sellScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 
@@ -1128,6 +1136,7 @@ function SellShop.Init()
 			return
 		end
 		isOpen = true
+		UISounds.PlayOpen()
 		if activeTween then
 			activeTween:Cancel()
 		end
@@ -1151,6 +1160,7 @@ function SellShop.Init()
 			return
 		end
 		isOpen = false
+		UISounds.PlayClose()
 		if activeTween then
 			activeTween:Cancel()
 		end
@@ -1169,6 +1179,7 @@ function SellShop.Init()
 	end
 
 	closeBtn.MouseEnter:Connect(function()
+		UISounds.PlayHover()
 		TweenService:Create(closeScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.08 }):Play()
 	end)
 	closeBtn.MouseLeave:Connect(function()

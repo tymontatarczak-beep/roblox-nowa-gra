@@ -1,5 +1,5 @@
 --!strict
--- Shared candy 3D pickaxe model builder (8-16 parts per pickaxe, SmoothPlastic + Neon).
+-- Shared 100% procedural Luau 3D pickaxe model builder (all pickaxes built purely in code via Rojo).
 -- Works as equippable Tool in player's hand, in ViewportFrames (shop & hotbar), and as world display props.
 local PickaxeConfig = require(script.Parent.PickaxeConfig)
 
@@ -24,6 +24,7 @@ type EffectSpec = {
 	LightRange: number?,
 	SparkleColor: Color3?,
 	SparkleRate: number?,
+	ClassicSparklesColor: Color3?,
 }
 
 type BuilderResult = {
@@ -263,6 +264,85 @@ local function buildSolar(): BuilderResult
 	}
 end
 
+-- 7. CandyPickaxe (Cosmic - $25M) - candy-cane striped shaft with gold rings, massive pink-magenta-sky blades,
+-- bright turquoise neon edges, glowing central candy crystal, PointLight & Sparkles
+local function buildCandy(): BuilderResult
+	local parts: { PartSpec } = {}
+	local candyWhite = rgb(255, 248, 255)
+	local candyPink = rgb(255, 102, 196)
+	local candyStripePink = rgb(255, 78, 172)
+	local candyMagenta = rgb(214, 54, 232)
+	local candySky = rgb(94, 188, 255)
+	local neonTurquoise = rgb(0, 245, 255)
+	local crystalHighlight = rgb(255, 224, 252)
+	local goldBright = rgb(255, 206, 52)
+	local goldDeep = rgb(236, 162, 24)
+
+	-- Gold rings & pommel at bottom of candy-cane shaft
+	addPart(parts, "PommelGold", Vector3.new(0.42, 0.22, 0.42), CFrame.new(0, -1.28, 0) * CFrame.Angles(0, math.rad(45), 0), goldBright, M.SmoothPlastic)
+	addPart(parts, "PommelGem", Vector3.new(0.24, 0.24, 0.24), CFrame.new(0, -1.42, 0), neonTurquoise, M.Neon, Enum.PartType.Ball)
+	addPart(parts, "GoldRingBottom", Vector3.new(0.36, 0.14, 0.36), CFrame.new(0, -1.10, 0), goldDeep, M.SmoothPlastic)
+
+	-- White-and-pink candy-cane stripes wrapping the handle
+	local stripeYs = { -0.84, -0.44, -0.04, 0.36, 0.72 }
+	for idx, y in stripeYs do
+		addPart(
+			parts,
+			"CandyStripe_" .. tostring(idx),
+			Vector3.new(0.295, 0.19, 0.295),
+			CFrame.new(0, y, 0) * CFrame.Angles(math.rad(12), 0, math.rad(8)),
+			candyStripePink,
+			M.SmoothPlastic
+		)
+	end
+
+	-- Gold collar rings at top of shaft
+	addPart(parts, "GoldCollar", Vector3.new(0.46, 0.22, 0.46), CFrame.new(0, 0.96, 0), goldBright, M.SmoothPlastic)
+	addPart(parts, "GoldRingTop", Vector3.new(0.52, 0.12, 0.52), CFrame.new(0, 1.10, 0), goldDeep, M.SmoothPlastic)
+
+	-- Massive central head with gold bezel & glowing turquoise/pink candy crystal
+	addPart(parts, "HeadCenter", Vector3.new(0.56, 0.56, 0.64), CFrame.new(0, 1.32, 0), candyMagenta, M.SmoothPlastic)
+	addPart(parts, "HeadGoldBezel", Vector3.new(0.60, 0.44, 0.44), CFrame.new(0, 1.32, 0) * CFrame.Angles(math.rad(45), 0, 0), goldBright, M.SmoothPlastic)
+	addPart(parts, "CandyCrystalCore", Vector3.new(0.68, 0.34, 0.34), CFrame.new(0, 1.32, 0) * CFrame.Angles(math.rad(45), 0, 0), neonTurquoise, M.Neon)
+	addPart(parts, "CandyGemHighlight", Vector3.new(0.72, 0.16, 0.16), CFrame.new(0, 1.32, 0) * CFrame.Angles(math.rad(45), 0, 0), crystalHighlight, M.Neon)
+
+	-- Candy crest on top of head
+	addPart(parts, "CandyCrownBase", Vector3.new(0.32, 0.32, 0.44), CFrame.new(0, 1.66, 0), candyPink, M.SmoothPlastic)
+	addPart(parts, "CandyCrownTip", Vector3.new(0.22, 0.28, 0.22), CFrame.new(0, 1.86, 0) * CFrame.Angles(0, math.rad(45), 0), neonTurquoise, M.Neon)
+
+	-- Wider, more massive curved blades: candy pink -> magenta -> sky-blue gradient + neon turquoise tips
+	addPart(parts, "BladeFrontInner", Vector3.new(0.46, 0.52, 0.56), CFrame.new(0, 1.28, -0.54) * CFrame.Angles(math.rad(-10), 0, 0), candyPink, M.SmoothPlastic)
+	addPart(parts, "BladeBackInner", Vector3.new(0.46, 0.52, 0.56), CFrame.new(0, 1.28, 0.54) * CFrame.Angles(math.rad(10), 0, 0), candyPink, M.SmoothPlastic)
+
+	addPart(parts, "BladeFrontMid", Vector3.new(0.40, 0.44, 0.56), CFrame.new(0, 1.02, -1.04) * CFrame.Angles(math.rad(-22), 0, 0), candyMagenta, M.SmoothPlastic)
+	addPart(parts, "BladeBackMid", Vector3.new(0.40, 0.44, 0.56), CFrame.new(0, 1.02, 1.04) * CFrame.Angles(math.rad(22), 0, 0), candyMagenta, M.SmoothPlastic)
+
+	addPart(parts, "BladeFrontOuter", Vector3.new(0.32, 0.34, 0.48), CFrame.new(0, 0.68, -1.44) * CFrame.Angles(math.rad(-35), 0, 0), candySky, M.SmoothPlastic)
+	addPart(parts, "BladeBackOuter", Vector3.new(0.32, 0.34, 0.48), CFrame.new(0, 0.68, 1.44) * CFrame.Angles(math.rad(35), 0, 0), candySky, M.SmoothPlastic)
+
+	addPart(parts, "BladeFrontTip", Vector3.new(0.24, 0.26, 0.40), CFrame.new(0, 0.38, -1.72) * CFrame.Angles(math.rad(-46), 0, 0), neonTurquoise, M.Neon)
+	addPart(parts, "BladeBackTip", Vector3.new(0.24, 0.26, 0.40), CFrame.new(0, 0.38, 1.72) * CFrame.Angles(math.rad(46), 0, 0), neonTurquoise, M.Neon)
+
+	-- Bright turquoise neon edges along both blades
+	addPart(parts, "NeonEdgeFrontInner", Vector3.new(0.16, 0.14, 0.60), CFrame.new(0, 1.50, -0.58) * CFrame.Angles(math.rad(-12), 0, 0), neonTurquoise, M.Neon)
+	addPart(parts, "NeonEdgeBackInner", Vector3.new(0.16, 0.14, 0.60), CFrame.new(0, 1.50, 0.58) * CFrame.Angles(math.rad(12), 0, 0), neonTurquoise, M.Neon)
+	addPart(parts, "NeonEdgeFrontOuter", Vector3.new(0.14, 0.14, 0.60), CFrame.new(0, 1.18, -1.12) * CFrame.Angles(math.rad(-26), 0, 0), neonTurquoise, M.Neon)
+	addPart(parts, "NeonEdgeBackOuter", Vector3.new(0.14, 0.14, 0.60), CFrame.new(0, 1.18, 1.12) * CFrame.Angles(math.rad(26), 0, 0), neonTurquoise, M.Neon)
+
+	return {
+		HandleColor = candyWhite,
+		Parts = parts,
+		Effects = {
+			LightColor = neonTurquoise,
+			LightBrightness = 2.2,
+			LightRange = 12,
+			SparkleColor = candyPink,
+			SparkleRate = 14,
+			ClassicSparklesColor = neonTurquoise,
+		},
+	}
+end
+
 local BUILDERS: { [string]: () -> BuilderResult } = {
 	WoodenPickaxe = buildWooden,
 	StonePickaxe = buildStone,
@@ -270,6 +350,7 @@ local BUILDERS: { [string]: () -> BuilderResult } = {
 	AquaPickaxe = buildAqua,
 	AmethystPickaxe = buildAmethyst,
 	SolarPickaxe = buildSolar,
+	CandyPickaxe = buildCandy,
 }
 
 local function makePart(
@@ -340,6 +421,64 @@ local function attachEffects(host: BasePart, effects: EffectSpec?, scale: number
 		emitter.SpreadAngle = Vector2.new(180, 180)
 		emitter.Parent = host
 	end
+	if effects.ClassicSparklesColor then
+		local sparkles = Instance.new("Sparkles")
+		sparkles.Name = "CandySparkles"
+		sparkles.SparkleColor = effects.ClassicSparklesColor
+		sparkles.Parent = host
+	end
+end
+
+local CANDY_TRAIL_PINK = rgb(255, 102, 196)
+local CANDY_TRAIL_MAGENTA = rgb(214, 54, 232)
+local CANDY_TRAIL_TURQUOISE = rgb(0, 245, 255)
+
+-- Attaches a short, vivid swing Trail to the pickaxe head (enabled only during active swings).
+local function attachSwingTrail(handle: BasePart, scale: number, pickaxeId: string)
+	local isCandy = pickaxeId == "CandyPickaxe"
+	local cfg = PickaxeConfig.GetOrDefault(pickaxeId)
+	local rarityColor = PickaxeConfig.GetRarityColor(cfg.Rarity)
+
+	local attTop = Instance.new("Attachment")
+	attTop.Name = "TrailAttachmentTop"
+	attTop.Position = Vector3.new(0, 1.38 * scale, (if isCandy then -1.72 else -1.42) * scale)
+	attTop.Parent = handle
+
+	local attBottom = Instance.new("Attachment")
+	attBottom.Name = "TrailAttachmentBottom"
+	attBottom.Position = Vector3.new(0, 0.96 * scale, -0.42 * scale)
+	attBottom.Parent = handle
+
+	local trail = Instance.new("Trail")
+	trail.Name = "SwingTrail"
+	trail.Attachment0 = attTop
+	trail.Attachment1 = attBottom
+	trail.Enabled = false
+	trail.FaceCamera = true
+	trail.Lifetime = 0.18
+	trail.MinLength = 0.05
+	trail.LightEmission = 0.85
+	trail.LightInfluence = 0.1
+	trail.Color = if isCandy
+		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, CANDY_TRAIL_PINK),
+			ColorSequenceKeypoint.new(0.5, CANDY_TRAIL_MAGENTA),
+			ColorSequenceKeypoint.new(1, CANDY_TRAIL_TURQUOISE),
+		})
+		else ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rarityColor),
+			ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+		})
+	trail.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0.65, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	trail.WidthScale = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(1, 0.08),
+	})
+	trail.Parent = handle
 end
 
 local function populateParts(
@@ -363,7 +502,7 @@ local function populateParts(
 		part.CFrame = handle.CFrame * scaleCFrame(spec.CFrame, scale)
 		part.Parent = container
 
-		if spec.Name == "HeadCenter" then
+		if spec.Name == "CandyCrystalCore" or (spec.Name == "HeadCenter" and effectHost == handle) then
 			effectHost = part
 		end
 
@@ -377,6 +516,10 @@ local function populateParts(
 
 	if withEffects then
 		attachEffects(effectHost, result.Effects, scale)
+	end
+
+	if not anchored then
+		attachSwingTrail(handle, scale, cfg.Id)
 	end
 
 	return handle
@@ -393,7 +536,8 @@ function PickaxeModel.CreateTool(idOrName: string): Tool
 	tool.RequiresHandle = true
 	tool:SetAttribute("PickaxeId", cfg.Id)
 	-- Grip holds the lower shaft vertically with a slight forward tilt, front blade (-Z) aimed at the target
-	tool.Grip = CFrame.new(0, -0.78, 0) * CFrame.Angles(math.rad(12), 0, 0)
+	local gripY = if cfg.Id == "CandyPickaxe" then -0.84 else -0.78
+	tool.Grip = CFrame.new(0, gripY, 0) * CFrame.Angles(math.rad(12), 0, 0)
 	populateParts(tool, cfg.Id, false, 1, true)
 	return tool
 end

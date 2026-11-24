@@ -4,7 +4,6 @@
 --   Ground / biome floors: Y = 0.0  (non-overlapping checkerboard tiles)
 --   Boundary / zone lines: Y = 0.15 (SafeLine, SafeZoneStrip, EntranceStrip, EdgeGlow, Void rings, TrainingPads)
 --   Plot bases (1..6):     Y = 0.30
---   SpawnLocation:         Y = 0.40
 --   Shop glows:            Y = 0.20 (flat neon circles under shops & GroupReward)
 -- The whole map is rebuilt on every server start. Everything is Anchored.
 
@@ -40,7 +39,6 @@ local ZONE_TILE_COLS = 12
 local ZONE_TILE_ROWS = 7
 local ZONE_START_Z = COURT_MIN_Z
 
-local SPAWN_Z = 10
 local PLOT_SIZE = 42
 local PLOT_FLOOR_TOP = 0.3
 local PAD_DIAMETER = 6.2 -- minimalist circular stone pad (top Y = 0.15)
@@ -1723,18 +1721,6 @@ local function buildSpawnZone()
 			makePart(ground, "Tile", Vector3.new(tile, 1, tile), CFrame.new(-COURT_HALF_X + tile / 2 + ix * tile, -0.5, COURT_MIN_Z + tile / 2 + iz * tile), c, M.SmoothPlastic)
 		end
 	end
-
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name = "SpawnLocation"
-	spawn.Size = Vector3.new(12, 0.4, 12)
-	spawn.CFrame = CFrame.new(0, 0.2, SPAWN_Z) -- LookVector = -Z (toward the ravine), top Y = 0.4
-	spawn.Anchored = true
-	spawn.Neutral = true
-	spawn.Duration = 0
-	spawn.Color = rgb(255, 246, 206)
-	spawn.Material = M.SmoothPlastic
-	spawn.TopSurface = Enum.SurfaceType.Smooth
-	spawn.Parent = folder
 
 	-- cliffs around the courtyard (opening of OPENING studs on the -Z side)
 	local theme = WALL_THEMES.Meadow

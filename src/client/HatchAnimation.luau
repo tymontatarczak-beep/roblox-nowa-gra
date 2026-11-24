@@ -18,6 +18,7 @@ local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local PickaxeBar = require(script.Parent.PickaxeBar)
 local CandyNotify = require(script.Parent.CandyNotify)
+local UISounds = require(script.Parent.UISounds)
 
 local HatchAnimation = {}
 
@@ -451,12 +452,27 @@ local function playHatchSequence(
 		crackSparks = sparks
 	end
 
+	local isLocalOwner = targetPlayer == Players.LocalPlayer
+	local crackStep = 0
 	local elapsed = 0
 	local spinAngle = 0
 	while elapsed < PHASE1_DURATION do
 		local dt = RunService.RenderStepped:Wait()
 		elapsed += math.min(dt, 0.05)
 		local alpha = math.clamp(elapsed / PHASE1_DURATION, 0, 1)
+
+		if isLocalOwner then
+			if crackStep == 0 and alpha >= 0.14 then
+				crackStep = 1
+				UISounds.PlayHatchCrack(1.18)
+			elseif crackStep == 1 and alpha >= 0.48 then
+				crackStep = 2
+				UISounds.PlayHatchCrack(1.32)
+			elseif crackStep == 2 and alpha >= 0.78 then
+				crackStep = 3
+				UISounds.PlayHatchCrack(1.48)
+			end
+		end
 
 		if coreModel and coreModel.Parent then
 			-- Escalating frequency & amplitude shake + lively elastic swell
@@ -496,6 +512,10 @@ local function playHatchSequence(
 	-- =========================================================================
 	-- PHASE 2: HATCH & REVEAL (~0.95s)
 	-- =========================================================================
+	if isLocalOwner then
+		UISounds.PlayHatchCrack(1.6)
+		UISounds.PlayHatchReveal(rarity)
+	end
 	spawnShatterEffects(coreCenter, deckTopY, rarityColor, math.min(endScale * 0.65, 1.8), rarity)
 
 	local hatchGooberScale = math.clamp(ZoneConfig.GetGooberVisualScale(sizeLevel, zoneIndex), 0.48, 2.6) * 1.25

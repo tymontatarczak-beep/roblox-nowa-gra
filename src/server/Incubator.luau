@@ -422,7 +422,7 @@ local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, not
 	local addedGoober, err = CoreInventory.AddGoober(player, zoneIndex, meteorId, sizeLevel, meteorType, rarity, true)
 	if not addedGoober then
 		if err == "InventoryFull" then
-			sendNoticeThrottled(noticeRemote, player, '🎒 Bag Full! <font color="#FF6B6B">Place or sell a Goober</font> to make room! ✨')
+			sendNoticeThrottled(noticeRemote, player, CoreInventory.GetFullMessage("Goober"))
 		end
 		return
 	end
