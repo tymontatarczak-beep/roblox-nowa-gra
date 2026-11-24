@@ -36,7 +36,7 @@ local BASE_CASH_BY_RARITY: { [MeteorConfig.Rarity]: number } = {
 	Rare = 35,
 	Epic = 120,
 	Legendary = 500,
-	Cosmic = 1500, -- 3x Legendary earnings
+	Mythic = 1500, -- 3x Legendary earnings
 }
 
 local ZONE_CASH_MULT: { [number]: number } = {
@@ -67,7 +67,7 @@ local DEFINITIONS: { [string]: GooberDef } = {
 	MummyGobbler = { MeteorType = "MummyGobbler", DisplayName = "Mummy Gobbler", Rarity = "Rare" },
 	PharaohGobbler = { MeteorType = "PharaohGobbler", DisplayName = "Pharaoh Gobbler", Rarity = "Epic" },
 	SolarSphinx = { MeteorType = "SolarSphinx", DisplayName = "Solar Sphinx", Rarity = "Legendary" },
-	NebulaGobbler = { MeteorType = "NebulaGobbler", DisplayName = "Nebula Gobbler", Rarity = "Cosmic" },
+	NebulaGobbler = { MeteorType = "NebulaGobbler", DisplayName = "Nebula Gobbler", Rarity = "Mythic" },
 }
 
 GooberConfig.Definitions = DEFINITIONS
@@ -1188,7 +1188,7 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 	addCuteFace(model, s, -0.64, 0.1, 0.27, accentCol:Lerp(Color3.new(1, 1, 1), 0.25))
 
 	-- Rarity-themed head accent
-	if rarity == "Cosmic" or rarity == "Legendary" then
+	if rarity == "Mythic" or rarity == "Legendary" then
 		local haloY = 1.02 * s
 		local haloRadius = 0.52 * s
 		local segCount = 8
@@ -1208,9 +1208,9 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 		makePart(model, BALL, Vector3.new(0.32 * s, 0.34 * s, 0.28 * s), CFrame.new(0.46 * s, 0.62 * s, 0), accentCol, M.SmoothPlastic)
 	end
 
-	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Cosmic") then
+	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Mythic") then
 		addLight(body, accentCol, 9.5 * s, 1.3)
-		local auraRate = if rarity == "Cosmic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
+		local auraRate = if rarity == "Mythic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
 		addMinimalistAura(
 			body,
 			"GooberSparks",

@@ -307,8 +307,8 @@ local function addInfoBillboard(
 	nameLabel.Parent = bb
 
 	local nameStroke = Instance.new("UIStroke")
-	nameStroke.Color = Color3.fromRGB(10, 12, 18)
-	nameStroke.Thickness = 2.8
+	nameStroke.Color = if rarity == "Mythic" then Color3.fromRGB(92, 10, 20) else Color3.fromRGB(10, 12, 18)
+	nameStroke.Thickness = if rarity == "Mythic" then 3.2 else 2.8
 	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
 	nameStroke.Parent = nameLabel
 

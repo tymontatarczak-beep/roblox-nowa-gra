@@ -28,7 +28,7 @@ local RARITY_TO_RANK: { [MeteorConfig.Rarity]: number } = {
 	Rare = 3,
 	Epic = 4,
 	Legendary = 5,
-	Cosmic = 6,
+	Mythic = 6,
 }
 
 local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
@@ -37,7 +37,7 @@ local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
 	"Rare",
 	"Epic",
 	"Legendary",
-	"Cosmic",
+	"Mythic",
 }
 
 local MAX_RANK = #RANK_TO_RARITY
@@ -169,13 +169,13 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 	local wasLuckyJump = false
 
 	if r1 == MAX_RANK and r2 == MAX_RANK and r3 == MAX_RANK then
-		-- 3x Cosmic: guaranteed Cosmic Orb with +15% to +50% bonus size
+		-- 3x Mythic: guaranteed Mythic Orb with +15% to +50% bonus size
 		finalRank = MAX_RANK
 		extraSizeBonus = rng:NextNumber(0.15, 0.50)
 	else
 		local rarityRoll = rng:NextNumber()
 		if rarityRoll < 0.70 then
-			-- 70%: +1 tier upgrade (3x Legendary upgrades to Cosmic!)
+			-- 70%: +1 tier upgrade (3x Legendary upgrades to Mythic!)
 			finalRank = math.min(MAX_RANK, baseRank + 1)
 		elseif rarityRoll < 0.90 then
 			-- 20%: Lucky Jump (+2 tiers)
@@ -207,8 +207,8 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 	end
 
 	local weightKg = GooberConfig.CalculateWeightKg(finalSize, chosenZone)
-	local rarityColorForHex = if finalRarity == "Cosmic"
-		then MeteorConfig.GetRarityNeonColor("Cosmic")
+	local rarityColorForHex = if finalRarity == "Mythic"
+		then MeteorConfig.GetRarityNeonColor("Mythic")
 		else MeteorConfig.GetRarityColor(finalRarity)
 	local rarityHex = colorToHex(rarityColorForHex)
 

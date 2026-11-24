@@ -108,7 +108,7 @@ function UISounds.PlayHatchReveal(rarity: string?)
 	task.delay(0.07, function()
 		playOneShot(SOUND_PING, 0.28, 1.68, 0.02, 0.8)
 	end)
-	if rarity == "Legendary" or rarity == "Cosmic" then
+	if rarity == "Legendary" or rarity == "Mythic" then
 		task.delay(0.14, function()
 			playOneShot(SOUND_PING, 0.24, 2.02, 0.02, 0.85)
 		end)

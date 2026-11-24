@@ -12,7 +12,7 @@ local ZoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
 -- NOTE: Meteor.GooberName is INTERNAL. Never show it on a meteor or on a carried rock (revealed in Stage 3 after hatching).
 
 export type ShapeStyle = "Boulder" | "Spiky" | "Crystal" | "Veined" | "Ringed" | "Cluster"
-export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Cosmic"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic"
 
 export type Meteor = {
 	Id: number, -- 1..N inside the zone
@@ -60,7 +60,7 @@ local RARITY_COLORS: { [Rarity]: Color3 } = {
 	Rare = rgb(55, 165, 255),
 	Epic = rgb(185, 75, 255),
 	Legendary = rgb(255, 205, 35),
-	Cosmic = rgb(168, 59, 255), -- #A83BFF (deep vivid cosmic purple)
+	Mythic = rgb(235, 35, 55), -- #EB2337 (vivid expressive crimson red)
 }
 
 local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
@@ -69,7 +69,7 @@ local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
 	Rare = rgb(95, 205, 255),
 	Epic = rgb(215, 115, 255),
 	Legendary = rgb(255, 232, 85),
-	Cosmic = rgb(212, 107, 255), -- #D46BFF (neon cosmic purple)
+	Mythic = rgb(255, 68, 86), -- #FF4456 (bright neon mythic red)
 }
 
 -- Per-type scaling for standard 6-type biomes (Zones 2..5). Rarer = tougher, slower to hatch, richer.
@@ -351,14 +351,14 @@ local DESERT_METEORS: { Meteor } = {
 	{
 		Id = 8,
 		GooberName = "NebulaGobbler",
-		Rarity = "Cosmic",
+		Rarity = "Mythic",
 		VisualKey = "NebulaGobbler",
 		Weight = 0.3,
 		BaseHP = 1600,
 		IncubatorTime = 60,
 		BaseCashPerSec = 6750,
 		Color = rgb(91, 23, 184), -- #5B17B8
-		AccentColor = rgb(212, 107, 255), -- #D46BFF
+		AccentColor = rgb(235, 35, 55), -- #EB2337 (Mythic red)
 		Material = M.SmoothPlastic,
 		HasParticles = true,
 		ShapeStyle = "Ringed",
@@ -493,18 +493,18 @@ local RARITY_HP_MULT: { [Rarity]: number } = {
 	Rare = 8,
 	Epic = 22,
 	Legendary = 65,
-	Cosmic = 180,
+	Mythic = 180,
 }
 
 -- Base incubation duration by rarity (seconds, before x30 Meteor Shower boost & Zone IncubationTimeMult).
--- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Cosmic=80s (Zone 2 Cosmic = 100s).
+-- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Mythic=80s (Zone 2 Mythic = 100s).
 local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Common = 45,
 	Uncommon = 120,
 	Rare = 300,
 	Epic = 600,
 	Legendary = 1200,
-	Cosmic = 2400,
+	Mythic = 2400,
 }
 
 local MeteorConfig = {

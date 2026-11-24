@@ -71,12 +71,12 @@ local function spawnShatterEffects(
 	baseScale: number,
 	rarity: MeteorConfig.Rarity?
 )
-	local isCosmic = rarity == "Cosmic"
-	local isLegendaryOrCosmic = isCosmic or rarity == "Legendary"
-	local brightColor = if isCosmic
-		then Color3.fromHex("#D46BFF")
+	local isMythic = rarity == "Mythic"
+	local isLegendaryOrMythic = isMythic or rarity == "Legendary"
+	local brightColor = if isMythic
+		then Color3.fromRGB(255, 68, 86)
 		else rarityColor:Lerp(Color3.new(1, 1, 1), 0.55)
-	local flashMult = if isCosmic then 1.55 elseif isLegendaryOrCosmic then 1.3 else 1.0
+	local flashMult = if isMythic then 1.55 elseif isLegendaryOrMythic then 1.3 else 1.0
 
 	-- 1. Bright flash sphere
 	local flash = Instance.new("Part")
@@ -168,12 +168,12 @@ local function spawnShatterEffects(
 	burstAnchor.Parent = fxFolder
 
 	local burst = Instance.new("ParticleEmitter")
-	burst.Color = if isCosmic
+	burst.Color = if isMythic
 		then ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(96, 245, 255)),
-			ColorSequenceKeypoint.new(0.7, Color3.fromHex("#D46BFF")),
-			ColorSequenceKeypoint.new(1, Color3.fromHex("#A83BFF")),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 138, 120)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(255, 68, 86)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(235, 35, 55)),
 		})
 		else ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
@@ -193,7 +193,7 @@ local function spawnShatterEffects(
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	burst.Parent = burstAnchor
-	burst:Emit(if isCosmic then 68 elseif isLegendaryOrCosmic then 54 else 44)
+	burst:Emit(if isMythic then 68 elseif isLegendaryOrMythic then 54 else 44)
 
 	local flashLight = Instance.new("PointLight")
 	flashLight.Color = brightColor
@@ -211,7 +211,7 @@ local function spawnShatterEffects(
 		end
 	end)
 
-	-- 4. Colorful spinning shatter shards + wave of 3D neon stars for Legendary & Cosmic!
+	-- 4. Colorful spinning shatter shards + wave of 3D neon stars for Legendary & Mythic!
 	type Shard = {
 		part: Part,
 		baseSize: Vector3,
@@ -221,13 +221,13 @@ local function spawnShatterEffects(
 		angVel: Vector3,
 	}
 	local shards: { Shard } = {}
-	local shardCount = if isCosmic then 18 elseif isLegendaryOrCosmic then 14 else 10
-	local cosmicStarPalette = {
-		Color3.fromHex("#D46BFF"),
-		Color3.fromRGB(96, 245, 255),
-		Color3.fromHex("#FF66E8"),
+	local shardCount = if isMythic then 18 elseif isLegendaryOrMythic then 14 else 10
+	local mythicStarPalette = {
+		Color3.fromRGB(255, 68, 86),
+		Color3.fromRGB(235, 35, 55),
+		Color3.fromRGB(255, 140, 120),
 		Color3.new(1, 1, 1),
-		Color3.fromHex("#A83BFF"),
+		Color3.fromRGB(168, 16, 34),
 	}
 	local legStarPalette = {
 		Color3.fromRGB(255, 238, 96),
@@ -241,14 +241,14 @@ local function spawnShatterEffects(
 		local p = Instance.new("Part")
 		p.Name = "HatchShard"
 		p.Shape = Enum.PartType.Block
-		local sz = if isLegendaryOrCosmic
+		local sz = if isLegendaryOrMythic
 			then Vector3.one * rng:NextNumber(0.42, 0.72)
 			else Vector3.new(rng:NextNumber(0.38, 0.68), rng:NextNumber(0.32, 0.62), rng:NextNumber(0.38, 0.68))
 		p.Size = sz
-		if isCosmic then
-			p.Color = cosmicStarPalette[((i - 1) % #cosmicStarPalette) + 1]
+		if isMythic then
+			p.Color = mythicStarPalette[((i - 1) % #mythicStarPalette) + 1]
 			p.Material = Enum.Material.Neon
-		elseif isLegendaryOrCosmic then
+		elseif isLegendaryOrMythic then
 			p.Color = legStarPalette[((i - 1) % #legStarPalette) + 1]
 			p.Material = Enum.Material.Neon
 		else
@@ -734,9 +734,9 @@ local function playHatchSequence(
 	spawnArrivalBurst(targetPlayer, lastTargetPos, rarityColor)
 	if targetPlayer == Players.LocalPlayer then
 		PickaxeBar.RevealItem(itemId)
-		local rarityHex = if rarity == "Cosmic" then "#D46BFF" else ("#" .. rarityColor:ToHex())
+		local rarityHex = if rarity == "Mythic" then "#FF4456" else ("#" .. rarityColor:ToHex())
 		local cashText = GooberConfig.FormatNumber(cashPerSec)
-		local prefix = if rarity == "Cosmic" then "🌌 COSMIC HATCH! " else "🎉 Hatched "
+		local prefix = if rarity == "Mythic" then "🔥 MYTHIC HATCH! " else "🎉 Hatched "
 		CandyNotify.Show(
 			string.format(
 				'%s<font color="%s">%s</font>! <font color="#52FF7A">+$%s/s</font> 💵',

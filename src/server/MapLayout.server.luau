@@ -9,6 +9,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
@@ -16,11 +17,55 @@ local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local BaseUpgradeConfig = require(Shared:WaitForChild("BaseUpgradeConfig"))
 
--- Remove default Baseplate so it can never Z-fight with the map floor
-local defaultBaseplate = workspace:FindFirstChild("Baseplate")
-if defaultBaseplate then
-	defaultBaseplate:Destroy()
+-- Clean up default Baseplate and any stray static test models/parts left in Workspace
+-- (e.g. leftover golden statue/NPC models or scattered unanchored white blocks near 0,0,0).
+local KEEP_WORKSPACE_NAMES: { [string]: boolean } = {
+	Terrain = true,
+	Camera = true,
+	SpawnZone = true,
+	PlotSpawns = true,
+	TrainingStations = true,
+	MeteorZones = true,
+	ActiveMeteors = true,
+	MeteorShowerBarrier = true,
+	BaseGooberFX = true,
+	ClientMeteorDebris = true,
+	ClientHatchFX = true,
+	ClientIncubatorFX = true,
+}
+
+local function isPlayerCharacter(inst: Instance): boolean
+	if not inst:IsA("Model") then
+		return false
+	end
+	if Players:GetPlayerFromCharacter(inst) ~= nil then
+		return true
+	end
+	if inst:FindFirstChildOfClass("Humanoid") and Players:FindFirstChild(inst.Name) then
+		return true
+	end
+	return false
 end
+
+local function cleanupStrayWorkspaceObjects()
+	for _, child in workspace:GetChildren() do
+		if KEEP_WORKSPACE_NAMES[child.Name] then
+			continue
+		end
+		if child:IsA("Terrain") or child:IsA("Camera") then
+			continue
+		end
+		if isPlayerCharacter(child) then
+			continue
+		end
+		if child:IsA("BasePart") or child:IsA("Model") or child:IsA("Accessory") or child:IsA("Folder") then
+			child:Destroy()
+		end
+	end
+end
+
+cleanupStrayWorkspaceObjects()
+task.defer(cleanupStrayWorkspaceObjects)
 
 -- Layout ---------------------------------------------------------------------
 local WALL_H = 32
