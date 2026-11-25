@@ -61,6 +61,25 @@ local function clearPickaxeTools(container: Instance?): boolean
 	return removed
 end
 
+local function getAuraZone(player: Player): number
+	local attr = player:GetAttribute("IndexPickaxeAuraZone")
+	if type(attr) == "number" and attr > 0 then
+		return math.floor(attr)
+	end
+	return 0
+end
+
+local function applyAuraToContainer(container: Instance?, auraZone: number)
+	if not container then
+		return
+	end
+	for _, child in container:GetChildren() do
+		if isPickaxeTool(child) then
+			PickaxeModel.ApplyIndexAura(child, auraZone)
+		end
+	end
+end
+
 local function givePickaxe(player: Player, equipImmediately: boolean)
 	local backpack = player:FindFirstChildOfClass("Backpack") or player:WaitForChild("Backpack", 10)
 	if not backpack or not backpack:IsA("Backpack") then
@@ -73,6 +92,7 @@ local function givePickaxe(player: Player, equipImmediately: boolean)
 
 	local targetId = getTargetPickaxeId(player)
 	local tool = PickaxeModel.CreateTool(targetId)
+	PickaxeModel.ApplyIndexAura(tool, getAuraZone(player))
 	tool.Parent = backpack
 
 	local shouldEquip = (equipImmediately or wasEquipped) and not isBusyHoldingOther(player)
@@ -127,9 +147,18 @@ local function onCharacterAdded(player: Player, _character: Model)
 	givePickaxe(player, false)
 end
 
+function PickaxeTool.RefreshAura(player: Player)
+	local auraZone = getAuraZone(player)
+	applyAuraToContainer(player.Character, auraZone)
+	applyAuraToContainer(player:FindFirstChildOfClass("Backpack"), auraZone)
+end
+
 local function setupPlayer(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
+	end)
+	player:GetAttributeChangedSignal("IndexPickaxeAuraZone"):Connect(function()
+		PickaxeTool.RefreshAura(player)
 	end)
 	if player.Character then
 		task.spawn(onCharacterAdded, player, player.Character)

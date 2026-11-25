@@ -90,6 +90,11 @@ sellItemsRemote.OnServerEvent:Connect(function(player: Player, rawIds: any, rawT
 	end
 
 	if totalPayout > 0 then
+		local multAttr = player:GetAttribute("IndexCashMult")
+		local cashMult = if type(multAttr) == "number" and multAttr >= 1 then multAttr else 1
+		if cashMult > 1 then
+			totalPayout = math.max(totalPayout, math.round(totalPayout * cashMult))
+		end
 		cashVal.Value += totalPayout
 	end
 

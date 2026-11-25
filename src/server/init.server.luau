@@ -1,6 +1,7 @@
 -- Server entry point (Stage 1: stats, Stage 2: biomes, day cycle, meteors, mining, carried rock, Stage 3A: plots & interactive training, Stage 3B: core inventory & incubator)
 require(script.PlotManager).Init()
 require(script.Stats).Init()
+require(script.GobblerIndex).Init()
 require(script.PickaxeTool).Init()
 require(script.Training).Init()
 require(script.RockCarry).Init()

@@ -10,6 +10,7 @@ local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local Remotes = require(script.Parent.Remotes)
 local RockCarry = require(script.Parent.RockCarry)
+local GobblerIndex = require(script.Parent.GobblerIndex)
 
 export type ItemKind = "Core" | "Goober"
 
@@ -215,6 +216,7 @@ function CoreInventory.AddGoober(
 	}
 
 	table.insert(list, item)
+	GobblerIndex.RecordDiscovery(player, meteorType)
 	CoreInventory.Sync(player, if deferReveal then item.Id else nil)
 	return item, nil
 end

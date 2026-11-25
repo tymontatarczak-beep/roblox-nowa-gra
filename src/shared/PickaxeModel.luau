@@ -2,6 +2,7 @@
 -- Shared 100% procedural Luau 3D pickaxe model builder (all pickaxes built purely in code via Rojo).
 -- Works as equippable Tool in player's hand, in ViewportFrames (shop & hotbar), and as world display props.
 local PickaxeConfig = require(script.Parent.PickaxeConfig)
+local GobblerIndexConfig = require(script.Parent.GobblerIndexConfig)
 
 local M = Enum.Material
 
@@ -549,6 +550,79 @@ function PickaxeModel.CreatePreviewModel(idOrName: string, scale: number?, withE
 	local handle = populateParts(model, cfg.Id, true, scale or 1, withEffects == true)
 	model.PrimaryPart = handle
 	return model
+end
+
+-- Applies (or clears if auraZoneIndex <= 0) the Gobbler Index zone-completion aura around the pickaxe head.
+function PickaxeModel.ApplyIndexAura(tool: Instance, auraZoneIndex: number)
+	-- Remove any previous IndexAura instances on the tool
+	for _, desc in tool:GetDescendants() do
+		if desc.Name == "IndexAuraEmitter" or desc.Name == "IndexAuraLight" or desc.Name == "IndexAuraGlowRing" then
+			desc:Destroy()
+		end
+	end
+
+	if auraZoneIndex <= 0 then
+		return
+	end
+
+	local auraSpec = GobblerIndexConfig.GetPickaxeAura(auraZoneIndex)
+	if not auraSpec then
+		return
+	end
+
+	-- Prefer the pickaxe head part so the aura wraps around the head/blade
+	local host: BasePart? = nil
+	local preferredNames = { "HeadCenter", "CandyCrystalCore", "SolarCore", "NeonCore", "CrystalCore", "Handle" }
+	for _, name in preferredNames do
+		local found = tool:FindFirstChild(name)
+		if found and found:IsA("BasePart") then
+			host = found
+			break
+		end
+	end
+	if not host then
+		return
+	end
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "IndexAuraEmitter"
+	emitter.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, auraSpec.AccentColor),
+		ColorSequenceKeypoint.new(0.45, auraSpec.PrimaryColor),
+		ColorSequenceKeypoint.new(1, auraSpec.SecondaryColor),
+	})
+	emitter.LightEmission = 1
+	emitter.LightInfluence = 0
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.04),
+		NumberSequenceKeypoint.new(0.3, 0.24),
+		NumberSequenceKeypoint.new(0.8, 0.14),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.8),
+		NumberSequenceKeypoint.new(0.2, 0.08),
+		NumberSequenceKeypoint.new(0.75, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Lifetime = NumberRange.new(0.55, 1.05)
+	emitter.Rate = auraSpec.ParticleRate
+	emitter.Speed = NumberRange.new(0.9, 2.2)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Drag = 2.0
+	emitter.Acceleration = Vector3.new(0, 1.2, 0)
+	emitter.RotSpeed = NumberRange.new(-120, 120)
+	emitter.Shape = Enum.ParticleEmitterShape.Sphere
+	emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	emitter.Parent = host
+
+	local light = Instance.new("PointLight")
+	light.Name = "IndexAuraLight"
+	light.Color = auraSpec.LightColor
+	light.Brightness = auraSpec.LightBrightness
+	light.Range = auraSpec.LightRange
+	light.Parent = host
 end
 
 return PickaxeModel

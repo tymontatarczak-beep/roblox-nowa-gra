@@ -70,6 +70,7 @@ local plotBoundsByModel: { [Model]: PlotBounds } = {}
 local activeEntries: { [Model]: ActiveGooberEntry } = {}
 local lastNoticeByPlayer: { [Player]: number } = {}
 local lastEquipBestByPlayer: { [Player]: number } = {}
+local cashRemainderByPlayer: { [Player]: number } = {}
 local nextCelebrateId = 0
 local initialized = false
 
@@ -908,6 +909,7 @@ function BaseGoobers.Init()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastNoticeByPlayer[player] = nil
 		lastEquipBestByPlayer[player] = nil
+		cashRemainderByPlayer[player] = nil
 		player:SetAttribute("CashPerSec", 0)
 
 		local plotsFolder = workspace:FindFirstChild("PlotSpawns")
@@ -959,7 +961,7 @@ function BaseGoobers.Init()
 		end
 	end)
 
-	-- Exact 1.0s passive Cash income loop
+	-- Exact 1.0s passive Cash income loop (applies permanent Gobbler Index +0.5%/zone multiplier with fractional carryover)
 	task.spawn(function()
 		while true do
 			task.wait(INCOME_INTERVAL)
@@ -969,7 +971,14 @@ function BaseGoobers.Init()
 					local leaderstats = player:FindFirstChild("leaderstats")
 					local cash = leaderstats and leaderstats:FindFirstChild("Cash")
 					if cash and cash:IsA("NumberValue") then
-						cash.Value += cps
+						local multAttr = player:GetAttribute("IndexCashMult")
+						local cashMult = if type(multAttr) == "number" and multAttr >= 1 then multAttr else 1
+						local exactGain = cps * cashMult + (cashRemainderByPlayer[player] or 0)
+						local wholeGain = math.floor(exactGain)
+						cashRemainderByPlayer[player] = exactGain - wholeGain
+						if wholeGain > 0 then
+							cash.Value += wholeGain
+						end
 					end
 				end
 			end
