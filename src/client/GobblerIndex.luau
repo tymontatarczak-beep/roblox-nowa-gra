@@ -90,11 +90,13 @@ local function getRarityCardColors(rarity: MeteorConfig.Rarity): (Color3, Color3
 	elseif rarity == "Rare" then
 		return rgb(68, 178, 255), rgb(24, 96, 232)
 	elseif rarity == "Epic" then
-		return rgb(224, 88, 255), rgb(148, 36, 224)
+		return rgb(242, 82, 214), rgb(172, 32, 168)
 	elseif rarity == "Legendary" then
 		return rgb(255, 232, 68), rgb(242, 158, 18)
 	elseif rarity == "Mythic" then
 		return rgb(255, 76, 98), rgb(188, 20, 44)
+	elseif rarity == "Cosmic" then
+		return rgb(150, 45, 255), rgb(65, 10, 155)
 	end
 	return rgb(168, 174, 186), rgb(118, 124, 136)
 end
@@ -175,7 +177,88 @@ end
 local function buildZoneBannerArt(parent: Instance, bannerStyle: string)
 	local baseZ = if parent:IsA("GuiObject") then parent.ZIndex else 5
 
-	if bannerStyle == "Desert" then
+	if bannerStyle == "Frost" then
+		-- Candy snowy Frost banner (icy sky, snowy mountains, snowflakes, snowdrifts)
+		addGradient(parent, rgb(138, 228, 255), rgb(66, 148, 238), 90)
+
+		-- Crisp frost moon / winter sun
+		local moon = Instance.new("Frame")
+		moon.AnchorPoint = Vector2.new(0.5, 0.5)
+		moon.Position = UDim2.fromScale(0.74, 0.23)
+		moon.Size = UDim2.fromOffset(28, 28)
+		moon.BackgroundColor3 = rgb(236, 252, 255)
+		moon.BorderSizePixel = 0
+		moon.ZIndex = baseZ + 1
+		moon.Parent = parent
+		addCorner(moon, 99)
+
+		-- Snowy mountain peaks (rotated squares)
+		local peak1 = Instance.new("Frame")
+		peak1.AnchorPoint = Vector2.new(0.5, 0.5)
+		peak1.Position = UDim2.fromScale(0.28, 0.68)
+		peak1.Size = UDim2.fromOffset(56, 56)
+		peak1.Rotation = 45
+		peak1.BackgroundColor3 = rgb(168, 222, 255)
+		peak1.BorderSizePixel = 0
+		peak1.ZIndex = baseZ + 2
+		peak1.Parent = parent
+		addStroke(peak1, 2, rgb(76, 142, 212), true)
+
+		local peak2 = Instance.new("Frame")
+		peak2.AnchorPoint = Vector2.new(0.5, 0.5)
+		peak2.Position = UDim2.fromScale(0.72, 0.64)
+		peak2.Size = UDim2.fromOffset(62, 62)
+		peak2.Rotation = 45
+		peak2.BackgroundColor3 = rgb(214, 242, 255)
+		peak2.BorderSizePixel = 0
+		peak2.ZIndex = baseZ + 2
+		peak2.Parent = parent
+		addStroke(peak2, 2, rgb(92, 162, 228), true)
+
+		-- Subtle floating snowflake dots
+		local snowCoords = {
+			{ 0.2, 0.34, 6 },
+			{ 0.48, 0.28, 5 },
+			{ 0.82, 0.42, 6 },
+			{ 0.35, 0.48, 4 },
+			{ 0.62, 0.38, 5 },
+		}
+		for _, sc in snowCoords do
+			local dot = Instance.new("Frame")
+			dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			dot.Position = UDim2.fromScale(sc[1], sc[2])
+			dot.Size = UDim2.fromOffset(sc[3], sc[3])
+			dot.BackgroundColor3 = Color3.new(1, 1, 1)
+			dot.BackgroundTransparency = 0.2
+			dot.BorderSizePixel = 0
+			dot.ZIndex = baseZ + 3
+			dot.Parent = parent
+			addCorner(dot, 99)
+		end
+
+		-- Rolling white snowdrifts at bottom
+		local drift1 = Instance.new("Frame")
+		drift1.AnchorPoint = Vector2.new(0.5, 1)
+		drift1.Position = UDim2.fromScale(0.32, 1.08)
+		drift1.Size = UDim2.fromScale(1.4, 0.36)
+		drift1.Rotation = -8
+		drift1.BackgroundColor3 = rgb(224, 246, 255)
+		drift1.BorderSizePixel = 0
+		drift1.ZIndex = baseZ + 4
+		drift1.Parent = parent
+		addCorner(drift1, 36)
+
+		local drift2 = Instance.new("Frame")
+		drift2.AnchorPoint = Vector2.new(0.5, 1)
+		drift2.Position = UDim2.fromScale(0.7, 1.12)
+		drift2.Size = UDim2.fromScale(1.35, 0.3)
+		drift2.Rotation = 7
+		drift2.BackgroundColor3 = rgb(248, 252, 255)
+		drift2.BorderSizePixel = 0
+		drift2.ZIndex = baseZ + 5
+		drift2.Parent = parent
+		addCorner(drift2, 32)
+	elseif bannerStyle == "Desert" then
 		addGradient(parent, rgb(255, 214, 96), rgb(235, 132, 46), 90)
 
 		-- Bright desert sun
@@ -373,7 +456,7 @@ local function buildPickaxeBadgeViewport(parent: Instance, zoneIndex: number)
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 
-	local pickaxeId = if zoneIndex == 2 then "SolarPickaxe" else "MossyPickaxe"
+	local pickaxeId = if zoneIndex == 3 then "AquaPickaxe" elseif zoneIndex == 2 then "SolarPickaxe" else "MossyPickaxe"
 	local model = PickaxeModel.CreatePreviewModel(pickaxeId, 1, false)
 	model.Parent = vp
 
@@ -404,6 +487,9 @@ type ZoneBarRef = {
 	AuraBtn: TextButton,
 	AuraStroke: UIStroke,
 	AuraStatusLabel: TextLabel,
+	EquipFullBtn: TextButton,
+	EquipFullGrad: UIGradient,
+	EquipFullStroke: UIStroke,
 }
 
 function GobblerIndex.Init()
@@ -436,6 +522,7 @@ function GobblerIndex.Init()
 
 	local cardRefsByKey: { [string]: CardRef } = {}
 	local zoneBarRefs: { [number]: ZoneBarRef } = {}
+	local cosmicShimmerGradients: { UIGradient } = {}
 
 	-- =========================================================================
 	-- ScreenGui
@@ -869,8 +956,46 @@ function GobblerIndex.Init()
 			card.ZIndex = 29
 			card.Parent = gridFrame
 			addCorner(card, 8)
-			local cardStroke = addStroke(card, 2.8, rgb(14, 16, 24), true)
+			local isCosmicCard = entry.Rarity == "Cosmic"
+			local cardStroke = addStroke(card, if isCosmicCard then 3.4 else 2.8, if isCosmicCard then Color3.new(1, 1, 1) else rgb(14, 16, 24), true)
 			addGradient(card, topCol, botCol, 90)
+
+			-- Cosmic rarity shimmer border + subtle white/cyan star sparkles
+			if isCosmicCard then
+				local shimmerGrad = Instance.new("UIGradient")
+				shimmerGrad.Name = "CosmicBorderShimmer"
+				shimmerGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(120, 246, 255)),
+					ColorSequenceKeypoint.new(0.35, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.7, rgb(186, 108, 255)),
+					ColorSequenceKeypoint.new(1, rgb(120, 246, 255)),
+				})
+				shimmerGrad.Parent = cardStroke
+				table.insert(cosmicShimmerGradients, shimmerGrad)
+
+				local sparkleSpecs = {
+					{ 0.14, 0.24, "✦", 12, rgb(255, 255, 255) },
+					{ 0.86, 0.30, "✦", 10, rgb(128, 248, 255) },
+					{ 0.20, 0.80, "·", 16, rgb(168, 248, 255) },
+					{ 0.82, 0.76, "✦", 11, rgb(255, 242, 168) },
+				}
+				for sIdx, sp in sparkleSpecs do
+					local starLbl = Instance.new("TextLabel")
+					starLbl.Name = "CosmicSparkle_" .. tostring(sIdx)
+					starLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+					starLbl.Position = UDim2.fromScale(sp[1] :: number, sp[2] :: number)
+					starLbl.Size = UDim2.fromOffset(16, 16)
+					starLbl.BackgroundTransparency = 1
+					starLbl.Font = Enum.Font.FredokaOne
+					starLbl.Text = sp[3] :: string
+					starLbl.TextSize = sp[4] :: number
+					starLbl.TextColor3 = sp[5] :: Color3
+					starLbl.TextTransparency = 0.2
+					starLbl.Active = false
+					starLbl.ZIndex = 31
+					starLbl.Parent = card
+				end
+			end
 
 			local cardScale = Instance.new("UIScale")
 			cardScale.Scale = 1
@@ -1047,6 +1172,56 @@ function GobblerIndex.Init()
 			end
 		end)
 
+		-- Full-width green "Equip Aura!" button shown over the progress bar once 8/8 is completed
+		local equipFullBtn = Instance.new("TextButton")
+		equipFullBtn.Name = "EquipAuraButton"
+		equipFullBtn.Size = UDim2.fromScale(1, 1)
+		equipFullBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+		equipFullBtn.BorderSizePixel = 0
+		equipFullBtn.AutoButtonColor = false
+		equipFullBtn.Font = Enum.Font.FredokaOne
+		equipFullBtn.Text = "Equip Aura!"
+		equipFullBtn.TextColor3 = Color3.new(1, 1, 1)
+		equipFullBtn.TextScaled = true
+		equipFullBtn.Visible = false
+		equipFullBtn.ZIndex = 34
+		equipFullBtn.Parent = barRow
+		addCorner(equipFullBtn, 7)
+		local equipFullStroke = addStroke(equipFullBtn, 2.6, rgb(12, 62, 24), true)
+		local equipFullGrad = addGradient(equipFullBtn, rgb(104, 255, 114), rgb(34, 198, 56), 90)
+		addGloss(equipFullBtn, 6, 0.72)
+
+		local equipTextStroke = Instance.new("UIStroke")
+		equipTextStroke.Thickness = 3.0
+		equipTextStroke.Color = rgb(10, 14, 18)
+		equipTextStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		equipTextStroke.Parent = equipFullBtn
+
+		local equipTextMax = Instance.new("UITextSizeConstraint")
+		equipTextMax.MaxTextSize = 23
+		equipTextMax.MinTextSize = 13
+		equipTextMax.Parent = equipFullBtn
+
+		local equipPickHost = Instance.new("Frame")
+		equipPickHost.Name = "EquipPickaxeHost"
+		equipPickHost.AnchorPoint = Vector2.new(1, 0.5)
+		equipPickHost.Position = UDim2.new(1, -8, 0.5, 0)
+		equipPickHost.Size = UDim2.fromOffset(34, 34)
+		equipPickHost.BackgroundTransparency = 1
+		equipPickHost.ZIndex = 35
+		equipPickHost.Parent = equipFullBtn
+		buildPickaxeBadgeViewport(equipPickHost, zoneData.ZoneIndex)
+
+		equipFullBtn.MouseEnter:Connect(function()
+			UISounds.PlayHover()
+		end)
+		equipFullBtn.MouseButton1Click:Connect(function()
+			if completedZoneSet[zoneData.ZoneIndex] then
+				UISounds.PlayEquip()
+				selectAuraRemote:FireServer(zoneData.ZoneIndex)
+			end
+		end)
+
 		zoneBarRefs[zoneData.ZoneIndex] = {
 			ZoneIndex = zoneData.ZoneIndex,
 			Total = #zoneData.Entries,
@@ -1055,6 +1230,9 @@ function GobblerIndex.Init()
 			AuraBtn = auraBtn,
 			AuraStroke = auraStroke,
 			AuraStatusLabel = auraStatus,
+			EquipFullBtn = equipFullBtn,
+			EquipFullGrad = equipFullGrad,
+			EquipFullStroke = equipFullStroke,
 		}
 	end
 
@@ -1574,9 +1752,13 @@ function GobblerIndex.Init()
 		end
 		selectedKey = key
 		for k, ref in cardRefsByKey do
+			local isCosmic = ref.Entry.Rarity == "Cosmic"
 			if k == selectedKey then
 				ref.Stroke.Color = Color3.new(1, 1, 1)
-				ref.Stroke.Thickness = 3.8
+				ref.Stroke.Thickness = 4.0
+			elseif isCosmic then
+				ref.Stroke.Color = Color3.new(1, 1, 1)
+				ref.Stroke.Thickness = 3.4
 			else
 				ref.Stroke.Color = rgb(14, 16, 24)
 				ref.Stroke.Thickness = 2.8
@@ -1640,16 +1822,24 @@ function GobblerIndex.Init()
 				local isZoneDone = completedZoneSet[zoneData.ZoneIndex] == true
 				local isEquippedAura = isZoneDone and (activeAuraZone == zoneData.ZoneIndex)
 
+				barRef.EquipFullBtn.Visible = isZoneDone
+				barRef.AuraBtn.Visible = not isZoneDone
+				barRef.CountLabel.Visible = not isZoneDone
+
 				if isEquippedAura then
-					barRef.AuraBtn.BackgroundColor3 = rgb(36, 98, 56)
-					barRef.AuraStroke.Color = rgb(110, 255, 128)
-					barRef.AuraStatusLabel.Text = "AURA ✓"
-					barRef.AuraStatusLabel.TextColor3 = rgb(134, 255, 148)
+					barRef.EquipFullBtn.Text = "Equipped Aura ✓"
+					barRef.EquipFullStroke.Color = rgb(14, 72, 68)
+					barRef.EquipFullGrad.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, rgb(66, 232, 164)),
+						ColorSequenceKeypoint.new(1, rgb(24, 158, 108)),
+					})
 				elseif isZoneDone then
-					barRef.AuraBtn.BackgroundColor3 = rgb(46, 72, 108)
-					barRef.AuraStroke.Color = rgb(94, 216, 255)
-					barRef.AuraStatusLabel.Text = "EQUIP"
-					barRef.AuraStatusLabel.TextColor3 = rgb(156, 236, 255)
+					barRef.EquipFullBtn.Text = "Equip Aura!"
+					barRef.EquipFullStroke.Color = rgb(14, 78, 28)
+					barRef.EquipFullGrad.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, rgb(104, 255, 114)),
+						ColorSequenceKeypoint.new(1, rgb(34, 198, 56)),
+					})
 				else
 					barRef.AuraBtn.BackgroundColor3 = rgb(28, 32, 46)
 					barRef.AuraStroke.Color = rgb(52, 58, 76)
@@ -1743,9 +1933,21 @@ function GobblerIndex.Init()
 		setOpen(false)
 	end)
 
-	-- Smooth slow rotation of the selected Gobbler in the right preview ViewportFrame
+	-- Smooth slow rotation of the selected Gobbler + Cosmic shimmer border rotation while modal is open
+	local cosmicShimmerRot = 0
 	RunService.RenderStepped:Connect(function(dt: number)
-		if not isOpen or not previewModel or not previewModel.Parent then
+		if not isOpen then
+			return
+		end
+		if #cosmicShimmerGradients > 0 then
+			cosmicShimmerRot = (cosmicShimmerRot + dt * 110) % 360
+			for _, grad in cosmicShimmerGradients do
+				if grad.Parent then
+					grad.Rotation = cosmicShimmerRot
+				end
+			end
+		end
+		if not previewModel or not previewModel.Parent then
 			return
 		end
 		previewSpinAngle += dt * 0.85

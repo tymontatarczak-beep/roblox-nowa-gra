@@ -104,6 +104,21 @@ end
 
 -- Clean, satisfying chime / sparkle when a hatched Gobbler is revealed
 function UISounds.PlayHatchReveal(rarity: string?)
+	if rarity == "Cosmic" then
+		-- Rich royal 4-note shimmering cosmic discovery arpeggio (low-volume, crisp, celebratory)
+		playOneShot(SOUND_PING, 0.34, 1.12, 0.015, 0.9)
+		task.delay(0.08, function()
+			playOneShot(SOUND_PING, 0.32, 1.42, 0.015, 0.9)
+		end)
+		task.delay(0.16, function()
+			playOneShot(SOUND_PING, 0.30, 1.78, 0.015, 0.95)
+		end)
+		task.delay(0.25, function()
+			playOneShot(SOUND_PING, 0.28, 2.24, 0.015, 1.1)
+		end)
+		return
+	end
+
 	playOneShot(SOUND_PING, 0.35, 1.32, 0.02, 0.8)
 	task.delay(0.07, function()
 		playOneShot(SOUND_PING, 0.28, 1.68, 0.02, 0.8)

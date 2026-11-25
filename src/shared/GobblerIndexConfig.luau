@@ -52,15 +52,16 @@ end
 -- ============================================================================
 
 -- Permanent Cash multiplier bonus per completed zone:
--- Zone 1 (1st aura) = +0.5% Cash, Zone 2 (2nd aura) = +1% Cash (both = +1.5% Cash)
+-- Zone 1 = +0.5% Cash, Zone 2 = +1% Cash, Zone 3 = +1.5% Cash (all 3 = +3% Cash)
 local CASH_BONUS_PER_ZONE = 0.005
 local ZONE_CASH_BONUS: { [number]: number } = {
 	[1] = 0.005, -- +0.5% Cash
 	[2] = 0.01, -- +1% Cash
+	[3] = 0.015, -- +1.5% Cash
 }
 
--- First 2 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert)
-local INDEXED_ZONE_INDICES: { number } = { 1, 2 }
+-- First 3 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert, Zone 3: Frost)
+local INDEXED_ZONE_INDICES: { number } = { 1, 2, 3 }
 
 -- Per-rarity base rewards for Zone 1 (higher zones scale by 2.5x per zone)
 local BASE_REWARDS_BY_RARITY: { [MeteorConfig.Rarity]: GobblerReward } = {
@@ -70,6 +71,7 @@ local BASE_REWARDS_BY_RARITY: { [MeteorConfig.Rarity]: GobblerReward } = {
 	Epic = { Cash = 1500, Strength = 750 },
 	Legendary = { Cash = 4000, Strength = 1800 },
 	Mythic = { Cash = 10000, Strength = 4000 },
+	Cosmic = { Cash = 32000, Strength = 12000 },
 }
 
 local ZONE_REWARD_MULT: { [number]: number } = {
@@ -103,6 +105,17 @@ local ZONE_AURAS: { [number]: ZoneAuraSpec } = {
 		LightBrightness = 1.5,
 		LightRange = 9.5,
 		ParticleRate = 18,
+	},
+	[3] = {
+		ZoneIndex = 3,
+		Name = "Frost Monarch",
+		PrimaryColor = rgb(104, 236, 255),
+		SecondaryColor = rgb(150, 45, 255),
+		AccentColor = rgb(255, 234, 128),
+		LightColor = rgb(138, 224, 255),
+		LightBrightness = 1.75,
+		LightRange = 11,
+		ParticleRate = 22,
 	},
 }
 

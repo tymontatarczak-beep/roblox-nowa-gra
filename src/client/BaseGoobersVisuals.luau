@@ -42,6 +42,13 @@ type CosmicMoonAnim = {
 	BobAmp: number,
 }
 
+type LocalPartAnim = {
+	Model: Model,
+	BaseLocalCf: CFrame,
+	Side: number,
+	Index: number,
+}
+
 type GooberVisual = {
 	Model: Model,
 	Primary: BasePart,
@@ -49,6 +56,7 @@ type GooberVisual = {
 	CashPerSec: number,
 	TopOffset: number,
 	Phase: number,
+	AnimStyle: string,
 	VisualPos: Vector3,
 	VisualYaw: number,
 	LastState: string,
@@ -64,6 +72,13 @@ type GooberVisual = {
 	ScorpionTailLocalPos: Vector3,
 	PlanetRings: { PlanetRingAnim },
 	CosmicMoons: { CosmicMoonAnim },
+	BunnyEars: { LocalPartAnim },
+	FoxTail: LocalPartAnim?,
+	Flippers: { LocalPartAnim },
+	WyrmTongue: LocalPartAnim?,
+	Claws: { LocalPartAnim },
+	SpiderLegs: { LocalPartAnim },
+	SpiderAbdomen: LocalPartAnim?,
 	Connections: { RBXScriptConnection },
 }
 
@@ -373,6 +388,61 @@ local function registerGoober(model: Instance)
 		end
 	end
 
+	local rawAnimStyle = model:GetAttribute("AnimStyle")
+	local animStyle = if type(rawAnimStyle) == "string" then rawAnimStyle else ""
+
+	local function captureLocalModel(childName: string, side: number, index: number): LocalPartAnim?
+		local child = model:FindFirstChild(childName)
+		if child and child:IsA("Model") and child.PrimaryPart then
+			return {
+				Model = child,
+				BaseLocalCf = primaryBaseCf:ToObjectSpace(child:GetPivot()),
+				Side = side,
+				Index = index,
+			}
+		end
+		return nil
+	end
+
+	local bunnyEars: { LocalPartAnim } = {}
+	local earL = captureLocalModel("BunnyEar_L", -1, 1)
+	if earL then table.insert(bunnyEars, earL) end
+	local earR = captureLocalModel("BunnyEar_R", 1, 2)
+	if earR then table.insert(bunnyEars, earR) end
+
+	local foxTail = captureLocalModel("FoxTail", 1, 1)
+
+	local flippers: { LocalPartAnim } = {}
+	local flipL = captureLocalModel("Flipper_L", -1, 1)
+	if flipL then table.insert(flippers, flipL) end
+	local flipR = captureLocalModel("Flipper_R", 1, 2)
+	if flipR then table.insert(flippers, flipR) end
+
+	local wyrmTongue = captureLocalModel("WyrmTongue", 1, 1)
+
+	local claws: { LocalPartAnim } = {}
+	local clawL = captureLocalModel("Claw_L", -1, 1)
+	if clawL then table.insert(claws, clawL) end
+	local clawR = captureLocalModel("Claw_R", 1, 2)
+	if clawR then table.insert(claws, clawR) end
+
+	local spiderLegs: { LocalPartAnim } = {}
+	for i = 1, 8 do
+		local legChild = model:FindFirstChild("SpiderLeg_" .. tostring(i))
+		if legChild and legChild:IsA("Model") and legChild.PrimaryPart then
+			local lSide = legChild:GetAttribute("LegSide")
+			local lIdx = legChild:GetAttribute("LegIndex")
+			table.insert(spiderLegs, {
+				Model = legChild,
+				BaseLocalCf = primaryBaseCf:ToObjectSpace(legChild:GetPivot()),
+				Side = if type(lSide) == "number" then lSide else 1,
+				Index = if type(lIdx) == "number" then lIdx else i,
+			})
+		end
+	end
+
+	local spiderAbdomen = captureLocalModel("SpiderAbdomen", 1, 1)
+
 	local conns: { RBXScriptConnection } = {}
 	local now = os.clock()
 
@@ -383,6 +453,7 @@ local function registerGoober(model: Instance)
 		CashPerSec = cps,
 		TopOffset = topOffset,
 		Phase = rng:NextNumber(0, math.pi * 2),
+		AnimStyle = animStyle,
 		VisualPos = anchorPos,
 		VisualYaw = initialYaw,
 		LastState = initialState,
@@ -398,6 +469,13 @@ local function registerGoober(model: Instance)
 		ScorpionTailLocalPos = scorpionTailLocalPos,
 		PlanetRings = planetRings,
 		CosmicMoons = cosmicMoons,
+		BunnyEars = bunnyEars,
+		FoxTail = foxTail,
+		Flippers = flippers,
+		WyrmTongue = wyrmTongue,
+		Claws = claws,
+		SpiderLegs = spiderLegs,
+		SpiderAbdomen = spiderAbdomen,
 		Connections = conns,
 	}
 
@@ -800,15 +878,75 @@ function BaseGoobersVisuals.Init()
 				local desiredYaw = yawToward(targetPos.X - vis.VisualPos.X, targetPos.Z - vis.VisualPos.Z, serverYaw)
 				vis.VisualYaw = lerpAngle(vis.VisualYaw, desiredYaw, 1 - math.exp(-12 * clampedDt))
 
-				local wave = math.sin(now * 9 + vis.Phase)
-				offsetY = math.abs(wave) * 0.65
-				rollZ = wave * math.rad(7)
-				pitchX = math.abs(wave) * math.rad(-4)
+				local style = vis.AnimStyle
+				if style == "Hop" then
+					local wave = math.sin(now * 10.5 + vis.Phase)
+					offsetY = math.abs(wave) * 1.05
+					pitchX = -wave * math.rad(8)
+					rollZ = math.cos(now * 5.25 + vis.Phase) * math.rad(4)
+				elseif style == "Trot" then
+					local wave = math.sin(now * 11.5 + vis.Phase)
+					offsetY = math.abs(wave) * 0.72
+					extraYaw = math.sin(now * 5.5 + vis.Phase) * math.rad(8)
+					rollZ = wave * math.rad(6)
+				elseif style == "Waddle" then
+					local wave = math.sin(now * 8.0 + vis.Phase)
+					offsetY = math.abs(wave) * 0.36
+					rollZ = wave * math.rad(14)
+					pitchX = math.sin(now * 4.0 + vis.Phase) * math.rad(4)
+				elseif style == "BouncySway" then
+					local wave = math.sin(now * 8.5 + vis.Phase)
+					offsetY = math.abs(wave) * 0.85
+					rollZ = wave * math.rad(16)
+				elseif style == "Slither" then
+					local wave = math.sin(now * 6.5 + vis.Phase)
+					offsetY = 0.08 + math.abs(wave) * 0.14
+					rollZ = wave * math.rad(11)
+					extraYaw = math.cos(now * 6.5 + vis.Phase) * math.rad(12)
+				elseif style == "Scuttle" then
+					local wave = math.sin(now * 15.0 + vis.Phase)
+					offsetY = math.abs(wave) * 0.16
+					rollZ = wave * math.rad(4)
+				elseif style == "Levitate" then
+					offsetY = 0.55 + math.sin(now * 3.0 + vis.Phase) * 0.28
+					pitchX = math.rad(-5)
+					rollZ = math.sin(now * 2.2 + vis.Phase) * math.rad(4)
+				else
+					local wave = math.sin(now * 9 + vis.Phase)
+					offsetY = math.abs(wave) * 0.65
+					rollZ = wave * math.rad(7)
+					pitchX = math.abs(wave) * math.rad(-4)
+				end
 			else
 				-- Idle: gentle alive breathing & soft sway (always >= 0 so feet never dip below grass)
 				vis.VisualYaw = lerpAngle(vis.VisualYaw, serverYaw, 1 - math.exp(-8 * clampedDt))
-				offsetY = (math.sin(now * 2.6 + vis.Phase) * 0.5 + 0.5) * 0.12
-				rollZ = math.sin(now * 1.9 + vis.Phase) * math.rad(2.5)
+				local style = vis.AnimStyle
+				if style == "Hop" then
+					local hopCycle = (now * 1.4 + vis.Phase) % 1
+					local miniHop = if hopCycle < 0.35 then math.sin((hopCycle / 0.35) * math.pi) * 0.42 else 0
+					offsetY = miniHop + (math.sin(now * 3.2 + vis.Phase) * 0.5 + 0.5) * 0.08
+				elseif style == "Trot" then
+					offsetY = (math.sin(now * 3.4 + vis.Phase) * 0.5 + 0.5) * 0.14
+					extraYaw = math.sin(now * 1.8 + vis.Phase) * math.rad(14)
+				elseif style == "Waddle" then
+					offsetY = (math.sin(now * 2.4 + vis.Phase) * 0.5 + 0.5) * 0.09
+					rollZ = math.sin(now * 2.4 + vis.Phase) * math.rad(7)
+					pitchX = math.sin(now * 1.6 + vis.Phase) * math.rad(4)
+				elseif style == "BouncySway" then
+					local sway = math.sin(now * 3.4 + vis.Phase)
+					offsetY = math.abs(sway) * 0.28
+					rollZ = sway * math.rad(12)
+				elseif style == "Slither" then
+					offsetY = (math.sin(now * 2.2 + vis.Phase) * 0.5 + 0.5) * 0.08
+					rollZ = math.sin(now * 2.8 + vis.Phase) * math.rad(9)
+					extraYaw = math.cos(now * 2.8 + vis.Phase) * math.rad(10)
+				elseif style == "Levitate" then
+					offsetY = 0.48 + math.sin(now * 2.4 + vis.Phase) * 0.26
+					rollZ = math.sin(now * 1.5 + vis.Phase) * math.rad(3)
+				else
+					offsetY = (math.sin(now * 2.6 + vis.Phase) * 0.5 + 0.5) * 0.12
+					rollZ = math.sin(now * 1.9 + vis.Phase) * math.rad(2.5)
+				end
 			end
 
 			local finalCFrame = CFrame.new(vis.VisualPos.X, vis.VisualPos.Y + offsetY, vis.VisualPos.Z)
@@ -816,7 +954,71 @@ function BaseGoobersVisuals.Init()
 				* CFrame.Angles(pitchX, 0, rollZ)
 			model:PivotTo(finalCFrame)
 
-			-- Species-specific 60 FPS secondary part animations (Zone 2: SolarSphinx halo, ScorpionGobbler tail, NebulaGobbler rings & moons)
+			-- Species-specific 60 FPS secondary part animations (Zone 2 & Zone 3)
+			if #vis.BunnyEars > 0 then
+				for _, ear in vis.BunnyEars do
+					if ear.Model.Parent then
+						local twitch = math.sin(now * 7.5 + vis.Phase + ear.Index * 1.3) * math.rad(7)
+						local burst = if math.sin(now * 2.1 + vis.Phase) > 0.82 then math.sin(now * 24) * math.rad(9) else 0
+						ear.Model:PivotTo(finalCFrame * ear.BaseLocalCf * CFrame.Angles(twitch * 0.5, 0, ear.Side * (twitch + burst)))
+					end
+				end
+			end
+
+			if vis.FoxTail and vis.FoxTail.Model.Parent then
+				local wagFreq = if state == "Walk" then 11.0 elseif state == "Celebrate" then 14.0 else 5.2
+				local wagYaw = math.sin(now * wagFreq + vis.Phase) * math.rad(22)
+				local wagPitch = math.cos(now * wagFreq * 0.5 + vis.Phase) * math.rad(6)
+				vis.FoxTail.Model:PivotTo(finalCFrame * vis.FoxTail.BaseLocalCf * CFrame.Angles(wagPitch, wagYaw, 0))
+			end
+
+			if #vis.Flippers > 0 then
+				local flapFreq = if state == "Walk" then 8.0 elseif state == "Celebrate" then 13.0 else 3.2
+				for _, fl in vis.Flippers do
+					if fl.Model.Parent then
+						local flap = math.sin(now * flapFreq + vis.Phase) * math.rad(18)
+						fl.Model:PivotTo(finalCFrame * fl.BaseLocalCf * CFrame.Angles(0, 0, fl.Side * flap))
+					end
+				end
+			end
+
+			if vis.WyrmTongue and vis.WyrmTongue.Model.Parent then
+				local cycle = (now * 0.55 + vis.Phase) % 1
+				local flickZ = 0
+				if cycle < 0.18 then
+					flickZ = -math.sin((cycle / 0.18) * math.pi) * 0.42
+				end
+				vis.WyrmTongue.Model:PivotTo(finalCFrame * vis.WyrmTongue.BaseLocalCf * CFrame.new(0, 0, flickZ))
+			end
+
+			if #vis.Claws > 0 then
+				local snapFreq = if state == "Walk" then 7.5 elseif state == "Celebrate" then 11.0 else 3.6
+				for _, cl in vis.Claws do
+					if cl.Model.Parent then
+						local snap = math.sin(now * snapFreq + vis.Phase) * math.rad(16)
+						cl.Model:PivotTo(finalCFrame * cl.BaseLocalCf * CFrame.Angles(snap * 0.4, cl.Side * snap, 0))
+					end
+				end
+			end
+
+			if #vis.SpiderLegs > 0 then
+				local legFreq = if state == "Walk" then 15.0 elseif state == "Celebrate" then 18.0 else 4.2
+				local legAmp = if state == "Walk" then math.rad(18) elseif state == "Celebrate" then math.rad(22) else math.rad(5)
+				for _, leg in vis.SpiderLegs do
+					if leg.Model.Parent then
+						local altPhase = (leg.Index % 2) * math.pi + (if leg.Side > 0 then math.pi else 0)
+						local lift = math.sin(now * legFreq + vis.Phase + altPhase)
+						local zLift = math.max(0, lift) * legAmp
+						local ySwing = math.cos(now * legFreq + vis.Phase + altPhase) * (legAmp * 0.55)
+						leg.Model:PivotTo(finalCFrame * leg.BaseLocalCf * CFrame.Angles(0, leg.Side * ySwing, leg.Side * zLift))
+					end
+				end
+			end
+
+			if vis.SpiderAbdomen and vis.SpiderAbdomen.Model.Parent then
+				local pulse = math.sin(now * 4.5 + vis.Phase) * 0.06
+				vis.SpiderAbdomen.Model:PivotTo(finalCFrame * vis.SpiderAbdomen.BaseLocalCf * CFrame.new(0, pulse, 0) * CFrame.Angles(pulse * 1.4, 0, 0))
+			end
 			if vis.SolarHalo and vis.SolarHalo.Parent then
 				local haloSpin = (now + vis.Phase) * vis.SolarHaloSpeed
 				vis.SolarHalo:PivotTo(finalCFrame * CFrame.new(vis.SolarHaloLocalPos) * CFrame.Angles(0, 0, haloSpin))

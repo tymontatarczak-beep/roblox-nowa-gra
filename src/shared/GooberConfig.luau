@@ -37,6 +37,7 @@ local BASE_CASH_BY_RARITY: { [MeteorConfig.Rarity]: number } = {
 	Epic = 120,
 	Legendary = 500,
 	Mythic = 1500, -- 3x Legendary earnings
+	Cosmic = 5000, -- ~3.33x Mythic earnings (massive prestige jump)
 }
 
 local ZONE_CASH_MULT: { [number]: number } = {
@@ -68,6 +69,16 @@ local DEFINITIONS: { [string]: GooberDef } = {
 	PharaohGobbler = { MeteorType = "PharaohGobbler", DisplayName = "Pharaoh Gobbler", Rarity = "Epic" },
 	SolarSphinx = { MeteorType = "SolarSphinx", DisplayName = "Solar Sphinx", Rarity = "Legendary" },
 	NebulaGobbler = { MeteorType = "NebulaGobbler", DisplayName = "Nebula Gobbler", Rarity = "Mythic" },
+
+	-- Zone 3 (Frost)
+	SnowyBunny = { MeteorType = "SnowyBunny", DisplayName = "Snowy Bunny", Rarity = "Common" },
+	ArcticFox = { MeteorType = "ArcticFox", DisplayName = "Arctic Fox", Rarity = "Uncommon" },
+	FrostPenguin = { MeteorType = "FrostPenguin", DisplayName = "Frost Penguin", Rarity = "Rare" },
+	SnowmanYeti = { MeteorType = "SnowmanYeti", DisplayName = "Snowman Yeti", Rarity = "Epic" },
+	IceWyrm = { MeteorType = "IceWyrm", DisplayName = "Ice Wyrm", Rarity = "Legendary" },
+	GlacierYeti = { MeteorType = "GlacierYeti", DisplayName = "Glacier Yeti", Rarity = "Mythic" },
+	FrostSpider = { MeteorType = "FrostSpider", DisplayName = "Frost Spider", Rarity = "Mythic" },
+	FrostEmperor = { MeteorType = "FrostEmperor", DisplayName = "Frost Emperor", Rarity = "Cosmic" },
 }
 
 GooberConfig.Definitions = DEFINITIONS
@@ -1173,6 +1184,677 @@ gooberBuilders.NebulaGobbler = function(model, s, withEffects)
 end
 
 -- ============================================================================
+-- 8 HANDCRAFTED ZONE 3 (FROST) GOOBER BUILDERS
+-- ============================================================================
+
+-- 1. SnowyBunny (Common): cute arctic bunny with frosty blue stripes, tall twitching ears, fluffy puff tail, rosy cheeks & big shiny eyes
+gooberBuilders.SnowyBunny = function(model, s, _withEffects)
+	local furWhite = rgb(246, 250, 255)
+	local furIce = rgb(196, 226, 252)
+	local stripeBlue = rgb(134, 194, 245)
+	local innerPink = rgb(255, 168, 202)
+	local pawFrost = rgb(214, 234, 252)
+
+	model:SetAttribute("AnimStyle", "Hop")
+
+	-- Plump arctic bunny body & cozy ice-blue back stripes
+	local body = makePart(model, BALL, Vector3.new(1.36 * s, 1.28 * s, 1.42 * s), CFrame.new(0, 0.02 * s, 0), furWhite, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.84 * s, 0.62 * s, 0.34 * s), CFrame.new(0, -0.18 * s, -0.56 * s), furIce, M.SmoothPlastic)
+	-- Cute frosty-blue saddle stripes across the back
+	makePart(model, CYL, Vector3.new(0.18 * s, 1.38 * s, 1.32 * s), CFrame.new(0, 0.14 * s, 0.18 * s) * A(0.25, 0, math.pi * 0.5), stripeBlue, M.SmoothPlastic)
+	makePart(model, CYL, Vector3.new(0.14 * s, 1.32 * s, 1.26 * s), CFrame.new(0, -0.06 * s, 0.24 * s) * A(0.25, 0, math.pi * 0.5), furIce, M.SmoothPlastic)
+
+	-- Springy hind feet & tiny front paws
+	for _, side in { -1, 1 } do
+		makePart(model, BALL, Vector3.new(0.36 * s, 0.24 * s, 0.58 * s), CFrame.new(side * 0.36 * s, -0.56 * s, -0.08 * s), pawFrost, M.SmoothPlastic)
+		makePart(model, BALL, Vector3.new(0.22 * s, 0.2 * s, 0.26 * s), CFrame.new(side * 0.32 * s, -0.34 * s, -0.58 * s), furWhite, M.SmoothPlastic)
+	end
+
+	-- Cute kawaii face + tiny pink bunny nose
+	addCuteFace(model, s, -0.66, 0.12, 0.27, innerPink)
+	makePart(model, BALL, Vector3.new(0.14 * s, 0.1 * s, 0.1 * s), CFrame.new(0, 0.02 * s, -0.71 * s), innerPink, M.SmoothPlastic)
+
+	-- Fluffy puff tail on back
+	makePart(model, BALL, Vector3.new(0.46 * s, 0.46 * s, 0.46 * s), CFrame.new(0, -0.14 * s, 0.78 * s), furWhite, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.32 * s, 0.32 * s, 0.32 * s), CFrame.new(0, -0.06 * s, 0.92 * s), furIce, M.SmoothPlastic)
+
+	-- Two tall upright bunny ears (animated twitch on client!)
+	for _, side in { -1, 1 } do
+		local earModel = Instance.new("Model")
+		earModel.Name = if side < 0 then "BunnyEar_L" else "BunnyEar_R"
+		local earBase = CFrame.new(side * 0.32 * s, 0.58 * s, 0.02 * s)
+		earModel.Parent = model
+
+		local pivot = makePart(earModel, BALL, Vector3.one * (0.1 * s), earBase, furWhite, M.SmoothPlastic, 1)
+		pivot.Name = "EarPivot"
+		earModel.PrimaryPart = pivot
+
+		local earTilt = A(math.rad(-8), 0, -side * math.rad(12))
+		makePart(earModel, BALL, Vector3.new(0.28 * s, 0.86 * s, 0.22 * s), earBase * earTilt * CFrame.new(0, 0.4 * s, 0), furWhite, M.SmoothPlastic)
+		makePart(earModel, BALL, Vector3.new(0.16 * s, 0.64 * s, 0.14 * s), earBase * earTilt * CFrame.new(0, 0.38 * s, -0.07 * s), innerPink, M.SmoothPlastic)
+		makePart(earModel, BALL, Vector3.new(0.22 * s, 0.22 * s, 0.2 * s), earBase * earTilt * CFrame.new(0, 0.78 * s, 0), stripeBlue, M.SmoothPlastic)
+	end
+
+	return body
+end
+
+-- 2. ArcticFox (Uncommon): snow-white & pale frost-blue arctic fox, huge triangular ears with pink insides, fluffy wagging tail, clever snout
+gooberBuilders.ArcticFox = function(model, s, withEffects)
+	local furSnow = rgb(242, 248, 255)
+	local furFrost = rgb(176, 218, 252)
+	local furDeep = rgb(118, 178, 232)
+	local earPink = rgb(255, 162, 198)
+	local noseDark = rgb(28, 34, 48)
+
+	model:SetAttribute("AnimStyle", "Trot")
+
+	local body = makePart(model, BALL, Vector3.new(1.32 * s, 1.18 * s, 1.56 * s), CFrame.new(0, 0.02 * s, 0.04 * s), furSnow, M.SmoothPlastic)
+	-- Fluffy chest ruff
+	makePart(model, BALL, Vector3.new(0.96 * s, 0.72 * s, 0.48 * s), CFrame.new(0, -0.14 * s, -0.58 * s), furSnow, M.SmoothPlastic)
+	-- Frosty pale-blue dorsal mantle
+	makePart(model, BALL, Vector3.new(1.12 * s, 0.42 * s, 1.24 * s), CFrame.new(0, 0.46 * s, 0.14 * s), furFrost, M.SmoothPlastic)
+
+	-- 4 crisp fox paws
+	for _, side in { -1, 1 } do
+		makePart(model, BALL, Vector3.new(0.28 * s, 0.3 * s, 0.36 * s), CFrame.new(side * 0.38 * s, -0.54 * s, -0.4 * s), furDeep, M.SmoothPlastic)
+		makePart(model, BALL, Vector3.new(0.3 * s, 0.3 * s, 0.38 * s), CFrame.new(side * 0.4 * s, -0.54 * s, 0.38 * s), furDeep, M.SmoothPlastic)
+	end
+
+	-- Clever fox snout + glossy nose + bright eyes
+	makePart(model, BALL, Vector3.new(0.56 * s, 0.36 * s, 0.48 * s), CFrame.new(0, -0.02 * s, -0.78 * s), furSnow, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.18 * s, 0.14 * s, 0.14 * s), CFrame.new(0, 0.02 * s, -1.0 * s), noseDark, M.SmoothPlastic)
+	addCuteFace(model, s, -0.68, 0.18, 0.28, earPink)
+
+	-- Huge triangular arctic fox ears with frosty pink insides
+	for _, side in { -1, 1 } do
+		makeWedge(
+			model,
+			Vector3.new(0.24 * s, 0.72 * s, 0.56 * s),
+			CFrame.new(side * 0.46 * s, 0.74 * s, -0.1 * s) * A(0.12, -side * 0.35, -side * 0.28),
+			furSnow,
+			M.SmoothPlastic
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.14 * s, 0.52 * s, 0.38 * s),
+			CFrame.new(side * 0.44 * s, 0.72 * s, -0.18 * s) * A(0.12, -side * 0.35, -side * 0.28),
+			earPink,
+			M.SmoothPlastic
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.18 * s, 0.24 * s, 0.22 * s),
+			CFrame.new(side * 0.56 * s, 1.02 * s, -0.08 * s) * A(0.12, -side * 0.35, -side * 0.28),
+			furDeep,
+			M.SmoothPlastic
+		)
+	end
+
+	-- Big fluffy wagging snow-tipped tail (child Model "FoxTail" animated at 60 FPS!)
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "FoxTail"
+	local tailBase = CFrame.new(0, 0.04 * s, 0.74 * s)
+	tailModel.Parent = model
+
+	local tailPivot = makePart(tailModel, BALL, Vector3.one * (0.1 * s), tailBase, furFrost, M.SmoothPlastic, 1)
+	tailPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tailPivot
+
+	makePart(tailModel, BALL, Vector3.new(0.44 * s, 0.44 * s, 0.62 * s), tailBase * CFrame.new(0, 0.12 * s, 0.24 * s) * A(0.32, 0, 0), furFrost, M.SmoothPlastic)
+	makePart(tailModel, BALL, Vector3.new(0.56 * s, 0.52 * s, 0.72 * s), tailBase * CFrame.new(0, 0.28 * s, 0.58 * s) * A(0.45, 0, 0), furSnow, M.SmoothPlastic)
+	makePart(tailModel, BALL, Vector3.new(0.36 * s, 0.34 * s, 0.42 * s), tailBase * CFrame.new(0, 0.46 * s, 0.88 * s) * A(0.55, 0, 0), rgb(166, 255, 224), M.Neon, 0.15)
+
+	if withEffects then
+		addLight(body, rgb(124, 245, 210), 7.5 * s, 0.95)
+	end
+	return body
+end
+
+-- 3. FrostPenguin (Rare): chunky blocky penguin in deep navy & snow-white belly, golden-orange beak, flippers & cozy cyan scarf
+gooberBuilders.FrostPenguin = function(model, s, withEffects)
+	local navyMain = rgb(36, 56, 108)
+	local navyDark = rgb(24, 38, 78)
+	local bellyWhite = rgb(248, 252, 255)
+	local beakGold = rgb(255, 174, 38)
+	local scarfCyan = rgb(62, 224, 255)
+	local scarfBright = rgb(148, 248, 255)
+
+	model:SetAttribute("AnimStyle", "Waddle")
+
+	-- Chunky penguin body + snow-white belly
+	local body = makePart(model, BLOCK, Vector3.new(1.32 * s, 1.44 * s, 1.24 * s), CFrame.new(0, 0.08 * s, 0), navyMain, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(1.04 * s, 1.12 * s, 0.34 * s), CFrame.new(0, -0.02 * s, -0.52 * s), bellyWhite, M.SmoothPlastic)
+	-- Rounded head dome + little ice-blue feather crest
+	makePart(model, BALL, Vector3.new(1.22 * s, 0.62 * s, 1.18 * s), CFrame.new(0, 0.72 * s, 0), navyMain, M.SmoothPlastic)
+	makeWedge(model, Vector3.new(0.18 * s, 0.26 * s, 0.34 * s), CFrame.new(0, 1.04 * s, -0.04 * s) * A(0.4, 0, 0), scarfCyan, M.Neon, 0.1)
+
+	-- Golden webbed feet
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.42 * s, 0.16 * s, 0.56 * s), CFrame.new(side * 0.34 * s, -0.62 * s, -0.14 * s), beakGold, M.SmoothPlastic)
+	end
+
+	-- Expressive face + chunky golden beak
+	addCuteFace(model, s, -0.64, 0.36, 0.28, rgb(142, 224, 255))
+	makeWedge(model, Vector3.new(0.32 * s, 0.2 * s, 0.38 * s), CFrame.new(0, 0.22 * s, -0.78 * s) * A(0, math.pi, 0), beakGold, M.SmoothPlastic)
+
+	-- Cozy glowing cyan winter scarf wrapped around neck + trailing tail
+	makePart(model, BLOCK, Vector3.new(1.42 * s, 0.22 * s, 1.34 * s), CFrame.new(0, 0.04 * s, 0), scarfCyan, M.SmoothPlastic)
+	makePart(model, BLOCK, Vector3.new(1.46 * s, 0.09 * s, 1.38 * s), CFrame.new(0, 0.04 * s, 0), scarfBright, M.Neon)
+	makePart(model, BLOCK, Vector3.new(0.28 * s, 0.58 * s, 0.14 * s), CFrame.new(0.48 * s, -0.22 * s, -0.66 * s) * A(-0.12, 0, -0.16), scarfCyan, M.SmoothPlastic)
+	makePart(model, BLOCK, Vector3.new(0.28 * s, 0.12 * s, 0.16 * s), CFrame.new(0.52 * s, -0.48 * s, -0.68 * s) * A(-0.12, 0, -0.16), scarfBright, M.Neon)
+
+	-- Articulated side flippers (animated flap/waddle!)
+	for _, side in { -1, 1 } do
+		local flipModel = Instance.new("Model")
+		flipModel.Name = if side < 0 then "Flipper_L" else "Flipper_R"
+		local flipBase = CFrame.new(side * 0.68 * s, 0.14 * s, 0.02 * s)
+		flipModel.Parent = model
+
+		local pivot = makePart(flipModel, BALL, Vector3.one * (0.1 * s), flipBase, navyDark, M.SmoothPlastic, 1)
+		pivot.Name = "FlipperPivot"
+		flipModel.PrimaryPart = pivot
+
+		makePart(
+			flipModel,
+			BLOCK,
+			Vector3.new(0.18 * s, 0.72 * s, 0.44 * s),
+			flipBase * A(0, 0, side * math.rad(16)) * CFrame.new(side * 0.08 * s, -0.28 * s, 0),
+			navyDark,
+			M.SmoothPlastic
+		)
+	end
+
+	-- Stubby tail behind
+	makeWedge(model, Vector3.new(0.36 * s, 0.26 * s, 0.34 * s), CFrame.new(0, -0.42 * s, 0.74 * s), navyDark, M.SmoothPlastic)
+
+	if withEffects then
+		addLight(body, scarfCyan, 9 * s, 1.25)
+		addMinimalistAura(
+			body,
+			"FrostPenguinFlakes",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(224, 252, 255)),
+				ColorSequenceKeypoint.new(1, scarfCyan),
+			}),
+			7,
+			false
+		)
+	end
+	return body
+end
+
+-- 4. SnowmanYeti (Epic): playful blocky snow-yeti with icy crystal spikes, carrot nose, colorful winter beanie & chunky brown boots
+gooberBuilders.SnowmanYeti = function(model, s, withEffects)
+	local snowMain = rgb(236, 246, 255)
+	local snowShadow = rgb(186, 218, 246)
+	local iceNeon = rgb(98, 236, 255)
+	local beanieMagenta = rgb(232, 68, 218)
+	local beanieTrim = rgb(146, 52, 238)
+	local carrotOrange = rgb(255, 134, 34)
+	local bootBrown = rgb(124, 72, 38)
+	local bootSole = rgb(78, 44, 24)
+
+	model:SetAttribute("AnimStyle", "BouncySway")
+
+	-- Lower snow torso + upper yeti head-body
+	local body = makePart(model, BALL, Vector3.new(1.48 * s, 1.28 * s, 1.42 * s), CFrame.new(0, -0.02 * s, 0), snowMain, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(1.18 * s, 0.96 * s, 1.14 * s), CFrame.new(0, 0.66 * s, -0.04 * s), snowMain, M.SmoothPlastic)
+	-- Coal/crystal buttons on belly
+	makePart(model, BALL, Vector3.one * (0.16 * s), CFrame.new(0, 0.06 * s, -0.68 * s), beanieMagenta, M.Neon)
+	makePart(model, BALL, Vector3.one * (0.16 * s), CFrame.new(0, -0.22 * s, -0.68 * s), iceNeon, M.Neon)
+
+	-- Chunky brown winter boots!
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.46 * s, 0.3 * s, 0.56 * s), CFrame.new(side * 0.38 * s, -0.56 * s, -0.08 * s), bootBrown, M.SmoothPlastic)
+		makePart(model, BLOCK, Vector3.new(0.5 * s, 0.1 * s, 0.6 * s), CFrame.new(side * 0.38 * s, -0.68 * s, -0.08 * s), bootSole, M.SmoothPlastic)
+		-- Fluffy snow arms with icy crystal mittens
+		makePart(model, BALL, Vector3.new(0.36 * s, 0.42 * s, 0.36 * s), CFrame.new(side * 0.8 * s, 0.12 * s, -0.06 * s) * A(0, 0, -side * 0.32), snowShadow, M.SmoothPlastic)
+		-- Icy crystal spikes on shoulders
+		makeWedge(model, Vector3.new(0.18 * s, 0.22 * s, 0.44 * s), CFrame.new(side * 0.68 * s, 0.48 * s, 0.12 * s) * A(math.rad(68), 0, -side * math.rad(36)), iceNeon, M.Neon, 0.06)
+	end
+
+	-- Cute face + orange carrot nose on upper snowball
+	addCuteFace(model, s, -0.58, 0.72, 0.26, rgb(255, 134, 198))
+	makeWedge(model, Vector3.new(0.16 * s, 0.16 * s, 0.46 * s), CFrame.new(0, 0.62 * s, -0.78 * s) * A(0, math.pi, 0), carrotOrange, M.SmoothPlastic)
+
+	-- Colorful candy winter beanie + glowing pom-pom on top!
+	makePart(model, CYL, Vector3.new(0.2 * s, 1.18 * s, 1.18 * s), CFrame.new(0, 1.04 * s, -0.02 * s) * A(0.08, 0, math.pi * 0.5), beanieTrim, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(1.06 * s, 0.58 * s, 1.04 * s), CFrame.new(0, 1.18 * s, 0.02 * s), beanieMagenta, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.one * (0.34 * s), CFrame.new(0, 1.52 * s, 0.04 * s), rgb(255, 232, 92), M.Neon)
+
+	if withEffects then
+		addLight(body, beanieMagenta, 11 * s, 1.45)
+		addMinimalistAura(
+			body,
+			"SnowmanYetiSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 196, 255)),
+				ColorSequenceKeypoint.new(0.5, beanieMagenta),
+				ColorSequenceKeypoint.new(1, iceNeon),
+			}),
+			9,
+			false
+		)
+	end
+	return body
+end
+
+-- 5. IceWyrm (Legendary): coiled glacial serpent in shimmering ice-gold & cyan scales, flared crystalline hood, sharp fangs & flicking forked tongue
+gooberBuilders.IceWyrm = function(model, s, withEffects)
+	local scaleIce = rgb(94, 214, 255)
+	local scaleDeep = rgb(42, 138, 224)
+	local scaleGold = rgb(255, 210, 62)
+	local neonGold = rgb(255, 240, 118)
+	local neonCyan = rgb(134, 252, 255)
+	local fangWhite = rgb(250, 254, 255)
+	local tongueRed = rgb(255, 58, 92)
+
+	model:SetAttribute("AnimStyle", "Slither")
+
+	-- Coiled lower serpent base (rings resting firmly on floor at Y = -0.68*s)
+	local body = makePart(model, CYL, Vector3.new(0.44 * s, 1.66 * s, 1.66 * s), CFrame.new(0, -0.46 * s, 0.08 * s) * A(0, 0, math.pi * 0.5), scaleDeep, M.SmoothPlastic, 0, 0.16)
+	makePart(model, CYL, Vector3.new(0.38 * s, 1.32 * s, 1.32 * s), CFrame.new(0, -0.14 * s, 0.12 * s) * A(0.06, 0, math.pi * 0.5), scaleIce, M.SmoothPlastic, 0, 0.18)
+	-- Golden scale rings along the coil
+	makePart(model, CYL, Vector3.new(0.1 * s, 1.7 * s, 1.7 * s), CFrame.new(0, -0.44 * s, 0.08 * s) * A(0, 0, math.pi * 0.5), scaleGold, M.SmoothPlastic, 0, 0.25)
+	-- Tapered icy tail tip curling out to the side
+	makeWedge(model, Vector3.new(0.28 * s, 0.28 * s, 0.62 * s), CFrame.new(0.86 * s, -0.48 * s, 0.42 * s) * A(0, math.rad(-55), 0), scaleGold, M.SmoothPlastic)
+
+	-- Upright arched serpent torso & neck
+	makePart(model, BALL, Vector3.new(0.76 * s, 0.94 * s, 0.68 * s), CFrame.new(0, 0.42 * s, -0.06 * s) * A(-0.18, 0, 0), scaleIce, M.SmoothPlastic)
+	-- Golden belly plates down the front of the chest
+	for i = 0, 3 do
+		makePart(model, BLOCK, Vector3.new(0.44 * s, 0.14 * s, 0.12 * s), CFrame.new(0, (0.14 + i * 0.18) * s, -0.38 * s), scaleGold, M.SmoothPlastic)
+	end
+
+	-- Flared crystalline cobra/wyrm hood behind the neck
+	for _, side in { -1, 1 } do
+		makePart(
+			model,
+			BALL,
+			Vector3.new(0.56 * s, 0.96 * s, 0.22 * s),
+			CFrame.new(side * 0.48 * s, 0.64 * s, 0.06 * s) * A(-0.1, side * 0.22, -side * 0.16),
+			scaleDeep,
+			M.SmoothPlastic
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.16 * s, 0.24 * s, 0.54 * s),
+			CFrame.new(side * 0.72 * s, 0.88 * s, 0.08 * s) * A(math.rad(68), 0, -side * math.rad(42)),
+			neonGold,
+			M.Neon,
+			0.04
+		)
+		makePart(
+			model,
+			BLOCK,
+			Vector3.new(0.32 * s, 0.09 * s, 0.1 * s),
+			CFrame.new(side * 0.46 * s, 0.68 * s, -0.05 * s) * A(0, side * 0.2, -side * 0.15),
+			neonCyan,
+			M.Neon
+		)
+	end
+
+	-- Sculpted wyrm head + crown crest + fierce glowing eyes + sharp fangs
+	makePart(model, BLOCK, Vector3.new(0.78 * s, 0.54 * s, 0.88 * s), CFrame.new(0, 0.96 * s, -0.22 * s), scaleIce, M.SmoothPlastic)
+	makeWedge(model, Vector3.new(0.24 * s, 0.24 * s, 0.48 * s), CFrame.new(0, 1.32 * s, -0.04 * s) * A(math.rad(72), 0, 0), neonGold, M.Neon)
+	addGlowingEyesFace(model, s, -0.66, 1.04, 0.22, neonGold, rgb(255, 255, 235), nil, false)
+	for _, side in { -1, 1 } do
+		makeWedge(model, Vector3.new(0.1 * s, 0.22 * s, 0.12 * s), CFrame.new(side * 0.2 * s, 0.74 * s, -0.64 * s) * A(math.pi, 0, 0), fangWhite, M.SmoothPlastic)
+	end
+
+	-- Forked tongue (child Model "WyrmTongue" that flicks out periodically!)
+	local tongueModel = Instance.new("Model")
+	tongueModel.Name = "WyrmTongue"
+	local tongueBase = CFrame.new(0, 0.78 * s, -0.62 * s)
+	tongueModel.Parent = model
+	local tPivot = makePart(tongueModel, BLOCK, Vector3.one * (0.06 * s), tongueBase, tongueRed, M.Neon, 1)
+	tPivot.Name = "TonguePivot"
+	tongueModel.PrimaryPart = tPivot
+
+	makePart(tongueModel, BLOCK, Vector3.new(0.08 * s, 0.05 * s, 0.44 * s), tongueBase * CFrame.new(0, 0, -0.22 * s), tongueRed, M.Neon)
+	makePart(tongueModel, BLOCK, Vector3.new(0.06 * s, 0.05 * s, 0.22 * s), tongueBase * CFrame.new(-0.08 * s, 0, -0.48 * s) * A(0, 0.42, 0), tongueRed, M.Neon)
+	makePart(tongueModel, BLOCK, Vector3.new(0.06 * s, 0.05 * s, 0.22 * s), tongueBase * CFrame.new(0.08 * s, 0, -0.48 * s) * A(0, -0.42, 0), tongueRed, M.Neon)
+
+	if withEffects then
+		addLight(body, neonGold, 13 * s, 1.7)
+		addMinimalistAura(
+			body,
+			"IceWyrmSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 224)),
+				ColorSequenceKeypoint.new(0.45, neonGold),
+				ColorSequenceKeypoint.new(1, neonCyan),
+			}),
+			11,
+			false
+		)
+	end
+	return body
+end
+
+-- 6. GlacierYeti (Mythic): massive armored frost-crystal beast with big articulated claws, curved icy stinger tail & glowing crimson eyes
+gooberBuilders.GlacierYeti = function(model, s, withEffects)
+	local armorIce = rgb(62, 152, 232)
+	local armorDeep = rgb(34, 88, 168)
+	local armorFrost = rgb(174, 232, 255)
+	local crimsonNeon = rgb(255, 58, 78)
+	local crimsonBright = rgb(255, 168, 168)
+
+	model:SetAttribute("AnimStyle", "Heavy")
+
+	-- Massive armored thorax & crystalline dorsal plates
+	local body = makePart(model, BLOCK, Vector3.new(1.58 * s, 1.34 * s, 1.48 * s), CFrame.new(0, 0.04 * s, 0), armorIce, M.SmoothPlastic, 0, 0.14)
+	makePart(model, BLOCK, Vector3.new(1.68 * s, 0.38 * s, 1.54 * s), CFrame.new(0, 0.54 * s, 0.04 * s), armorDeep, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.96 * s, 0.62 * s, 0.34 * s), CFrame.new(0, -0.16 * s, -0.64 * s), armorFrost, M.SmoothPlastic)
+
+	-- Heavy armored glacier legs
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.48 * s, 0.34 * s, 0.56 * s), CFrame.new(side * 0.44 * s, -0.56 * s, -0.06 * s), armorDeep, M.SmoothPlastic)
+		-- Jagged neon ice-crimson shoulder crystals
+		makeWedge(model, Vector3.new(0.24 * s, 0.28 * s, 0.58 * s), CFrame.new(side * 0.72 * s, 0.86 * s, 0.08 * s) * A(math.rad(72), 0, -side * math.rad(34)), crimsonNeon, M.Neon, 0.04)
+	end
+
+	-- 4 glowing crimson eyes across the armored brow
+	addGlowingEyesFace(model, s, -0.75, 0.16, 0.3, crimsonNeon, crimsonBright, nil, false)
+	for _, side in { -1, 1 } do
+		makePart(model, BALL, Vector3.new(0.14 * s, 0.14 * s, 0.1 * s), CFrame.new(side * 0.54 * s, 0.26 * s, -0.74 * s), crimsonNeon, M.Neon)
+	end
+
+	-- Large articulated frost pincer/claw arms (child Models "Claw_L" & "Claw_R" animated open/close!)
+	for _, side in { -1, 1 } do
+		local clawModel = Instance.new("Model")
+		clawModel.Name = if side < 0 then "Claw_L" else "Claw_R"
+		local clawBase = CFrame.new(side * 0.82 * s, -0.02 * s, -0.44 * s)
+		clawModel.Parent = model
+
+		local cPivot = makePart(clawModel, BALL, Vector3.one * (0.12 * s), clawBase, armorDeep, M.SmoothPlastic, 1)
+		cPivot.Name = "ClawPivot"
+		clawModel.PrimaryPart = cPivot
+
+		local armCf = clawBase * A(0.1, -side * 0.3, 0)
+		makePart(clawModel, BLOCK, Vector3.new(0.32 * s, 0.32 * s, 0.52 * s), armCf * CFrame.new(0, 0, -0.22 * s), armorDeep, M.SmoothPlastic)
+		local hub = armCf * CFrame.new(0, 0, -0.52 * s)
+		makePart(clawModel, BALL, Vector3.new(0.44 * s, 0.38 * s, 0.42 * s), hub, armorIce, M.SmoothPlastic)
+		makeWedge(clawModel, Vector3.new(0.14 * s, 0.24 * s, 0.44 * s), hub * CFrame.new(-side * 0.12 * s, 0, -0.28 * s) * A(0, side * 0.24, 0), armorFrost, M.SmoothPlastic)
+		makeWedge(clawModel, Vector3.new(0.14 * s, 0.24 * s, 0.44 * s), hub * CFrame.new(side * 0.12 * s, 0, -0.28 * s) * A(0, -side * 0.24, 0), crimsonNeon, M.Neon)
+	end
+
+	-- Multi-segment curved glacier tail arching over the back with glowing crimson ice stinger!
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "ScorpionTail"
+	local tailBaseCf = CFrame.new(0, 0.22 * s, 0.68 * s)
+	tailModel:SetAttribute("BaseLocalPos", tailBaseCf.Position)
+	tailModel.Parent = model
+
+	local tailPivot = makePart(tailModel, BALL, Vector3.one * (0.12 * s), tailBaseCf, armorDeep, M.SmoothPlastic, 1)
+	tailPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tailPivot
+
+	local tailSegs = {
+		{ Vector3.new(0, 0.18, 0.22), Vector3.new(0.46, 0.4, 0.44), armorDeep },
+		{ Vector3.new(0, 0.54, 0.32), Vector3.new(0.4, 0.42, 0.4), armorIce },
+		{ Vector3.new(0, 0.9, 0.2), Vector3.new(0.36, 0.4, 0.36), armorDeep },
+		{ Vector3.new(0, 1.16, -0.06), Vector3.new(0.32, 0.34, 0.36), armorFrost },
+	}
+	for _, seg in tailSegs do
+		makePart(tailModel, BLOCK, seg[2] * s, tailBaseCf * CFrame.new(seg[1] * s), seg[3], M.SmoothPlastic)
+	end
+	makePart(tailModel, BALL, Vector3.new(0.38 * s, 0.38 * s, 0.42 * s), tailBaseCf * CFrame.new(0, 1.22 * s, -0.36 * s), armorDeep, M.SmoothPlastic)
+	makeWedge(tailModel, Vector3.new(0.22 * s, 0.28 * s, 0.54 * s), tailBaseCf * CFrame.new(0, 1.1 * s, -0.68 * s) * A(math.rad(-26), 0, 0), crimsonNeon, M.Neon)
+
+	if withEffects then
+		addLight(body, crimsonNeon, 14 * s, 1.75)
+		addMinimalistAura(
+			body,
+			"GlacierYetiAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 224, 228)),
+				ColorSequenceKeypoint.new(0.5, crimsonNeon),
+				ColorSequenceKeypoint.new(1, armorFrost),
+			}),
+			12,
+			false
+		)
+	end
+	return body
+end
+
+-- 7. FrostSpider (Mythic): glacial crystal spider with 8 multi-segment articulated legs, wide pulsing crystalline abdomen & 6 glowing red-gold eyes
+gooberBuilders.FrostSpider = function(model, s, withEffects)
+	local carapaceDeep = rgb(36, 76, 152)
+	local carapaceIce = rgb(78, 168, 240)
+	local frostBright = rgb(188, 238, 255)
+	local eyeRed = rgb(255, 52, 68)
+	local eyeGold = rgb(255, 214, 62)
+
+	model:SetAttribute("AnimStyle", "Scuttle")
+
+	-- Cephalothorax (front head/chest)
+	local body = makePart(model, BALL, Vector3.new(1.06 * s, 0.82 * s, 1.02 * s), CFrame.new(0, -0.06 * s, -0.34 * s), carapaceDeep, M.SmoothPlastic, 0, 0.16)
+	-- Frosted crystal crest on cephalothorax
+	makeWedge(model, Vector3.new(0.24 * s, 0.22 * s, 0.46 * s), CFrame.new(0, 0.4 * s, -0.26 * s) * A(math.rad(72), 0, 0), frostBright, M.Neon, 0.06)
+
+	-- 6 glowing spider eyes (2 big red center + 4 golden-red outer) + frosty mandibles
+	for _, side in { -1, 1 } do
+		makePart(model, BALL, Vector3.new(0.22 * s, 0.22 * s, 0.12 * s), CFrame.new(side * 0.2 * s, 0.04 * s, -0.82 * s), eyeRed, M.Neon)
+		makePart(model, BALL, Vector3.new(0.14 * s, 0.14 * s, 0.1 * s), CFrame.new(side * 0.38 * s, 0.1 * s, -0.76 * s), eyeGold, M.Neon)
+		makePart(model, BALL, Vector3.new(0.11 * s, 0.11 * s, 0.09 * s), CFrame.new(side * 0.12 * s, 0.22 * s, -0.78 * s), eyeGold, M.Neon)
+		makeWedge(model, Vector3.new(0.14 * s, 0.22 * s, 0.26 * s), CFrame.new(side * 0.22 * s, -0.24 * s, -0.84 * s) * A(math.rad(-20), 0, side * 0.2), frostBright, M.SmoothPlastic)
+	end
+
+	-- Wide crystalline abdomen (child Model "SpiderAbdomen" for gentle breathing/pulsing!)
+	local abdModel = Instance.new("Model")
+	abdModel.Name = "SpiderAbdomen"
+	local abdBase = CFrame.new(0, 0.12 * s, 0.62 * s)
+	abdModel.Parent = model
+	local abdPivot = makePart(abdModel, BALL, Vector3.new(1.36 * s, 1.06 * s, 1.38 * s), abdBase, carapaceIce, M.SmoothPlastic, 0, 0.2)
+	abdPivot.Name = "AbdomenPivot"
+	abdModel.PrimaryPart = abdPivot
+	-- Glowing crimson-ice hourglass/crystal marking on top of abdomen
+	makePart(abdModel, BLOCK, Vector3.new(0.36 * s, 0.12 * s, 0.36 * s), abdBase * CFrame.new(0, 0.52 * s, 0) * A(0, math.rad(45), 0), eyeRed, M.Neon)
+	makeWedge(abdModel, Vector3.new(0.24 * s, 0.28 * s, 0.56 * s), abdBase * CFrame.new(0, 0.42 * s, 0.48 * s) * A(math.rad(135), 0, 0), frostBright, M.Neon, 0.06)
+
+	-- 8 distinct multi-segment articulated spider legs (4 left, 4 right -> child Models "SpiderLeg_1".."SpiderLeg_8")
+	local zOffsets = { -0.58, -0.28, 0.02, 0.32 }
+	local yawAngles = { 34, 12, -12, -34 }
+	local legIdx = 0
+	for _, side in { -1, 1 } do
+		for k = 1, 4 do
+			legIdx += 1
+			local legModel = Instance.new("Model")
+			legModel.Name = "SpiderLeg_" .. tostring(legIdx)
+			legModel:SetAttribute("LegSide", side)
+			legModel:SetAttribute("LegIndex", k)
+			local hipCf = CFrame.new(side * 0.46 * s, -0.06 * s, zOffsets[k] * s) * A(0, side * math.rad(yawAngles[k]), 0)
+			legModel.Parent = model
+
+			local hipPivot = makePart(legModel, BALL, Vector3.one * (0.12 * s), hipCf, carapaceDeep, M.SmoothPlastic, 1)
+			hipPivot.Name = "LegPivot"
+			legModel.PrimaryPart = hipPivot
+
+			-- Femur (angles outward & upward)
+			makePart(
+				legModel,
+				BLOCK,
+				Vector3.new(0.56 * s, 0.16 * s, 0.16 * s),
+				hipCf * CFrame.new(side * 0.26 * s, 0.14 * s, 0) * A(0, 0, side * math.rad(28)),
+				carapaceDeep,
+				M.SmoothPlastic
+			)
+			-- Glowing knee joint
+			makePart(legModel, BALL, Vector3.one * (0.2 * s), hipCf * CFrame.new(side * 0.52 * s, 0.26 * s, 0), frostBright, M.Neon)
+			-- Tibia / lower leg (angles sharply down to floor at Y ~ -0.66*s)
+			makePart(
+				legModel,
+				BLOCK,
+				Vector3.new(0.15 * s, 0.94 * s, 0.15 * s),
+				hipCf * CFrame.new(side * 0.72 * s, -0.18 * s, 0) * A(0, 0, side * math.rad(24)),
+				carapaceIce,
+				M.SmoothPlastic
+			)
+			-- Sharp icy foot tip
+			makePart(legModel, BALL, Vector3.one * (0.14 * s), hipCf * CFrame.new(side * 0.9 * s, -0.6 * s, 0), eyeRed, M.Neon)
+		end
+	end
+
+	if withEffects then
+		addLight(body, eyeRed, 14 * s, 1.7)
+		addMinimalistAura(
+			body,
+			"FrostSpiderSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, frostBright),
+				ColorSequenceKeypoint.new(0.5, eyeRed),
+				ColorSequenceKeypoint.new(1, carapaceIce),
+			}),
+			12,
+			false
+		)
+	end
+	return body
+end
+
+-- 8. FrostEmperor (COSMIC): majestic flagship Frost Monarch / Royal Ice Sphinx!
+-- Golden pharaoh Nemes headdress with neon emerald-cyan & cosmic-violet stripes, massive golden pauldrons & paws,
+-- sharp golden-violet crystalline wings/spikes on back, fierce glowing crimson eyes, gentle levitation & cosmic aura.
+gooberBuilders.FrostEmperor = function(model, s, withEffects)
+	local royalGold = rgb(255, 206, 52)
+	local goldDeep = rgb(214, 152, 24)
+	local cosmicIndigo = rgb(65, 16, 155)
+	local cosmicViolet = rgb(150, 45, 255)
+	local neonEmerald = rgb(42, 246, 198)
+	local neonCyan = rgb(118, 248, 255)
+	local eyeCrimson = rgb(255, 42, 62)
+	local eyeCore = rgb(255, 224, 228)
+	local frostMarble = rgb(232, 244, 255)
+
+	model:SetAttribute("AnimStyle", "Levitate")
+
+	-- Regal cosmic-indigo & frost-marble armored torso
+	local body = makePart(model, BLOCK, Vector3.new(1.44 * s, 1.32 * s, 1.44 * s), CFrame.new(0, 0.06 * s, 0), cosmicIndigo, M.SmoothPlastic, 0, 0.18)
+	-- Gleaming golden breastplate & cosmic core jewel on chest
+	makePart(model, BLOCK, Vector3.new(1.12 * s, 0.92 * s, 0.24 * s), CFrame.new(0, 0.02 * s, -0.66 * s), royalGold, M.SmoothPlastic, 0, 0.28)
+	makePart(model, BLOCK, Vector3.new(0.32 * s, 0.32 * s, 0.18 * s), CFrame.new(0, 0.04 * s, -0.76 * s) * A(0, 0, math.rad(45)), neonEmerald, M.Neon)
+
+	-- Massive golden sphinx paws resting forward & broad armored pauldrons
+	for _, side in { -1, 1 } do
+		-- Heavy golden front paws
+		makePart(model, BLOCK, Vector3.new(0.46 * s, 0.32 * s, 0.78 * s), CFrame.new(side * 0.46 * s, -0.54 * s, -0.34 * s), royalGold, M.SmoothPlastic, 0, 0.24)
+		makePart(model, BLOCK, Vector3.new(0.34 * s, 0.14 * s, 0.22 * s), CFrame.new(side * 0.46 * s, -0.62 * s, -0.72 * s), neonEmerald, M.Neon)
+		-- Massive layered golden shoulder pauldrons
+		makePart(model, BLOCK, Vector3.new(0.46 * s, 0.42 * s, 0.92 * s), CFrame.new(side * 0.84 * s, 0.32 * s, -0.02 * s) * A(0, 0, -side * 0.22), royalGold, M.SmoothPlastic, 0, 0.26)
+		makePart(model, BLOCK, Vector3.new(0.5 * s, 0.12 * s, 0.96 * s), CFrame.new(side * 0.86 * s, 0.44 * s, -0.02 * s) * A(0, 0, -side * 0.22), neonEmerald, M.Neon)
+	end
+
+	-- Sculpted regal face plate + fierce glowing crimson eyes + golden pharaoh chin-beard
+	makePart(model, BLOCK, Vector3.new(0.98 * s, 0.76 * s, 0.34 * s), CFrame.new(0, 0.48 * s, -0.62 * s), frostMarble, M.SmoothPlastic, 0, 0.1)
+	addGlowingEyesFace(model, s, -0.81, 0.56, 0.24, eyeCrimson, eyeCore, nil, false)
+	-- Golden pharaoh ceremonial chin-beard
+	makePart(model, BLOCK, Vector3.new(0.2 * s, 0.32 * s, 0.16 * s), CFrame.new(0, 0.08 * s, -0.78 * s), goldDeep, M.SmoothPlastic, 0, 0.25)
+
+	-- Royal Pharaoh Nemes Headdress (Gold + Neon Emerald-Cyan & Cosmic Violet stripes!)
+	makePart(model, BLOCK, Vector3.new(1.56 * s, 0.72 * s, 1.38 * s), CFrame.new(0, 0.96 * s, 0.04 * s), royalGold, M.SmoothPlastic, 0, 0.25)
+	-- Neon emerald & cosmic stripes across the crown dome
+	for idx, xOff in { -0.52, -0.18, 0.18, 0.52 } do
+		local stripeCol = if idx % 2 == 0 then neonEmerald else cosmicViolet
+		makePart(model, BLOCK, Vector3.new(0.14 * s, 0.76 * s, 1.42 * s), CFrame.new(xOff * s, 0.98 * s, 0.04 * s), stripeCol, M.Neon)
+	end
+	-- Side Nemes lappets framing the face with alternating gold & neon-emerald bars
+	for _, side in { -1, 1 } do
+		for tier = 0, 3 do
+			local col = if tier % 2 == 0 then royalGold else neonEmerald
+			local mat = if tier % 2 == 0 then M.SmoothPlastic else M.Neon
+			makePart(
+				model,
+				BLOCK,
+				Vector3.new(0.32 * s, 0.2 * s, 0.44 * s),
+				CFrame.new(side * 0.78 * s, (0.76 - tier * 0.22) * s, -0.26 * s) * A(0, 0, -side * 0.08),
+				col,
+				mat
+			)
+		end
+	end
+	-- Royal cobra/crystal spire diadem on the center brow
+	makeWedge(model, Vector3.new(0.22 * s, 0.36 * s, 0.28 * s), CFrame.new(0, 1.18 * s, -0.68 * s) * A(-0.18, 0, 0), royalGold, M.SmoothPlastic)
+	makePart(model, BLOCK, Vector3.new(0.24 * s, 0.24 * s, 0.24 * s), CFrame.new(0, 1.42 * s, -0.72 * s) * A(0.78, 0.78, 0), cosmicViolet, M.Neon)
+
+	-- Sharp golden & cosmic-violet winged spikes flaring from the back!
+	for _, side in { -1, 1 } do
+		makeWedge(
+			model,
+			Vector3.new(0.18 * s, 0.34 * s, 1.24 * s),
+			CFrame.new(side * 0.92 * s, 0.68 * s, 0.66 * s) * A(math.rad(48), side * math.rad(38), -side * math.rad(28)),
+			royalGold,
+			M.SmoothPlastic
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.12 * s, 0.24 * s, 1.06 * s),
+			CFrame.new(side * 1.12 * s, 0.44 * s, 0.74 * s) * A(math.rad(28), side * math.rad(46), -side * math.rad(34)),
+			cosmicViolet,
+			M.Neon,
+			0.04
+		)
+		makeWedge(
+			model,
+			Vector3.new(0.12 * s, 0.2 * s, 0.82 * s),
+			CFrame.new(side * 0.86 * s, 0.16 * s, 0.78 * s) * A(math.rad(12), side * math.rad(40), -side * math.rad(22)),
+			neonCyan,
+			M.Neon,
+			0.06
+		)
+	end
+
+	-- Rotating cosmic halo ring behind the Frost Emperor
+	local haloModel = Instance.new("Model")
+	haloModel.Name = "SolarHalo"
+	local haloPos = Vector3.new(0, 0.52 * s, 0.86 * s)
+	haloModel:SetAttribute("BaseLocalPos", haloPos)
+	haloModel:SetAttribute("SpinSpeed", 1.15)
+	haloModel.Parent = model
+
+	local haloPivot = makePart(haloModel, BALL, Vector3.one * (0.22 * s), CFrame.new(haloPos), cosmicViolet, M.Neon)
+	haloPivot.Name = "HaloPivot"
+	haloModel.PrimaryPart = haloPivot
+
+	local haloRad = 0.64 * s
+	local segCount = 8
+	local segLen = (2 * math.pi * haloRad / segCount) * 1.14
+	for i = 0, segCount - 1 do
+		local ang = i * (math.pi * 2 / segCount)
+		local c = math.cos(ang)
+		local sn = math.sin(ang)
+		local segCol = if i % 2 == 0 then cosmicViolet else royalGold
+		makePart(
+			haloModel,
+			BLOCK,
+			Vector3.new(0.1 * s, segLen, 0.1 * s),
+			CFrame.new(haloPos) * CFrame.new(c * haloRad, sn * haloRad, 0) * A(0, 0, ang),
+			segCol,
+			M.Neon,
+			0.04
+		)
+	end
+
+	if withEffects then
+		addLight(body, cosmicViolet, 16 * s, 1.95)
+		addMinimalistAura(
+			body,
+			"FrostEmperorCosmicAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 252, 224)),
+				ColorSequenceKeypoint.new(0.3, royalGold),
+				ColorSequenceKeypoint.new(0.65, cosmicViolet),
+				ColorSequenceKeypoint.new(1, neonCyan),
+			}),
+			14,
+			true
+		)
+	end
+	return body
+end
+
+-- ============================================================================
 -- FALLBACK BUILDER FOR ZONES 2..5 (based on meteor & rarity colors)
 -- ============================================================================
 
@@ -1188,7 +1870,7 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 	addCuteFace(model, s, -0.64, 0.1, 0.27, accentCol:Lerp(Color3.new(1, 1, 1), 0.25))
 
 	-- Rarity-themed head accent
-	if rarity == "Mythic" or rarity == "Legendary" then
+	if rarity == "Cosmic" or rarity == "Mythic" or rarity == "Legendary" then
 		local haloY = 1.02 * s
 		local haloRadius = 0.52 * s
 		local segCount = 8
@@ -1208,9 +1890,9 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 		makePart(model, BALL, Vector3.new(0.32 * s, 0.34 * s, 0.28 * s), CFrame.new(0.46 * s, 0.62 * s, 0), accentCol, M.SmoothPlastic)
 	end
 
-	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Mythic") then
+	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Mythic" or rarity == "Cosmic") then
 		addLight(body, accentCol, 9.5 * s, 1.3)
-		local auraRate = if rarity == "Mythic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
+		local auraRate = if rarity == "Cosmic" then 14 elseif rarity == "Mythic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
 		addMinimalistAura(
 			body,
 			"GooberSparks",

@@ -539,6 +539,194 @@ coreBuilders.NebulaGobbler = function(coreModel, r, withEffects)
 	return main
 end
 
+-- ============================================================================
+-- DEDICATED ZONE 3 (FROST) CORE / ORB BUILDERS
+-- ============================================================================
+
+-- 1. SnowyBunny Orb: frosty snow-white orb with ice-blue band & cute bunny-ear crystal nubs
+coreBuilders.SnowyBunny = function(coreModel, r, _withEffects)
+	local snowMain = rgb(244, 250, 255)
+	local iceBand = rgb(156, 214, 255)
+	local pinkTip = rgb(255, 168, 202)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.22 * r), CFrame.new(), snowMain, M.SmoothPlastic, 0, 0.06)
+	makePart(coreModel, CYL, Vector3.new(0.2 * r, 1.28 * r, 1.28 * r), A(0.16, 0.2, math.pi * 0.5 + 0.14), iceBand, M.SmoothPlastic)
+	for _, side in { -1, 1 } do
+		makePart(coreModel, BALL, Vector3.new(0.24 * r, 0.56 * r, 0.2 * r), CFrame.new(side * 0.24 * r, 0.68 * r, 0) * A(0, 0, -side * 0.18), snowMain, M.SmoothPlastic)
+		makePart(coreModel, BALL, Vector3.new(0.14 * r, 0.38 * r, 0.12 * r), CFrame.new(side * 0.24 * r, 0.68 * r, -0.06 * r) * A(0, 0, -side * 0.18), pinkTip, M.SmoothPlastic)
+	end
+	return main
+end
+
+-- 2. ArcticFox Orb: glossy frost-blue & white orb with mint-ice core & pointed fox-ear crests
+coreBuilders.ArcticFox = function(coreModel, r, withEffects)
+	local frostWhite = rgb(238, 248, 255)
+	local frostBlue = rgb(146, 212, 255)
+	local mintGlow = rgb(118, 246, 204)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.2 * r), CFrame.new(), frostWhite, M.SmoothPlastic, 0.14, 0.16)
+	makePart(coreModel, BALL, Vector3.one * (0.8 * r), CFrame.new(), mintGlow, M.Neon, 0.1)
+	for _, side in { -1, 1 } do
+		makeWedge(coreModel, Vector3.new(0.2 * r, 0.42 * r, 0.34 * r), CFrame.new(side * 0.32 * r, 0.66 * r, 0) * A(0.1, -side * 0.3, -side * 0.25), frostBlue, M.SmoothPlastic)
+	end
+	if withEffects then
+		addLight(main, mintGlow, 8.5 * r, 1.15)
+	end
+	return main
+end
+
+-- 3. FrostPenguin Orb: deep glacier-navy & white orb wrapped in a glowing cyan scarf ring
+coreBuilders.FrostPenguin = function(coreModel, r, withEffects)
+	local navyMain = rgb(36, 58, 114)
+	local snowWhite = rgb(246, 252, 255)
+	local scarfCyan = rgb(68, 228, 255)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.2 * r), CFrame.new(), navyMain, M.SmoothPlastic, 0, 0.12)
+	makePart(coreModel, BALL, Vector3.new(0.86 * r, 0.84 * r, 0.36 * r), CFrame.new(0, -0.06 * r, -0.46 * r), snowWhite, M.SmoothPlastic)
+	makePart(coreModel, CYL, Vector3.new(0.22 * r, 1.3 * r, 1.3 * r), A(0.12, 0, math.pi * 0.5), scarfCyan, M.Neon, 0.06)
+	if withEffects then
+		addLight(main, scarfCyan, 9.5 * r, 1.25)
+		addMinimalistAura(main, "FrostPenguinOrbMotes", ColorSequence.new(rgb(218, 252, 255), scarfCyan), 7, true)
+	end
+	return main
+end
+
+-- 4. SnowmanYeti Orb: icy white orb with magenta-violet beanie crest & cyan crystal spikes
+coreBuilders.SnowmanYeti = function(coreModel, r, withEffects)
+	local snowMain = rgb(236, 246, 255)
+	local beanieMag = rgb(232, 68, 218)
+	local iceCyan = rgb(98, 236, 255)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), snowMain, M.SmoothPlastic, 0.1, 0.14)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, BALL, Vector3.one * (0.78 * r), CFrame.new(), beanieMag, M.Neon, 0.08)
+	makePart(coreModel, BALL, Vector3.new(0.92 * r, 0.42 * r, 0.92 * r), CFrame.new(0, 0.54 * r, 0), beanieMag, M.SmoothPlastic)
+	makePart(coreModel, BALL, Vector3.one * (0.28 * r), CFrame.new(0, 0.8 * r, 0), rgb(255, 234, 92), M.Neon)
+	for _, side in { -1, 1 } do
+		makeWedge(coreModel, Vector3.new(0.18 * r, 0.22 * r, 0.44 * r), CFrame.new(side * 0.56 * r, 0.18 * r, 0) * A(0, 0, -side * math.rad(72)), iceCyan, M.Neon, 0.05)
+	end
+	if withEffects then
+		addLight(main, beanieMag, 11 * r, 1.45)
+		addMinimalistAura(main, "SnowmanOrbSparks", ColorSequence.new(rgb(255, 192, 255), iceCyan), 9, false)
+	end
+	return main
+end
+
+-- 5. IceWyrm Orb: shimmering ice-cyan & gold serpent orb encircled by a tilted golden dragon ring
+coreBuilders.IceWyrm = function(coreModel, r, withEffects)
+	local iceCyan = rgb(96, 224, 255)
+	local goldNeon = rgb(255, 226, 78)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.16 * r), CFrame.new(), iceCyan, M.Neon, 0.06)
+	makePart(coreModel, BALL, Vector3.one * (1.28 * r), CFrame.new(), goldNeon, M.Neon, 0.72)
+	local ringTilt = A(math.rad(22), 0, math.rad(-16))
+	local ringRadius = 0.92 * r
+	local segCount = 8
+	local segLen = (2 * math.pi * ringRadius / segCount) * 1.12
+	for i = 0, segCount - 1 do
+		local ang = i * (math.pi * 2 / segCount)
+		local cf = ringTilt * CFrame.new(math.cos(ang) * ringRadius, 0, math.sin(ang) * ringRadius) * A(0, -ang, 0)
+		makePart(coreModel, BLOCK, Vector3.new(0.11 * r, 0.11 * r, segLen), cf, goldNeon, M.Neon, 0.04)
+	end
+	if withEffects then
+		addLight(main, goldNeon, 13.5 * r, 1.7)
+		addMinimalistAura(main, "IceWyrmOrbSparks", ColorSequence.new(rgb(255, 255, 224), goldNeon), 11, false)
+	end
+	return main
+end
+
+-- 6. GlacierYeti Orb (Mythic): deep glacier-blue armored orb with glowing crimson ice spikes
+coreBuilders.GlacierYeti = function(coreModel, r, withEffects)
+	local glacierBlue = rgb(52, 138, 224)
+	local crimsonNeon = rgb(255, 58, 78)
+	local frostLight = rgb(184, 238, 255)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), glacierBlue, M.SmoothPlastic, 0.12, 0.2)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, BALL, Vector3.one * (0.82 * r), CFrame.new(), crimsonNeon, M.Neon, 0.06)
+	for i = 0, 5 do
+		local ang = i * (math.pi / 3)
+		local d = Vector3.new(math.cos(ang), 0.35, math.sin(ang)).Unit
+		local tip = d * (0.68 * r)
+		local col = if i % 2 == 0 then crimsonNeon else frostLight
+		makeWedge(coreModel, Vector3.new(0.22 * r, 0.24 * r, 0.56 * r), CFrame.lookAt(tip, tip + d), col, M.Neon, 0.04)
+	end
+	if withEffects then
+		addLight(main, crimsonNeon, 14 * r, 1.75)
+		addMinimalistAura(main, "GlacierYetiOrbSparks", ColorSequence.new(frostLight, crimsonNeon), 12, false)
+	end
+	return main
+end
+
+-- 7. FrostSpider Orb (Mythic): dark frost-indigo spider jewel orb with crimson eyes & icy leg-ribs
+coreBuilders.FrostSpider = function(coreModel, r, withEffects)
+	local spiderDeep = rgb(34, 72, 148)
+	local spiderIce = rgb(88, 182, 248)
+	local eyeRed = rgb(255, 52, 68)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), spiderDeep, M.SmoothPlastic, 0.08, 0.22)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, CYL, Vector3.new(0.18 * r, 1.28 * r, 1.28 * r), A(0.24, 0, math.pi * 0.5), spiderIce, M.Neon, 0.14)
+	for _, side in { -1, 1 } do
+		makePart(coreModel, BALL, Vector3.new(0.22 * r, 0.22 * r, 0.14 * r), CFrame.new(side * 0.22 * r, 0.08 * r, -0.56 * r), eyeRed, M.Neon)
+		makePart(coreModel, BALL, Vector3.new(0.12 * r, 0.12 * r, 0.1 * r), CFrame.new(side * 0.42 * r, 0.14 * r, -0.48 * r), rgb(255, 214, 62), M.Neon)
+	end
+	if withEffects then
+		addLight(main, eyeRed, 14 * r, 1.75)
+		addMinimalistAura(main, "FrostSpiderOrbSparks", ColorSequence.new(rgb(200, 244, 255), eyeRed), 12, false)
+	end
+	return main
+end
+
+-- 8. FrostEmperor Orb (COSMIC): royal cosmic-indigo glass orb with radiant gold-violet core, emerald crown & dual crossed rings
+coreBuilders.FrostEmperor = function(coreModel, r, withEffects)
+	local cosmicIndigo = rgb(65, 10, 155)
+	local cosmicViolet = rgb(150, 45, 255)
+	local royalGold = rgb(255, 216, 62)
+	local neonEmerald = rgb(42, 246, 198)
+	local pureWhite = rgb(252, 254, 255)
+
+	local baseSize = Vector3.one * (0.8 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), cosmicViolet, M.Neon, 0.04)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+
+	makePart(coreModel, BALL, Vector3.one * (0.48 * r), CFrame.new(), pureWhite, M.Neon, 0.08)
+	makePart(coreModel, BALL, Vector3.one * (1.24 * r), CFrame.new(), cosmicIndigo, M.Glass, 0.4, 0.22)
+	-- Crown jewel on top of Cosmic Orb
+	makePart(coreModel, BLOCK, Vector3.one * (0.28 * r), CFrame.new(0, 0.72 * r, 0) * A(0.78, 0.78, 0), royalGold, M.Neon)
+
+	local ringConfigs = {
+		{ tilt = A(math.rad(24), 0, math.rad(-18)), radius = 0.98 * r, col = cosmicViolet },
+		{ tilt = A(math.rad(-22), 0, math.rad(20)), radius = 1.08 * r, col = royalGold },
+	}
+	for _, rc in ringConfigs do
+		local segCount = 8
+		local segLen = (2 * math.pi * rc.radius / segCount) * 1.12
+		for i = 0, segCount - 1 do
+			local ang = i * (math.pi * 2 / segCount)
+			local localCf = rc.tilt * CFrame.new(math.cos(ang) * rc.radius, 0, math.sin(ang) * rc.radius) * A(0, -ang, 0)
+			makePart(coreModel, BLOCK, Vector3.new(0.095 * r, 0.095 * r, segLen), localCf, rc.col, M.Neon, 0.04)
+		end
+	end
+
+	if withEffects then
+		addLight(main, cosmicViolet, 16 * r, 1.95)
+		addMinimalistAura(
+			main,
+			"CosmicFrostEmperorStardust",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.3, royalGold),
+				ColorSequenceKeypoint.new(0.65, cosmicViolet),
+				ColorSequenceKeypoint.new(1, neonEmerald),
+			}),
+			14,
+			true
+		)
+	end
+	return main
+end
+
 -- Builds ONLY the dedicated Core model for any zone/meteorId.
 function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffects: boolean): Model?
 	local cfg = MeteorConfig.Get(zone, id)

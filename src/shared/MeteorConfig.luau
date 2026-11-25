@@ -12,7 +12,7 @@ local ZoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
 -- NOTE: Meteor.GooberName is INTERNAL. Never show it on a meteor or on a carried rock (revealed in Stage 3 after hatching).
 
 export type ShapeStyle = "Boulder" | "Spiky" | "Crystal" | "Veined" | "Ringed" | "Cluster"
-export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Cosmic"
 
 export type Meteor = {
 	Id: number, -- 1..N inside the zone
@@ -61,6 +61,7 @@ local RARITY_COLORS: { [Rarity]: Color3 } = {
 	Epic = rgb(185, 75, 255),
 	Legendary = rgb(255, 205, 35),
 	Mythic = rgb(235, 35, 55), -- #EB2337 (vivid expressive crimson red)
+	Cosmic = rgb(125, 36, 255), -- deep royal cosmic violet (distinct from pink-magenta Epic & red Mythic)
 }
 
 local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
@@ -70,6 +71,7 @@ local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
 	Epic = rgb(215, 115, 255),
 	Legendary = rgb(255, 232, 85),
 	Mythic = rgb(255, 68, 86), -- #FF4456 (bright neon mythic red)
+	Cosmic = rgb(168, 92, 255), -- luminous cosmic indigo-violet glow
 }
 
 -- Per-type scaling for standard 6-type biomes (Zones 2..5). Rarer = tougher, slower to hatch, richer.
@@ -365,6 +367,139 @@ local DESERT_METEORS: { Meteor } = {
 	},
 }
 
+-- Zone 3 (Frost): 8 handcrafted candy frost/snow meteors introducing the highest rarity: Cosmic (FrostEmperor).
+-- Spawn weights sum to 100.0%:
+--   1. SnowyBunny   (Common,    40.0%)
+--   2. ArcticFox    (Uncommon,  25.0%)
+--   3. FrostPenguin (Rare,      16.0%)
+--   4. SnowmanYeti  (Epic,      10.0%)
+--   5. IceWyrm      (Legendary,  5.5%)
+--   6. GlacierYeti  (Mythic,     1.8%)
+--   7. FrostSpider  (Mythic,     1.4%)
+--   8. FrostEmperor (Cosmic,     0.3%)
+local FROST_METEORS: { Meteor } = {
+	{
+		Id = 1,
+		GooberName = "SnowyBunny",
+		Rarity = "Common",
+		VisualKey = "SnowyBunny",
+		Weight = 40.0,
+		BaseHP = 650,
+		IncubatorTime = 12,
+		BaseCashPerSec = 48,
+		Color = rgb(236, 245, 255),
+		AccentColor = rgb(164, 218, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = false,
+		ShapeStyle = "Boulder",
+	},
+	{
+		Id = 2,
+		GooberName = "ArcticFox",
+		Rarity = "Uncommon",
+		VisualKey = "ArcticFox",
+		Weight = 25.0,
+		BaseHP = 1150,
+		IncubatorTime = 15,
+		BaseCashPerSec = 160,
+		Color = rgb(214, 236, 255),
+		AccentColor = rgb(118, 238, 178),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Cluster",
+	},
+	{
+		Id = 3,
+		GooberName = "FrostPenguin",
+		Rarity = "Rare",
+		VisualKey = "FrostPenguin",
+		Weight = 16.0,
+		BaseHP = 2100,
+		IncubatorTime = 20,
+		BaseCashPerSec = 560,
+		Color = rgb(52, 82, 138),
+		AccentColor = rgb(88, 214, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Cluster",
+	},
+	{
+		Id = 4,
+		GooberName = "SnowmanYeti",
+		Rarity = "Epic",
+		VisualKey = "SnowmanYeti",
+		Weight = 10.0,
+		BaseHP = 3600,
+		IncubatorTime = 26,
+		BaseCashPerSec = 1920,
+		Color = rgb(228, 244, 255),
+		AccentColor = rgb(216, 92, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Spiky",
+	},
+	{
+		Id = 5,
+		GooberName = "IceWyrm",
+		Rarity = "Legendary",
+		VisualKey = "IceWyrm",
+		Weight = 5.5,
+		BaseHP = 6200,
+		IncubatorTime = 36,
+		BaseCashPerSec = 8000,
+		Color = rgb(124, 224, 255),
+		AccentColor = rgb(255, 222, 88),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Crystal",
+	},
+	{
+		Id = 6,
+		GooberName = "GlacierYeti",
+		Rarity = "Mythic",
+		VisualKey = "GlacierYeti",
+		Weight = 1.8,
+		BaseHP = 11500,
+		IncubatorTime = 58,
+		BaseCashPerSec = 24000,
+		Color = rgb(78, 168, 240),
+		AccentColor = rgb(255, 68, 86),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Spiky",
+	},
+	{
+		Id = 7,
+		GooberName = "FrostSpider",
+		Rarity = "Mythic",
+		VisualKey = "FrostSpider",
+		Weight = 1.4,
+		BaseHP = 12800,
+		IncubatorTime = 62,
+		BaseCashPerSec = 24000,
+		Color = rgb(54, 118, 206),
+		AccentColor = rgb(255, 78, 92),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Veined",
+	},
+	{
+		Id = 8,
+		GooberName = "FrostEmperor",
+		Rarity = "Cosmic",
+		VisualKey = "FrostEmperor",
+		Weight = 0.3,
+		BaseHP = 26000,
+		IncubatorTime = 95,
+		BaseCashPerSec = 80000,
+		Color = rgb(72, 22, 168),
+		AccentColor = rgb(168, 92, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Ringed",
+	},
+}
+
 local Zones: { Zone } = {
 	{
 		Index = 1,
@@ -419,14 +554,9 @@ local Zones: { Zone } = {
 		GateColor = rgb(118, 224, 250),
 		AccentColor = rgb(95, 228, 255),
 		AccentMaterial = M.Neon,
-		Meteors = meteors(1200, 15, 75, {
-			{ "Flurry", rgb(225, 235, 245), rgb(160, 200, 235), M.Snow, false, "Boulder" },
-			{ "Snowbo", rgb(245, 250, 255), rgb(120, 190, 255), M.Marble, false, "Cluster" },
-			{ "Icicle", rgb(170, 225, 250), rgb(230, 250, 255), M.Ice, false, "Spiky" },
-			{ "Chilly", rgb(90, 150, 220), rgb(150, 230, 255), M.Glacier, true, "Ringed" },
-			{ "Glacio", rgb(60, 190, 220), rgb(180, 255, 255), M.Ice, true, "Crystal" },
-			{ "Blizzo", rgb(40, 70, 150), rgb(120, 220, 255), M.Slate, true, "Veined" },
-		}),
+		MeteorsMin = 18,
+		MeteorsMax = 22,
+		Meteors = FROST_METEORS,
 	},
 	{
 		Index = 4,
@@ -494,10 +624,11 @@ local RARITY_HP_MULT: { [Rarity]: number } = {
 	Epic = 22,
 	Legendary = 65,
 	Mythic = 180,
+	Cosmic = 450,
 }
 
 -- Base incubation duration by rarity (seconds, before x30 Meteor Shower boost & Zone IncubationTimeMult).
--- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Mythic=80s (Zone 2 Mythic = 100s).
+-- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Mythic=80s, Cosmic=140s.
 local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Common = 45,
 	Uncommon = 120,
@@ -505,6 +636,7 @@ local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Epic = 600,
 	Legendary = 1200,
 	Mythic = 2400,
+	Cosmic = 4200,
 }
 
 local MeteorConfig = {
