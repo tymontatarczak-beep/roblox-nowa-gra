@@ -373,21 +373,21 @@ local DESERT_METEORS: { Meteor } = {
 
 -- Zone 3 (Frost): 8 handcrafted candy frost/snow meteors introducing the highest rarity: Cosmic (FrostEmperor).
 -- Spawn weights sum to 100.0%:
---   1. SnowyBunny   (Common,    40.0%)
---   2. ArcticFox    (Uncommon,  25.0%)
+--   1. SnowyBunny   (Common,    42.0%)
+--   2. ArcticFox    (Uncommon,  30.0%)
 --   3. FrostPenguin (Rare,      16.0%)
---   4. SnowmanYeti  (Epic,      10.0%)
---   5. IceWyrm      (Legendary,  5.5%)
---   6. GlacierYeti  (Mythic,     1.8%)
---   7. FrostSpider  (Mythic,     1.4%)
---   8. FrostEmperor (Cosmic,     0.3%)
+--   4. SnowmanYeti  (Epic,       8.0%)
+--   5. IceWyrm      (Legendary,  3.0%)
+--   6. GlacierYeti  (Mythic,     0.6%)
+--   7. FrostSpider  (Mythic,     0.3%)
+--   8. FrostEmperor (Cosmic,     0.1%)
 local FROST_METEORS: { Meteor } = {
 	{
 		Id = 1,
 		GooberName = "SnowyBunny",
 		Rarity = "Common",
 		VisualKey = "SnowyBunny",
-		Weight = 40.0,
+		Weight = 42.0,
 		BaseHP = 650,
 		IncubatorTime = 12,
 		BaseCashPerSec = 48,
@@ -402,7 +402,7 @@ local FROST_METEORS: { Meteor } = {
 		GooberName = "ArcticFox",
 		Rarity = "Uncommon",
 		VisualKey = "ArcticFox",
-		Weight = 25.0,
+		Weight = 30.0,
 		BaseHP = 1150,
 		IncubatorTime = 15,
 		BaseCashPerSec = 160,
@@ -432,7 +432,7 @@ local FROST_METEORS: { Meteor } = {
 		GooberName = "SnowmanYeti",
 		Rarity = "Epic",
 		VisualKey = "SnowmanYeti",
-		Weight = 10.0,
+		Weight = 8.0,
 		BaseHP = 3600,
 		IncubatorTime = 26,
 		BaseCashPerSec = 1920,
@@ -447,7 +447,7 @@ local FROST_METEORS: { Meteor } = {
 		GooberName = "IceWyrm",
 		Rarity = "Legendary",
 		VisualKey = "IceWyrm",
-		Weight = 5.5,
+		Weight = 3.0,
 		BaseHP = 6200,
 		IncubatorTime = 36,
 		BaseCashPerSec = 8000,
@@ -462,7 +462,7 @@ local FROST_METEORS: { Meteor } = {
 		GooberName = "GlacierYeti",
 		Rarity = "Mythic",
 		VisualKey = "GlacierYeti",
-		Weight = 1.8,
+		Weight = 0.6,
 		BaseHP = 11500,
 		IncubatorTime = 58,
 		BaseCashPerSec = 24000,
@@ -477,7 +477,7 @@ local FROST_METEORS: { Meteor } = {
 		GooberName = "FrostSpider",
 		Rarity = "Mythic",
 		VisualKey = "FrostSpider",
-		Weight = 1.4,
+		Weight = 0.3,
 		BaseHP = 12800,
 		IncubatorTime = 62,
 		BaseCashPerSec = 28800,
@@ -492,7 +492,7 @@ local FROST_METEORS: { Meteor } = {
 		GooberName = "FrostEmperor",
 		Rarity = "Cosmic",
 		VisualKey = "FrostEmperor",
-		Weight = 0.3,
+		Weight = 0.1,
 		BaseHP = 26000,
 		IncubatorTime = 95,
 		BaseCashPerSec = 80000,
@@ -506,21 +506,21 @@ local FROST_METEORS: { Meteor } = {
 
 -- Zone 4 (Volcano): 8 handcrafted volcanic meteors introducing the highest rarity: Secret (VolcanoDragon).
 -- Spawn weights sum to 100.0%:
---   1. LavaLizard    (Rare,      36.0%)
---   2. CinderCrab    (Rare,      28.0%)
---   3. ObsidianGolem (Epic,      16.0%)
---   4. BlazeHound    (Legendary,  9.0%)
---   5. EmberPhoenix  (Legendary,  6.5%)
---   6. MagmaBeetle   (Mythic,     2.4%)
---   7. InfernoTiger  (Mythic,     1.9%)
---   8. VolcanoDragon (Secret,     0.2%)
+--   1. LavaLizard    (Rare,      45.0%)
+--   2. CinderCrab    (Rare,      32.0%)
+--   3. ObsidianGolem (Epic,      15.0%)
+--   4. BlazeHound    (Legendary,  4.5%)
+--   5. EmberPhoenix  (Legendary,  2.6%)
+--   6. MagmaBeetle   (Mythic,     0.55%)
+--   7. InfernoTiger  (Mythic,     0.3%)
+--   8. VolcanoDragon (Secret,     0.05%)
 local VOLCANO_METEORS: { Meteor } = {
 	{
 		Id = 1,
 		GooberName = "LavaLizard",
 		Rarity = "Rare",
 		VisualKey = "LavaLizard",
-		Weight = 36.0,
+		Weight = 45.0,
 		BaseHP = 12000,
 		IncubatorTime = 24,
 		BaseCashPerSec = 2275,
@@ -535,7 +535,7 @@ local VOLCANO_METEORS: { Meteor } = {
 		GooberName = "CinderCrab",
 		Rarity = "Rare",
 		VisualKey = "CinderCrab",
-		Weight = 28.0,
+		Weight = 32.0,
 		BaseHP = 13500,
 		IncubatorTime = 26,
 		BaseCashPerSec = 2730,
@@ -550,7 +550,7 @@ local VOLCANO_METEORS: { Meteor } = {
 		GooberName = "ObsidianGolem",
 		Rarity = "Epic",
 		VisualKey = "ObsidianGolem",
-		Weight = 16.0,
+		Weight = 15.0,
 		BaseHP = 26000,
 		IncubatorTime = 34,
 		BaseCashPerSec = 7800,
@@ -565,7 +565,7 @@ local VOLCANO_METEORS: { Meteor } = {
 		GooberName = "BlazeHound",
 		Rarity = "Legendary",
 		VisualKey = "BlazeHound",
-		Weight = 9.0,
+		Weight = 4.5,
 		BaseHP = 52000,
 		IncubatorTime = 46,
 		BaseCashPerSec = 32500,
@@ -580,7 +580,7 @@ local VOLCANO_METEORS: { Meteor } = {
 		GooberName = "EmberPhoenix",
 		Rarity = "Legendary",
 		VisualKey = "EmberPhoenix",
-		Weight = 6.5,
+		Weight = 2.6,
 		BaseHP = 58000,
 		IncubatorTime = 50,
 		BaseCashPerSec = 39000,
@@ -595,7 +595,7 @@ local VOLCANO_METEORS: { Meteor } = {
 		GooberName = "MagmaBeetle",
 		Rarity = "Mythic",
 		VisualKey = "MagmaBeetle",
-		Weight = 2.4,
+		Weight = 0.55,
 		BaseHP = 115000,
 		IncubatorTime = 78,
 		BaseCashPerSec = 97500,
@@ -610,7 +610,7 @@ local VOLCANO_METEORS: { Meteor } = {
 		GooberName = "InfernoTiger",
 		Rarity = "Mythic",
 		VisualKey = "InfernoTiger",
-		Weight = 1.9,
+		Weight = 0.3,
 		BaseHP = 128000,
 		IncubatorTime = 84,
 		BaseCashPerSec = 117000,
@@ -625,7 +625,7 @@ local VOLCANO_METEORS: { Meteor } = {
 		GooberName = "VolcanoDragon",
 		Rarity = "Secret",
 		VisualKey = "VolcanoDragon",
-		Weight = 0.2,
+		Weight = 0.05,
 		BaseHP = 320000,
 		IncubatorTime = 140,
 		BaseCashPerSec = 1170000,
@@ -639,21 +639,21 @@ local VOLCANO_METEORS: { Meteor } = {
 
 -- Zone 5 (Cosmic): 8 handcrafted cosmic meteors introducing the highest rarity: Eternal (CelestialDragon).
 -- Spawn weights sum to 100.0%:
---   1. AstroSlime       (Rare,      35.0%)
---   2. StarFox          (Epic,      25.0%)
---   3. SolarLion        (Legendary, 18.0%)
---   4. NebulaOwl        (Mythic,    10.0%)
---   5. VoidShark        (Mythic,     7.5%)
---   6. GalaxyGolem      (Cosmic,     3.6%)
---   7. SupernovaPhoenix (Secret,     0.75%)
---   8. CelestialDragon  (Eternal,    0.15%)
+--   1. AstroSlime       (Rare,      55.0%)
+--   2. StarFox          (Epic,      30.0%)
+--   3. SolarLion        (Legendary, 13.5%)
+--   4. NebulaOwl        (Mythic,     0.85%)
+--   5. VoidShark        (Mythic,     0.5%)
+--   6. GalaxyGolem      (Cosmic,     0.1%)
+--   7. SupernovaPhoenix (Secret,     0.04%)
+--   8. CelestialDragon  (Eternal,    0.01%)
 local COSMIC_METEORS: { Meteor } = {
 	{
 		Id = 1,
 		GooberName = "AstroSlime",
 		Rarity = "Rare",
 		VisualKey = "AstroSlime",
-		Weight = 35.0,
+		Weight = 55.0,
 		BaseHP = 72000,
 		IncubatorTime = 36,
 		BaseCashPerSec = 8750,
@@ -668,7 +668,7 @@ local COSMIC_METEORS: { Meteor } = {
 		GooberName = "StarFox",
 		Rarity = "Epic",
 		VisualKey = "StarFox",
-		Weight = 25.0,
+		Weight = 30.0,
 		BaseHP = 155000,
 		IncubatorTime = 48,
 		BaseCashPerSec = 30000,
@@ -683,7 +683,7 @@ local COSMIC_METEORS: { Meteor } = {
 		GooberName = "SolarLion",
 		Rarity = "Legendary",
 		VisualKey = "SolarLion",
-		Weight = 18.0,
+		Weight = 13.5,
 		BaseHP = 340000,
 		IncubatorTime = 66,
 		BaseCashPerSec = 125000,
@@ -698,7 +698,7 @@ local COSMIC_METEORS: { Meteor } = {
 		GooberName = "NebulaOwl",
 		Rarity = "Mythic",
 		VisualKey = "NebulaOwl",
-		Weight = 10.0,
+		Weight = 0.85,
 		BaseHP = 780000,
 		IncubatorTime = 98,
 		BaseCashPerSec = 375000,
@@ -713,7 +713,7 @@ local COSMIC_METEORS: { Meteor } = {
 		GooberName = "VoidShark",
 		Rarity = "Mythic",
 		VisualKey = "VoidShark",
-		Weight = 7.5,
+		Weight = 0.5,
 		BaseHP = 880000,
 		IncubatorTime = 108,
 		BaseCashPerSec = 450000,
@@ -728,7 +728,7 @@ local COSMIC_METEORS: { Meteor } = {
 		GooberName = "GalaxyGolem",
 		Rarity = "Cosmic",
 		VisualKey = "GalaxyGolem",
-		Weight = 3.6,
+		Weight = 0.1,
 		BaseHP = 1850000,
 		IncubatorTime = 148,
 		BaseCashPerSec = 1250000,
@@ -743,7 +743,7 @@ local COSMIC_METEORS: { Meteor } = {
 		GooberName = "SupernovaPhoenix",
 		Rarity = "Secret",
 		VisualKey = "SupernovaPhoenix",
-		Weight = 0.75,
+		Weight = 0.04,
 		BaseHP = 4200000,
 		IncubatorTime = 210,
 		BaseCashPerSec = 4500000,
@@ -758,7 +758,7 @@ local COSMIC_METEORS: { Meteor } = {
 		GooberName = "CelestialDragon",
 		Rarity = "Eternal",
 		VisualKey = "CelestialDragon",
-		Weight = 0.15,
+		Weight = 0.01,
 		BaseHP = 9500000,
 		IncubatorTime = 320,
 		BaseCashPerSec = 16250000,
