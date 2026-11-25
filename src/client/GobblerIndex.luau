@@ -2,7 +2,7 @@
 -- Candy-styled Gobbler Index UI (Pet Simulator 99 vibe):
 -- 1) Left-edge HUD "Index" button aligned to the exact same Y level as the right-side Orb icon.
 -- 2) Rectangular centered modal with smooth scale pop-in/out animation:
---    - Top candy blue bar: "Gobbler Index" + active +0.5%/zone Cash bonus pill + red "X" button.
+--    - Top candy blue bar: "Gobbler Index" + active Cash bonus pill (+0.5% Zone 1, +1% Zone 2) + red "X" button.
 --    - Left side: ScrollingFrame for Zones 1 & 2 (Meadow, Desert) with scenic left banners,
 --      4x2 Gobbler cards (silhouette + "???" if locked, full 3D model + name if unlocked),
 --      per-zone progress bar ("X/8") + clickable Pickaxe Aura reward icon, and bottom overall
@@ -992,7 +992,8 @@ function GobblerIndex.Init()
 		countMax.MinTextSize = 14
 		countMax.Parent = countLbl
 
-		-- Right side of progress bar: Pickaxe Aura reward button (+0.5% Cash & Aura)
+		-- Right side of progress bar: Pickaxe Aura reward button (Zone 1: +0.5%, Zone 2: +1% Cash & Aura)
+		local zoneBonusLabel = GobblerIndexConfig.FormatBonusPercent(zoneData.CashBonus * 100)
 		local auraBtn = Instance.new("TextButton")
 		auraBtn.Name = "PickaxeAuraReward"
 		auraBtn.AnchorPoint = Vector2.new(1, 0.5)
@@ -1024,7 +1025,7 @@ function GobblerIndex.Init()
 		auraStatus.Size = UDim2.new(1, -38, 0.86, 0)
 		auraStatus.BackgroundTransparency = 1
 		auraStatus.Font = Enum.Font.FredokaOne
-		auraStatus.Text = "+0.5%"
+		auraStatus.Text = zoneBonusLabel
 		auraStatus.TextColor3 = rgb(198, 206, 224)
 		auraStatus.TextScaled = true
 		auraStatus.TextXAlignment = Enum.TextXAlignment.Center
@@ -1140,7 +1141,7 @@ function GobblerIndex.Init()
 	local previewCard = Instance.new("Frame")
 	previewCard.Name = "PreviewCard"
 	previewCard.Position = UDim2.fromScale(0, 0)
-	previewCard.Size = UDim2.new(1, 0, 0.57, -5)
+	previewCard.Size = UDim2.new(1, 0, 0.55, -5)
 	previewCard.BackgroundColor3 = Color3.new(1, 1, 1)
 	previewCard.BorderSizePixel = 0
 	previewCard.ClipsDescendants = true
@@ -1208,9 +1209,10 @@ function GobblerIndex.Init()
 	rewardsCard.Name = "RewardsCard"
 	rewardsCard.AnchorPoint = Vector2.new(0, 1)
 	rewardsCard.Position = UDim2.fromScale(0, 1)
-	rewardsCard.Size = UDim2.new(1, 0, 0.43, -5)
+	rewardsCard.Size = UDim2.new(1, 0, 0.45, -5)
 	rewardsCard.BackgroundColor3 = rgb(24, 34, 32)
 	rewardsCard.BorderSizePixel = 0
+	rewardsCard.ClipsDescendants = true
 	rewardsCard.ZIndex = 25
 	rewardsCard.Parent = rightCol
 	addCorner(rewardsCard, 12)
@@ -1219,7 +1221,7 @@ function GobblerIndex.Init()
 	local rewardsHeader = Instance.new("TextLabel")
 	rewardsHeader.Name = "RewardsHeader"
 	rewardsHeader.Position = UDim2.new(0, 10, 0, 6)
-	rewardsHeader.Size = UDim2.new(1, -20, 0, 22)
+	rewardsHeader.Size = UDim2.new(1, -20, 0, 20)
 	rewardsHeader.BackgroundTransparency = 1
 	rewardsHeader.Font = Enum.Font.FredokaOne
 	rewardsHeader.Text = "Rewards:"
@@ -1232,9 +1234,10 @@ function GobblerIndex.Init()
 
 	local rewardTilesRow = Instance.new("Frame")
 	rewardTilesRow.Name = "RewardTiles"
-	rewardTilesRow.Position = UDim2.new(0, 10, 0, 30)
-	rewardTilesRow.Size = UDim2.new(1, -20, 0.48, -14)
+	rewardTilesRow.Position = UDim2.new(0, 8, 0, 26)
+	rewardTilesRow.Size = UDim2.new(1, -16, 1, -88)
 	rewardTilesRow.BackgroundTransparency = 1
+	rewardTilesRow.ClipsDescendants = true
 	rewardTilesRow.ZIndex = 27
 	rewardTilesRow.Parent = rewardsCard
 
@@ -1245,16 +1248,24 @@ function GobblerIndex.Init()
 		tile.Size = UDim2.new(0.5, -4, 1, 0)
 		tile.BackgroundColor3 = rgb(34, 40, 54)
 		tile.BorderSizePixel = 0
+		tile.ClipsDescendants = true
 		tile.ZIndex = 28
 		tile.Parent = rewardTilesRow
 		addCorner(tile, 8)
 		addStroke(tile, 2.4, rgb(14, 16, 24), true)
 
+		local tilePad = Instance.new("UIPadding")
+		tilePad.PaddingTop = UDim.new(0, 3)
+		tilePad.PaddingBottom = UDim.new(0, 3)
+		tilePad.PaddingLeft = UDim.new(0, 4)
+		tilePad.PaddingRight = UDim.new(0, 4)
+		tilePad.Parent = tile
+
 		local icon = Instance.new("TextLabel")
 		icon.Name = "Icon"
 		icon.AnchorPoint = Vector2.new(0.5, 0)
-		icon.Position = UDim2.fromScale(0.5, 0.06)
-		icon.Size = UDim2.fromScale(0.8, 0.54)
+		icon.Position = UDim2.fromScale(0.5, 0.02)
+		icon.Size = UDim2.fromScale(0.84, 0.40)
 		icon.BackgroundTransparency = 1
 		icon.Font = Enum.Font.FredokaOne
 		icon.Text = emoji
@@ -1265,20 +1276,24 @@ function GobblerIndex.Init()
 		local valLbl = Instance.new("TextLabel")
 		valLbl.Name = "Value"
 		valLbl.AnchorPoint = Vector2.new(0.5, 1)
-		valLbl.Position = UDim2.fromScale(0.5, 0.96)
-		valLbl.Size = UDim2.fromScale(0.92, 0.36)
+		valLbl.Position = UDim2.fromScale(0.5, 1.0)
+		valLbl.Size = UDim2.fromScale(1, 0.58)
 		valLbl.BackgroundTransparency = 1
 		valLbl.Font = Enum.Font.FredokaOne
 		valLbl.Text = "+$5"
 		valLbl.TextColor3 = valueColor
 		valLbl.TextScaled = true
+		valLbl.TextWrapped = false
+		valLbl.TextXAlignment = Enum.TextXAlignment.Center
+		valLbl.TextYAlignment = Enum.TextYAlignment.Center
+		valLbl.ClipsDescendants = true
 		valLbl.ZIndex = 29
 		valLbl.Parent = tile
-		addStroke(valLbl, 2.2, rgb(10, 12, 18), false)
+		addStroke(valLbl, 3.0, rgb(10, 12, 18), false)
 
 		local vMax = Instance.new("UITextSizeConstraint")
-		vMax.MaxTextSize = 18
-		vMax.MinTextSize = 10
+		vMax.MaxTextSize = 44
+		vMax.MinTextSize = 12
 		vMax.Parent = valLbl
 
 		return valLbl
@@ -1291,8 +1306,8 @@ function GobblerIndex.Init()
 	local claimBtnHolder = Instance.new("Frame")
 	claimBtnHolder.Name = "ClaimButtonHolder"
 	claimBtnHolder.AnchorPoint = Vector2.new(0.5, 1)
-	claimBtnHolder.Position = UDim2.new(0.5, 0, 1, -10)
-	claimBtnHolder.Size = UDim2.new(1, -20, 0, 48)
+	claimBtnHolder.Position = UDim2.new(0.5, 0, 1, -8)
+	claimBtnHolder.Size = UDim2.new(1, -20, 0, 44)
 	claimBtnHolder.BackgroundTransparency = 1
 	claimBtnHolder.ZIndex = 28
 	claimBtnHolder.Parent = rewardsCard
@@ -1638,7 +1653,7 @@ function GobblerIndex.Init()
 				else
 					barRef.AuraBtn.BackgroundColor3 = rgb(28, 32, 46)
 					barRef.AuraStroke.Color = rgb(52, 58, 76)
-					barRef.AuraStatusLabel.Text = "+0.5%"
+					barRef.AuraStatusLabel.Text = GobblerIndexConfig.FormatBonusPercent(zoneData.CashBonus * 100)
 					barRef.AuraStatusLabel.TextColor3 = rgb(198, 206, 224)
 				end
 			end
@@ -1655,7 +1670,7 @@ function GobblerIndex.Init()
 
 		-- Cash bonus pill in header
 		if cashBonusPercent > 0 then
-			bonusPill.Text = string.format("💰 +%.1f%% Cash", cashBonusPercent)
+			bonusPill.Text = "💰 " .. GobblerIndexConfig.FormatBonusPercent(cashBonusPercent) .. " Cash"
 			bonusPill.Visible = true
 		else
 			bonusPill.Visible = false

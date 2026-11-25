@@ -13,9 +13,19 @@ local CUSTOM_ICON_IDS = {
 
 local WARNING_SECONDS = 30
 
-local NORMAL_COLOR = Color3.fromRGB(255, 255, 255)
-local TIMER_VALUE_COLOR = Color3.fromRGB(255, 102, 36)
-local WARNING_COLOR = Color3.fromRGB(255, 64, 24)
+local HUD_FONT_FACE = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
+local TITLE_COLOR = Color3.fromRGB(255, 252, 224)
+local TIMER_GRADIENT_NORMAL = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 142, 154)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 68, 88)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(238, 32, 62)),
+})
+local TIMER_GRADIENT_WARNING = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 92)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 86, 46)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 26, 42)),
+})
+local WARNING_COLOR = Color3.fromRGB(255, 64, 36)
 local COUNTDOWN_COLOR = Color3.fromRGB(255, 215, 70)
 local GO_COLOR = Color3.fromRGB(120, 255, 105)
 
@@ -75,13 +85,13 @@ function DayHud.Init()
 	gui.DisplayOrder = 10
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	-- Bottom-right compact 2-line Meteor Shower timer (AnchorPoint 1, 1; 22px margin, no dark box)
+	-- Bottom-right compact 2-line Meteor Shower timer (AnchorPoint 1, 1; 20px margin, zero box)
 	local timerRow = Instance.new("Frame")
 	timerRow.Name = "ShowerTimerRow"
 	timerRow.AnchorPoint = Vector2.new(1, 1)
-	timerRow.Position = UDim2.new(1, -22, 1, -22)
+	timerRow.Position = UDim2.new(1, -20, 1, -20)
 	timerRow.AutomaticSize = Enum.AutomaticSize.X
-	timerRow.Size = UDim2.fromOffset(0, 82)
+	timerRow.Size = UDim2.fromOffset(0, 76)
 	timerRow.BackgroundTransparency = 1
 	timerRow.BorderSizePixel = 0
 	timerRow.Parent = gui
@@ -97,7 +107,7 @@ function DayHud.Init()
 	local meteorHolder = Instance.new("Frame")
 	meteorHolder.Name = "MeteorIconHolder"
 	meteorHolder.LayoutOrder = 1
-	meteorHolder.Size = UDim2.fromOffset(74, 74)
+	meteorHolder.Size = UDim2.fromOffset(66, 66)
 	meteorHolder.BackgroundTransparency = 1
 	meteorHolder.BorderSizePixel = 0
 	meteorHolder.Parent = timerRow
@@ -105,14 +115,14 @@ function DayHud.Init()
 	if CUSTOM_ICON_IDS.Meteor ~= "" then
 		local iconShadow = Instance.new("ImageLabel")
 		iconShadow.Name = "MeteorShadow"
-		iconShadow.Position = UDim2.fromOffset(3, 3)
+		iconShadow.Position = UDim2.fromOffset(2, 4)
 		iconShadow.Size = UDim2.fromScale(1, 1)
 		iconShadow.BackgroundTransparency = 1
 		iconShadow.BorderSizePixel = 0
 		iconShadow.ScaleType = Enum.ScaleType.Fit
 		iconShadow.Image = CUSTOM_ICON_IDS.Meteor
 		iconShadow.ImageColor3 = Color3.new(0, 0, 0)
-		iconShadow.ImageTransparency = 0.2
+		iconShadow.ImageTransparency = 0.25
 		iconShadow.ZIndex = 1
 		iconShadow.Parent = meteorHolder
 
@@ -129,18 +139,18 @@ function DayHud.Init()
 	else
 		local meteorShadow = Instance.new("TextLabel")
 		meteorShadow.Name = "MeteorShadow"
-		meteorShadow.Position = UDim2.fromOffset(3, 3)
+		meteorShadow.Position = UDim2.fromOffset(2, 4)
 		meteorShadow.Size = UDim2.fromScale(1, 1)
 		meteorShadow.BackgroundTransparency = 1
 		meteorShadow.BorderSizePixel = 0
 		meteorShadow.Font = Enum.Font.FredokaOne
 		meteorShadow.Text = "☄️"
-		meteorShadow.TextSize = 60
+		meteorShadow.TextSize = 56
 		meteorShadow.TextColor3 = Color3.new(0, 0, 0)
-		meteorShadow.TextTransparency = 0.15
+		meteorShadow.TextTransparency = 0.25
 		meteorShadow.ZIndex = 1
 		meteorShadow.Parent = meteorHolder
-		addStroke(meteorShadow, 5, Color3.new(0, 0, 0), 0.15)
+		addStroke(meteorShadow, 3.8, Color3.new(0, 0, 0), 0.25)
 
 		local meteorIcon = Instance.new("TextLabel")
 		meteorIcon.Name = "MeteorIcon"
@@ -150,98 +160,103 @@ function DayHud.Init()
 		meteorIcon.BorderSizePixel = 0
 		meteorIcon.Font = Enum.Font.FredokaOne
 		meteorIcon.Text = "☄️"
-		meteorIcon.TextSize = 60
+		meteorIcon.TextSize = 56
 		meteorIcon.TextColor3 = Color3.new(1, 1, 1)
 		meteorIcon.ZIndex = 2
 		meteorIcon.Parent = meteorHolder
-		addStroke(meteorIcon, 5, Color3.new(0, 0, 0))
+		addStroke(meteorIcon, 3.8, Color3.new(0, 0, 0))
 	end
 
 	local timerTextHolder = Instance.new("Frame")
 	timerTextHolder.Name = "TimerTextHolder"
 	timerTextHolder.LayoutOrder = 2
 	timerTextHolder.AutomaticSize = Enum.AutomaticSize.X
-	timerTextHolder.Size = UDim2.fromOffset(0, 82)
+	timerTextHolder.Size = UDim2.fromOffset(0, 76)
 	timerTextHolder.BackgroundTransparency = 1
 	timerTextHolder.BorderSizePixel = 0
 	timerTextHolder.Parent = timerRow
 
-	-- Top line: smaller white "Meteor Shower" with thick black outline
+	-- Top line: crisp warm-white italic "Meteor Shower" with thick black outline
 	local titleShadow = Instance.new("TextLabel")
 	titleShadow.Name = "TitleShadow"
-	titleShadow.Position = UDim2.fromOffset(2, 6)
+	titleShadow.Position = UDim2.fromOffset(2, 5)
 	titleShadow.AutomaticSize = Enum.AutomaticSize.X
 	titleShadow.Size = UDim2.fromOffset(0, 26)
 	titleShadow.BackgroundTransparency = 1
 	titleShadow.BorderSizePixel = 0
-	titleShadow.Font = Enum.Font.FredokaOne
-	titleShadow.TextSize = 24
+	titleShadow.FontFace = HUD_FONT_FACE
+	titleShadow.TextSize = 23
 	titleShadow.TextColor3 = Color3.new(0, 0, 0)
-	titleShadow.TextTransparency = 0.15
+	titleShadow.TextTransparency = 0.25
 	titleShadow.TextXAlignment = Enum.TextXAlignment.Left
 	titleShadow.TextYAlignment = Enum.TextYAlignment.Center
 	titleShadow.Text = "Meteor Shower"
 	titleShadow.ZIndex = 1
 	titleShadow.Parent = timerTextHolder
-	addStroke(titleShadow, 4, Color3.new(0, 0, 0), 0.15)
+	addStroke(titleShadow, 3.5, Color3.new(0, 0, 0), 0.25)
 
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "TitleLabel"
-	titleLabel.Position = UDim2.fromOffset(0, 4)
+	titleLabel.Position = UDim2.fromOffset(0, 2)
 	titleLabel.AutomaticSize = Enum.AutomaticSize.X
 	titleLabel.Size = UDim2.fromOffset(0, 26)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.BorderSizePixel = 0
-	titleLabel.Font = Enum.Font.FredokaOne
-	titleLabel.TextSize = 24
-	titleLabel.TextColor3 = NORMAL_COLOR
+	titleLabel.FontFace = HUD_FONT_FACE
+	titleLabel.TextSize = 23
+	titleLabel.TextColor3 = TITLE_COLOR
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextYAlignment = Enum.TextYAlignment.Center
 	titleLabel.Text = "Meteor Shower"
 	titleLabel.ZIndex = 2
 	titleLabel.Parent = timerTextHolder
-	addStroke(titleLabel, 4, Color3.new(0, 0, 0))
+	addStroke(titleLabel, 3.5, Color3.new(0, 0, 0))
 
-	-- Bottom line: larger vivid orange-red countdown ("in 01:54" / "10s") with thick black outline & shadow
+	-- Bottom line: large vivid candy coral-red gradient countdown ("in 04:01" / "10s") with thick black outline
 	local timerShadow = Instance.new("TextLabel")
 	timerShadow.Name = "TimerShadow"
-	timerShadow.Position = UDim2.fromOffset(3, 33)
+	timerShadow.Position = UDim2.fromOffset(2, 31)
 	timerShadow.AutomaticSize = Enum.AutomaticSize.X
-	timerShadow.Size = UDim2.fromOffset(0, 48)
+	timerShadow.Size = UDim2.fromOffset(0, 46)
 	timerShadow.BackgroundTransparency = 1
 	timerShadow.BorderSizePixel = 0
-	timerShadow.Font = Enum.Font.FredokaOne
-	timerShadow.TextSize = 46
+	timerShadow.FontFace = HUD_FONT_FACE
+	timerShadow.TextSize = 44
 	timerShadow.TextColor3 = Color3.new(0, 0, 0)
-	timerShadow.TextTransparency = 0.12
+	timerShadow.TextTransparency = 0.22
 	timerShadow.TextXAlignment = Enum.TextXAlignment.Left
 	timerShadow.TextYAlignment = Enum.TextYAlignment.Center
 	timerShadow.Text = ""
 	timerShadow.ZIndex = 1
 	timerShadow.Parent = timerTextHolder
-	addStroke(timerShadow, 5.5, Color3.new(0, 0, 0), 0.12)
+	addStroke(timerShadow, 4.0, Color3.new(0, 0, 0), 0.22)
 
 	local timerLabel = Instance.new("TextLabel")
 	timerLabel.Name = "TimerLabel"
-	timerLabel.Position = UDim2.fromOffset(0, 30)
+	timerLabel.Position = UDim2.fromOffset(0, 27)
 	timerLabel.AutomaticSize = Enum.AutomaticSize.X
-	timerLabel.Size = UDim2.fromOffset(0, 48)
+	timerLabel.Size = UDim2.fromOffset(0, 46)
 	timerLabel.BackgroundTransparency = 1
 	timerLabel.BorderSizePixel = 0
-	timerLabel.Font = Enum.Font.FredokaOne
-	timerLabel.TextSize = 46
-	timerLabel.TextColor3 = TIMER_VALUE_COLOR
+	timerLabel.FontFace = HUD_FONT_FACE
+	timerLabel.TextSize = 44
+	timerLabel.TextColor3 = Color3.new(1, 1, 1)
 	timerLabel.TextXAlignment = Enum.TextXAlignment.Left
 	timerLabel.TextYAlignment = Enum.TextYAlignment.Center
 	timerLabel.Text = ""
 	timerLabel.ZIndex = 2
 	timerLabel.Parent = timerTextHolder
-	addStroke(timerLabel, 5.5, Color3.new(0, 0, 0))
+	addStroke(timerLabel, 4.0, Color3.new(0, 0, 0))
 
-	local function setTimerDisplay(valueText: string, color: Color3)
+	local timerGradient = Instance.new("UIGradient")
+	timerGradient.Rotation = 90
+	timerGradient.Color = TIMER_GRADIENT_NORMAL
+	timerGradient.Parent = timerLabel
+
+	local function setTimerDisplay(valueText: string, isWarning: boolean)
 		timerShadow.Text = valueText
 		timerLabel.Text = valueText
-		timerLabel.TextColor3 = color
+		timerGradient.Color = if isWarning then TIMER_GRADIENT_WARNING else TIMER_GRADIENT_NORMAL
 	end
 
 	-- Carry Mode focus: hide the bottom-right timer while carrying a meteor core,
@@ -350,7 +365,7 @@ function DayHud.Init()
 		local t = math.max(timeLeft.Value, 0)
 
 		if currentPhase == "Shower" then
-			setTimerDisplay(string.format("%ds", t), WARNING_COLOR)
+			setTimerDisplay(string.format("%ds", t), true)
 
 			if t >= 1 and t <= 5 and t ~= lastShownSecond then
 				lastShownSecond = t
@@ -360,8 +375,7 @@ function DayHud.Init()
 				playSafeSound(SOUND_TICK, 0.38, 1.0 + (5 - t) * 0.06, 0.6)
 			end
 		else
-			local color = if t <= WARNING_SECONDS then WARNING_COLOR else TIMER_VALUE_COLOR
-			setTimerDisplay(string.format("in %02d:%02d", t // 60, t % 60), color)
+			setTimerDisplay(string.format("in %02d:%02d", t // 60, t % 60), t <= WARNING_SECONDS)
 		end
 
 		if prevPhase == "Active" and currentPhase == "Shower" then

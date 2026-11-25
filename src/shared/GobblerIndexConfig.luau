@@ -1,6 +1,6 @@
 --!strict
 -- Shared configuration for the Gobbler Index system (Zones 1 & 2, symbolic per-Gobbler rewards,
--- +0.5% Cash bonus per completed zone, and per-zone Pickaxe Aura visual specs).
+-- per-zone permanent Cash bonuses: Zone 1 = +0.5%, Zone 2 = +1%, and per-zone Pickaxe Aura visual specs).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -38,6 +38,7 @@ export type IndexedZone = {
 	ZoneIndex: number,
 	Name: string,
 	BannerStyle: string,
+	CashBonus: number, -- e.g. 0.005 (+0.5%) for Zone 1, 0.01 (+1%) for Zone 2
 	Entries: { IndexEntry },
 	Aura: ZoneAuraSpec,
 }
@@ -50,8 +51,13 @@ end
 -- EASY TO TWEAK: Rewards & Cash Bonus
 -- ============================================================================
 
--- Permanent Cash multiplier bonus per completed zone (+0.5% per zone: 1 zone = +0.5%, 2 zones = +1.0%)
+-- Permanent Cash multiplier bonus per completed zone:
+-- Zone 1 (1st aura) = +0.5% Cash, Zone 2 (2nd aura) = +1% Cash (both = +1.5% Cash)
 local CASH_BONUS_PER_ZONE = 0.005
+local ZONE_CASH_BONUS: { [number]: number } = {
+	[1] = 0.005, -- +0.5% Cash
+	[2] = 0.01, -- +1% Cash
+}
 
 -- First 2 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert)
 local INDEXED_ZONE_INDICES: { number } = { 1, 2 }
@@ -142,10 +148,12 @@ for _, zoneIndex in INDEXED_ZONE_INDICES do
 		end
 
 		local auraSpec = ZONE_AURAS[zoneIndex] or ZONE_AURAS[1]
+		local zoneCashBonus = ZONE_CASH_BONUS[zoneIndex] or CASH_BONUS_PER_ZONE
 		local zoneData: IndexedZone = {
 			ZoneIndex = zoneIndex,
 			Name = zoneMeta.Name or meteorZone.Name,
 			BannerStyle = meteorZone.DecorStyle or zoneMeta.Name,
+			CashBonus = zoneCashBonus,
 			Entries = entries,
 			Aura = auraSpec,
 		}
@@ -156,6 +164,7 @@ end
 
 local GobblerIndexConfig = {
 	CASH_BONUS_PER_ZONE = CASH_BONUS_PER_ZONE,
+	ZONE_CASH_BONUS = ZONE_CASH_BONUS,
 	INDEXED_ZONE_INDICES = INDEXED_ZONE_INDICES,
 	BASE_REWARDS_BY_RARITY = BASE_REWARDS_BY_RARITY,
 	ZONE_REWARD_MULT = ZONE_REWARD_MULT,
@@ -178,9 +187,45 @@ function GobblerIndexConfig.GetTotalCount(): number
 	return totalGobblers
 end
 
+function GobblerIndexConfig.GetZoneCashBonus(zoneIndex: number): number
+	return ZONE_CASH_BONUS[zoneIndex] or CASH_BONUS_PER_ZONE
+end
+
+function GobblerIndexConfig.GetCashBonusPercent(completedZones: { [number]: boolean }): number
+	local total = 0
+	for zoneIndex, isDone in completedZones do
+		if isDone then
+			total += GobblerIndexConfig.GetZoneCashBonus(zoneIndex) * 100
+		end
+	end
+	return total
+end
+
+function GobblerIndexConfig.GetCashMultiplierForZones(completedZones: { [number]: boolean }): number
+	local totalBonus = 0
+	for zoneIndex, isDone in completedZones do
+		if isDone then
+			totalBonus += GobblerIndexConfig.GetZoneCashBonus(zoneIndex)
+		end
+	end
+	return 1 + totalBonus
+end
+
 function GobblerIndexConfig.GetCashMultiplier(completedZoneCount: number): number
 	local count = math.max(0, math.floor(completedZoneCount))
-	return 1 + count * CASH_BONUS_PER_ZONE
+	local totalBonus = 0
+	for i = 1, count do
+		totalBonus += GobblerIndexConfig.GetZoneCashBonus(i)
+	end
+	return 1 + totalBonus
+end
+
+function GobblerIndexConfig.FormatBonusPercent(percentValue: number): string
+	local roundedInt = math.round(percentValue)
+	if math.abs(percentValue - roundedInt) < 1e-4 then
+		return string.format("+%d%%", roundedInt)
+	end
+	return string.format("+%.1f%%", percentValue)
 end
 
 function GobblerIndexConfig.GetPickaxeAura(zoneIndex: number): ZoneAuraSpec?

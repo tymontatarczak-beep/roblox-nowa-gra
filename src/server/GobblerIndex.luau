@@ -3,7 +3,7 @@
 -- 1) Tracks discovered Gobblers & claimed per-Gobbler rewards (persisted via DataStore, safe in Studio).
 -- 2) Automatically unlocks Gobblers via RecordDiscovery() whenever a player hatches/receives one.
 -- 3) Validates & awards small Cash + Strength rewards on ClaimGobblerIndexReward (cannot double-claim).
--- 4) Computes completed zones -> permanent +0.5% Cash bonus per zone (IndexCashMult attribute)
+-- 4) Computes completed zones -> permanent Cash bonus (Zone 1: +0.5%, Zone 2: +1%; IndexCashMult attribute)
 --    and unlocks per-zone Pickaxe Aura (IndexPickaxeAuraZone attribute, selectable per completed zone).
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -105,7 +105,7 @@ end
 local function applyPlayerAttributes(player: Player, data: PlayerIndexData): ({ [number]: boolean }, number, number)
 	local completed, completedCount, highestZone = computeCompletedZones(data.Unlocked)
 	local activeAuraZone = resolveActiveAuraZone(data, completed, highestZone)
-	local cashMult = GobblerIndexConfig.GetCashMultiplier(completedCount)
+	local cashMult = GobblerIndexConfig.GetCashMultiplierForZones(completed)
 
 	player:SetAttribute("IndexCompletedZones", completedCount)
 	player:SetAttribute("IndexCashMult", cashMult)
@@ -146,7 +146,7 @@ local function buildSyncPayload(data: PlayerIndexData)
 		CompletedZones = completedList,
 		CompletedCount = completedCount,
 		ActiveAuraZone = activeAuraZone,
-		CashBonusPercent = completedCount * (GobblerIndexConfig.CASH_BONUS_PER_ZONE * 100),
+		CashBonusPercent = GobblerIndexConfig.GetCashBonusPercent(completed),
 	}
 end
 
@@ -317,11 +317,13 @@ function GobblerIndex.RecordDiscovery(player: Player, gobblerKey: string)
 	if newlyCompletedZone and noticeRemote then
 		local zoneInfo = GobblerIndexConfig.GetZone(newlyCompletedZone)
 		if zoneInfo then
+			local bonusText = GobblerIndexConfig.FormatBonusPercent(zoneInfo.CashBonus * 100)
 			noticeRemote:FireClient(
 				player,
 				string.format(
-					'🏆 <font color="#FFD43B">%s Index Complete!</font> <font color="#52FF7A">+0.5%% Cash</font> & <font color="#66F0FF">%s</font> Pickaxe Aura!',
+					'🏆 <font color="#FFD43B">%s Index Complete!</font> <font color="#52FF7A">%s Cash</font> & <font color="#66F0FF">%s</font> Pickaxe Aura!',
 					zoneInfo.Name,
+					bonusText,
 					zoneInfo.Aura.Name
 				)
 			)
