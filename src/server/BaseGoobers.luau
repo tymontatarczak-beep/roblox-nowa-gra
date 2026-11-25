@@ -308,16 +308,27 @@ local function addInfoBillboard(
 	nameLabel.Parent = bb
 
 	local nameStroke = Instance.new("UIStroke")
-	nameStroke.Color = if rarity == "Secret"
-		then Color3.fromRGB(10, 12, 18)
+	nameStroke.Color = if rarity == "Eternal"
+		then Color3.fromRGB(36, 12, 74)
+		elseif rarity == "Secret" then Color3.fromRGB(10, 12, 18)
 		elseif rarity == "Cosmic" then Color3.fromRGB(48, 8, 118)
 		elseif rarity == "Mythic" then Color3.fromRGB(92, 10, 20)
 		else Color3.fromRGB(10, 12, 18)
-	nameStroke.Thickness = if rarity == "Secret" then 3.8 elseif rarity == "Cosmic" then 3.5 elseif rarity == "Mythic" then 3.2 else 2.8
+	nameStroke.Thickness = if rarity == "Eternal" then 4.0 elseif rarity == "Secret" then 3.8 elseif rarity == "Cosmic" then 3.5 elseif rarity == "Mythic" then 3.2 else 2.8
 	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
 	nameStroke.Parent = nameLabel
 
-	if rarity == "Secret" then
+	if rarity == "Eternal" then
+		nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local eternalGrad = Instance.new("UIGradient")
+		eternalGrad.Rotation = 90
+		eternalGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(112, 255, 236)),
+			ColorSequenceKeypoint.new(0.48, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 118, 255)),
+		})
+		eternalGrad.Parent = nameLabel
+	elseif rarity == "Secret" then
 		nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 		local secretGrad = Instance.new("UIGradient")
 		secretGrad.Rotation = 90

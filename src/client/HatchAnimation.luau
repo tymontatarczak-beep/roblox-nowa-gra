@@ -64,15 +64,18 @@ local function addStroke(parent: Instance, thickness: number, color: Color3): UI
 	return stroke
 end
 
-local function playCosmicUiFlash(isSecret: boolean?)
+local function playCosmicUiFlash(flashTier: string?)
 	local localPlayer = Players.LocalPlayer
 	local playerGui = localPlayer and localPlayer:FindFirstChild("PlayerGui")
 	if not playerGui then
 		return
 	end
 
+	local isEternal = flashTier == "Eternal"
+	local isSecret = flashTier == "Secret"
+
 	local flashGui = Instance.new("ScreenGui")
-	flashGui.Name = if isSecret then "SecretHatchFlashGui" else "CosmicHatchFlashGui"
+	flashGui.Name = if isEternal then "EternalHatchFlashGui" elseif isSecret then "SecretHatchFlashGui" else "CosmicHatchFlashGui"
 	flashGui.ResetOnSpawn = false
 	flashGui.IgnoreGuiInset = true
 	flashGui.DisplayOrder = 50
@@ -81,14 +84,19 @@ local function playCosmicUiFlash(isSecret: boolean?)
 	local overlay = Instance.new("Frame")
 	overlay.Size = UDim2.fromScale(1, 1)
 	overlay.BackgroundColor3 = Color3.new(1, 1, 1)
-	overlay.BackgroundTransparency = if isSecret then 0.16 else 0.28
+	overlay.BackgroundTransparency = if isEternal then 0.08 elseif isSecret then 0.16 else 0.28
 	overlay.BorderSizePixel = 0
 	overlay.Parent = flashGui
 
 	local grad = Instance.new("UIGradient")
 	grad.Rotation = 45
-	grad.Color = if isSecret
+	grad.Color = if isEternal
 		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(78, 255, 232)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(178, 64, 255)),
+		})
+		elseif isSecret then ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
 			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 238, 152)),
 			ColorSequenceKeypoint.new(1, Color3.fromRGB(192, 246, 255)),
@@ -102,7 +110,7 @@ local function playCosmicUiFlash(isSecret: boolean?)
 
 	local tw = TweenService:Create(
 		overlay,
-		TweenInfo.new(if isSecret then 0.8 else 0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		TweenInfo.new(if isEternal then 0.95 elseif isSecret then 0.8 else 0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ BackgroundTransparency = 1 }
 	)
 	tw:Play()
@@ -120,16 +128,18 @@ local function spawnShatterEffects(
 	baseScale: number,
 	rarity: MeteorConfig.Rarity?
 )
+	local isEternal = rarity == "Eternal"
 	local isSecret = rarity == "Secret"
 	local isCosmic = rarity == "Cosmic"
 	local isMythic = rarity == "Mythic"
-	local isHighTier = isSecret or isCosmic or isMythic or rarity == "Legendary"
-	local brightColor = if isSecret
-		then Color3.fromRGB(255, 255, 255)
+	local isHighTier = isEternal or isSecret or isCosmic or isMythic or rarity == "Legendary"
+	local brightColor = if isEternal
+		then Color3.fromRGB(142, 255, 244)
+		elseif isSecret then Color3.fromRGB(255, 255, 255)
 		elseif isCosmic then Color3.fromRGB(178, 96, 255)
 		elseif isMythic then Color3.fromRGB(255, 68, 86)
 		else rarityColor:Lerp(Color3.new(1, 1, 1), 0.55)
-	local flashMult = if isSecret then 2.15 elseif isCosmic then 1.85 elseif isMythic then 1.55 elseif isHighTier then 1.3 else 1.0
+	local flashMult = if isEternal then 2.45 elseif isSecret then 2.15 elseif isCosmic then 1.85 elseif isMythic then 1.55 elseif isHighTier then 1.3 else 1.0
 
 	-- 1. Bright flash sphere
 	local flash = Instance.new("Part")
@@ -221,8 +231,14 @@ local function spawnShatterEffects(
 	burstAnchor.Parent = fxFolder
 
 	local burst = Instance.new("ParticleEmitter")
-	burst.Color = if isSecret
+	burst.Color = if isEternal
 		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(78, 255, 232)),
+			ColorSequenceKeypoint.new(0.35, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(224, 82, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(138, 42, 240)),
+		})
+		elseif isSecret then ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
 			ColorSequenceKeypoint.new(0.32, Color3.fromRGB(255, 236, 132)),
 			ColorSequenceKeypoint.new(0.68, Color3.fromRGB(186, 246, 255)),
@@ -258,7 +274,7 @@ local function spawnShatterEffects(
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	burst.Parent = burstAnchor
-	burst:Emit(if isSecret then 104 elseif isCosmic then 84 elseif isMythic then 68 elseif isHighTier then 54 else 44)
+	burst:Emit(if isEternal then 128 elseif isSecret then 104 elseif isCosmic then 84 elseif isMythic then 68 elseif isHighTier then 54 else 44)
 
 	local flashLight = Instance.new("PointLight")
 	flashLight.Color = brightColor
@@ -286,7 +302,14 @@ local function spawnShatterEffects(
 		angVel: Vector3,
 	}
 	local shards: { Shard } = {}
-	local shardCount = if isSecret then 26 elseif isCosmic then 22 elseif isMythic then 18 elseif isHighTier then 14 else 10
+	local shardCount = if isEternal then 32 elseif isSecret then 26 elseif isCosmic then 22 elseif isMythic then 18 elseif isHighTier then 14 else 10
+	local eternalStarPalette = {
+		Color3.fromRGB(78, 255, 232),
+		Color3.new(1, 1, 1),
+		Color3.fromRGB(168, 64, 255),
+		Color3.fromRGB(224, 82, 255),
+		Color3.fromRGB(168, 255, 250),
+	}
 	local secretStarPalette = {
 		Color3.new(1, 1, 1),
 		Color3.fromRGB(255, 236, 132),
@@ -324,7 +347,10 @@ local function spawnShatterEffects(
 			then Vector3.one * rng:NextNumber(0.42, 0.72)
 			else Vector3.new(rng:NextNumber(0.38, 0.68), rng:NextNumber(0.32, 0.62), rng:NextNumber(0.38, 0.68))
 		p.Size = sz
-		if isSecret then
+		if isEternal then
+			p.Color = eternalStarPalette[((i - 1) % #eternalStarPalette) + 1]
+			p.Material = Enum.Material.Neon
+		elseif isSecret then
 			p.Color = secretStarPalette[((i - 1) % #secretStarPalette) + 1]
 			p.Material = Enum.Material.Neon
 		elseif isCosmic then
@@ -538,9 +564,10 @@ local function playHatchSequence(
 	end
 
 	local isLocalOwner = targetPlayer == Players.LocalPlayer
+	local isEternalHatch = rarity == "Eternal"
 	local isSecretHatch = rarity == "Secret"
 	local isCosmicHatch = rarity == "Cosmic"
-	local phase1Dur = if isSecretHatch then PHASE1_DURATION * 1.65 elseif isCosmicHatch then PHASE1_DURATION * 1.45 else PHASE1_DURATION
+	local phase1Dur = if isEternalHatch then PHASE1_DURATION * 1.85 elseif isSecretHatch then PHASE1_DURATION * 1.65 elseif isCosmicHatch then PHASE1_DURATION * 1.45 else PHASE1_DURATION
 	local crackStep = 0
 	local elapsed = 0
 	local spinAngle = 0
@@ -603,10 +630,12 @@ local function playHatchSequence(
 	if isLocalOwner then
 		UISounds.PlayHatchCrack(1.6)
 		UISounds.PlayHatchReveal(rarity)
-		if isSecretHatch then
-			playCosmicUiFlash(true)
+		if isEternalHatch then
+			playCosmicUiFlash("Eternal")
+		elseif isSecretHatch then
+			playCosmicUiFlash("Secret")
 		elseif isCosmicHatch then
-			playCosmicUiFlash(false)
+			playCosmicUiFlash("Cosmic")
 		end
 	end
 	spawnShatterEffects(coreCenter, deckTopY, rarityColor, math.min(endScale * 0.65, 1.8), rarity)
@@ -827,14 +856,16 @@ local function playHatchSequence(
 	spawnArrivalBurst(targetPlayer, lastTargetPos, rarityColor)
 	if targetPlayer == Players.LocalPlayer then
 		PickaxeBar.RevealItem(itemId)
-		local rarityHex = if rarity == "Secret"
-			then "#FFFFFF"
+		local rarityHex = if rarity == "Eternal"
+			then "#96FFF4"
+			elseif rarity == "Secret" then "#FFFFFF"
 			elseif rarity == "Cosmic" then "#B86BFF"
 			elseif rarity == "Mythic" then "#FF4456"
 			else ("#" .. rarityColor:ToHex())
 		local cashText = GooberConfig.FormatNumber(cashPerSec)
-		local prefix = if rarity == "Secret"
-			then "🌋✨ SECRET HATCH! "
+		local prefix = if rarity == "Eternal"
+			then "🌌✨ ETERNAL HATCH! "
+			elseif rarity == "Secret" then "🌋✨ SECRET HATCH! "
 			elseif rarity == "Cosmic" then "🌌 COSMIC HATCH! "
 			elseif rarity == "Mythic" then "🔥 MYTHIC HATCH! "
 			else "🎉 Hatched "

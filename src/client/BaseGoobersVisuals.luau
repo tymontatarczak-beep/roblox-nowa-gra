@@ -983,6 +983,25 @@ function BaseGoobersVisuals.Init()
 					offsetY = 0.92 + math.sin(now * 2.5 + vis.Phase) * 0.42
 					pitchX = math.rad(-6) + math.sin(now * 2.5 + vis.Phase) * math.rad(4)
 					rollZ = math.sin(now * 1.6 + vis.Phase) * math.rad(5)
+				elseif style == "SlimeBounce" then
+					local wave = math.sin(now * 8.2 + vis.Phase)
+					offsetY = math.abs(wave) * 0.96
+					pitchX = -wave * math.rad(10)
+					rollZ = math.cos(now * 4.1 + vis.Phase) * math.rad(7)
+				elseif style == "LionMajestic" then
+					local wave = math.sin(now * 7.6 + vis.Phase)
+					offsetY = math.abs(wave) * 0.56
+					pitchX = math.rad(5) + math.sin(now * 3.8 + vis.Phase) * math.rad(5)
+					rollZ = wave * math.rad(4)
+				elseif style == "OwlHover" then
+					offsetY = 0.66 + math.sin(now * 3.8 + vis.Phase) * 0.3
+					pitchX = math.rad(-6) + math.sin(now * 3.8 + vis.Phase) * math.rad(4)
+					rollZ = math.sin(now * 2.3 + vis.Phase) * math.rad(6)
+				elseif style == "SharkSwim" then
+					offsetY = 0.62 + math.sin(now * 3.2 + vis.Phase) * 0.22
+					extraYaw = math.sin(now * 5.8 + vis.Phase) * math.rad(11)
+					rollZ = math.sin(now * 5.8 + vis.Phase) * math.rad(8)
+					pitchX = math.rad(-4)
 				else
 					local wave = math.sin(now * 9 + vis.Phase)
 					offsetY = math.abs(wave) * 0.65
@@ -1045,6 +1064,23 @@ function BaseGoobersVisuals.Init()
 					offsetY = 0.85 + math.sin(now * 2.1 + vis.Phase) * 0.38
 					pitchX = math.sin(now * 2.1 + vis.Phase) * math.rad(4)
 					rollZ = math.sin(now * 1.4 + vis.Phase) * math.rad(4)
+				elseif style == "SlimeBounce" then
+					local hopCycle = (now * 1.55 + vis.Phase) % 1
+					local bounce = if hopCycle < 0.45 then math.sin((hopCycle / 0.45) * math.pi) * 0.62 else 0
+					offsetY = bounce + (math.sin(now * 4.4 + vis.Phase) * 0.5 + 0.5) * 0.08
+					pitchX = if hopCycle < 0.45 then math.rad(-8) else math.rad(4)
+					rollZ = math.sin(now * 3.0 + vis.Phase) * math.rad(6)
+				elseif style == "LionMajestic" then
+					offsetY = (math.sin(now * 2.4 + vis.Phase) * 0.5 + 0.5) * 0.14
+					pitchX = math.rad(4) + math.sin(now * 1.8 + vis.Phase) * math.rad(6)
+					rollZ = math.sin(now * 1.5 + vis.Phase) * math.rad(3)
+				elseif style == "OwlHover" then
+					offsetY = 0.58 + math.sin(now * 3.0 + vis.Phase) * 0.26
+					rollZ = math.sin(now * 1.9 + vis.Phase) * math.rad(5)
+				elseif style == "SharkSwim" then
+					offsetY = 0.56 + math.sin(now * 2.4 + vis.Phase) * 0.2
+					extraYaw = math.sin(now * 3.8 + vis.Phase) * math.rad(9)
+					rollZ = math.sin(now * 3.8 + vis.Phase) * math.rad(6)
 				else
 					offsetY = (math.sin(now * 2.6 + vis.Phase) * 0.5 + 0.5) * 0.12
 					rollZ = math.sin(now * 1.9 + vis.Phase) * math.rad(2.5)
@@ -1156,8 +1192,12 @@ function BaseGoobersVisuals.Init()
 
 			if vis.VolcanoTail and vis.VolcanoTail.Model.Parent then
 				local isDragon = vis.AnimStyle == "DragonSoar"
-				local tailFreq = if isDragon then 2.8 else (if state == "Walk" then 13.5 else 7.2)
-				local tailAmp = if isDragon then math.rad(16) else math.rad(28)
+				local isShark = vis.AnimStyle == "SharkSwim"
+				local tailFreq = if isDragon
+					then 2.8
+					elseif isShark then (if state == "Walk" then 6.4 else 4.2)
+					else (if state == "Walk" then 13.5 else 7.2)
+				local tailAmp = if isDragon then math.rad(16) elseif isShark then math.rad(24) else math.rad(28)
 				local tailYaw = math.sin(now * tailFreq + vis.Phase) * tailAmp
 				vis.VolcanoTail.Model:PivotTo(finalCFrame * vis.VolcanoTail.BaseLocalCf * CFrame.Angles(0, tailYaw, 0))
 			end

@@ -100,6 +100,8 @@ local function getRarityCardColors(rarity: MeteorConfig.Rarity): (Color3, Color3
 		return rgb(150, 45, 255), rgb(65, 10, 155)
 	elseif rarity == "Secret" then
 		return rgb(255, 255, 255), rgb(224, 232, 246)
+	elseif rarity == "Eternal" then
+		return rgb(72, 255, 222), rgb(118, 26, 206)
 	end
 	return rgb(168, 174, 186), rgb(118, 124, 136)
 end
@@ -180,7 +182,109 @@ end
 local function buildZoneBannerArt(parent: Instance, bannerStyle: string)
 	local baseZ = if parent:IsA("GuiObject") then parent.ZIndex else 5
 
-	if bannerStyle == "Volcano" then
+	if bannerStyle == "Cosmic" or bannerStyle == "Void" then
+		-- Candy starry Cosmic banner (deep galactic sky, nebula glow, ringed planet, moon & twinkling stars)
+		addGradient(parent, rgb(22, 16, 68), rgb(104, 34, 178), 90)
+
+		-- Soft nebula glow patches
+		local neb1 = Instance.new("Frame")
+		neb1.AnchorPoint = Vector2.new(0.5, 0.5)
+		neb1.Position = UDim2.fromScale(0.32, 0.28)
+		neb1.Size = UDim2.fromOffset(66, 66)
+		neb1.BackgroundColor3 = rgb(72, 242, 236)
+		neb1.BackgroundTransparency = 0.72
+		neb1.BorderSizePixel = 0
+		neb1.ZIndex = baseZ + 1
+		neb1.Parent = parent
+		addCorner(neb1, 99)
+
+		local neb2 = Instance.new("Frame")
+		neb2.AnchorPoint = Vector2.new(0.5, 0.5)
+		neb2.Position = UDim2.fromScale(0.72, 0.68)
+		neb2.Size = UDim2.fromOffset(72, 72)
+		neb2.BackgroundColor3 = rgb(224, 72, 245)
+		neb2.BackgroundTransparency = 0.68
+		neb2.BorderSizePixel = 0
+		neb2.ZIndex = baseZ + 1
+		neb2.Parent = parent
+		addCorner(neb2, 99)
+
+		-- Twinkling stars scattered across the cosmic sky
+		local starSpecs = {
+			{ 0.16, 0.14, 5, rgb(255, 255, 255) },
+			{ 0.78, 0.12, 4, rgb(148, 255, 246) },
+			{ 0.44, 0.22, 3, rgb(255, 242, 152) },
+			{ 0.84, 0.34, 5, rgb(255, 255, 255) },
+			{ 0.20, 0.48, 4, rgb(255, 186, 255) },
+			{ 0.76, 0.58, 3, rgb(148, 255, 246) },
+			{ 0.24, 0.76, 5, rgb(255, 255, 255) },
+			{ 0.66, 0.84, 4, rgb(255, 242, 152) },
+			{ 0.86, 0.78, 3, rgb(255, 255, 255) },
+		}
+		for _, st in starSpecs do
+			local dot = Instance.new("Frame")
+			dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			dot.Position = UDim2.fromScale(st[1] :: number, st[2] :: number)
+			dot.Size = UDim2.fromOffset(st[3] :: number, st[3] :: number)
+			dot.BackgroundColor3 = st[4] :: Color3
+			dot.BorderSizePixel = 0
+			dot.ZIndex = baseZ + 2
+			dot.Parent = parent
+			addCorner(dot, 99)
+		end
+
+		-- Secondary small glowing candy moon (upper-right)
+		local miniPlanet = Instance.new("Frame")
+		miniPlanet.AnchorPoint = Vector2.new(0.5, 0.5)
+		miniPlanet.Position = UDim2.fromScale(0.74, 0.25)
+		miniPlanet.Size = UDim2.fromOffset(22, 22)
+		miniPlanet.BackgroundColor3 = rgb(255, 124, 228)
+		miniPlanet.BorderSizePixel = 0
+		miniPlanet.ZIndex = baseZ + 3
+		miniPlanet.Parent = parent
+		addCorner(miniPlanet, 99)
+		addGradient(miniPlanet, rgb(255, 214, 252), rgb(178, 52, 224), 45)
+		addStroke(miniPlanet, 2.0, rgb(26, 12, 54), true)
+
+		-- Main ringed turquoise-violet candy planet (center-lower)
+		local planet = Instance.new("Frame")
+		planet.AnchorPoint = Vector2.new(0.5, 0.5)
+		planet.Position = UDim2.fromScale(0.46, 0.66)
+		planet.Size = UDim2.fromOffset(48, 48)
+		planet.BackgroundColor3 = rgb(88, 242, 248)
+		planet.BorderSizePixel = 0
+		planet.ZIndex = baseZ + 3
+		planet.Parent = parent
+		addCorner(planet, 99)
+		addGradient(planet, rgb(124, 255, 242), rgb(118, 48, 224), 135)
+		addStroke(planet, 2.5, rgb(24, 14, 52), true)
+
+		-- Tilted glowing planetary ring
+		local ring = Instance.new("Frame")
+		ring.AnchorPoint = Vector2.new(0.5, 0.5)
+		ring.Position = UDim2.fromScale(0.46, 0.66)
+		ring.Size = UDim2.fromOffset(78, 16)
+		ring.Rotation = -18
+		ring.BackgroundTransparency = 1
+		ring.BorderSizePixel = 0
+		ring.ZIndex = baseZ + 4
+		ring.Parent = parent
+		addCorner(ring, 99)
+		addStroke(ring, 3.2, rgb(224, 255, 252), true)
+
+		-- Subtle starry cosmic hill/horizon at bottom
+		local horizon = Instance.new("Frame")
+		horizon.AnchorPoint = Vector2.new(0.5, 1)
+		horizon.Position = UDim2.fromScale(0.5, 1.12)
+		horizon.Size = UDim2.fromScale(1.45, 0.28)
+		horizon.Rotation = -4
+		horizon.BackgroundColor3 = rgb(44, 18, 92)
+		horizon.BorderSizePixel = 0
+		horizon.ZIndex = baseZ + 5
+		horizon.Parent = parent
+		addCorner(horizon, 34)
+		addStroke(horizon, 2.2, rgb(140, 248, 255), true)
+	elseif bannerStyle == "Volcano" then
 		-- Candy fiery Volcano banner (fiery sunset sky, dark smoking volcano cone, glowing lava river & embers)
 		addGradient(parent, rgb(255, 124, 46), rgb(96, 22, 34), 90)
 
@@ -1073,13 +1177,85 @@ function GobblerIndex.Init()
 			addCorner(card, 8)
 			local isCosmicCard = entry.Rarity == "Cosmic"
 			local isSecretCard = entry.Rarity == "Secret"
+			local isEternalCard = entry.Rarity == "Eternal"
 			local cardStroke = addStroke(
 				card,
-				if isSecretCard then 3.8 elseif isCosmicCard then 3.4 else 2.8,
-				if isSecretCard then rgb(10, 12, 18) elseif isCosmicCard then Color3.new(1, 1, 1) else rgb(14, 16, 24),
+				if isEternalCard then 4.0 elseif isSecretCard then 3.8 elseif isCosmicCard then 3.4 else 2.8,
+				if isEternalCard then Color3.new(1, 1, 1) elseif isSecretCard then rgb(10, 12, 18) elseif isCosmicCard then Color3.new(1, 1, 1) else rgb(14, 16, 24),
 				true
 			)
-			local cardGrad = addGradient(card, topCol, botCol, if isSecretCard then 45 else 90)
+			local cardGrad = addGradient(card, topCol, botCol, if isEternalCard then 90 elseif isSecretCard then 45 else 90)
+
+			-- Eternal rarity: multi-color gradient (turquoise-mint top -> luminous white center -> deep cosmic violet/magenta bottom),
+			-- bright shiny white UIStroke border & subtle animated shimmer UIGradient!
+			if isEternalCard then
+				cardGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(72, 255, 222)),
+					ColorSequenceKeypoint.new(0.32, rgb(198, 255, 248)),
+					ColorSequenceKeypoint.new(0.50, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.76, rgb(198, 56, 232)),
+					ColorSequenceKeypoint.new(1, rgb(108, 22, 198)),
+				})
+				table.insert(cosmicShimmerGradients, cardGrad)
+
+				local borderShimmer = Instance.new("UIGradient")
+				borderShimmer.Name = "EternalBorderShimmer"
+				borderShimmer.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.35, rgb(152, 255, 246)),
+					ColorSequenceKeypoint.new(0.65, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(1, rgb(236, 178, 255)),
+				})
+				borderShimmer.Parent = cardStroke
+				table.insert(cosmicShimmerGradients, borderShimmer)
+
+				local glowFrame = Instance.new("Frame")
+				glowFrame.Name = "EternalInnerGlow"
+				glowFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+				glowFrame.Position = UDim2.fromScale(0.5, 0.5)
+				glowFrame.Size = UDim2.new(1, -6, 1, -6)
+				glowFrame.BackgroundTransparency = 1
+				glowFrame.BorderSizePixel = 0
+				glowFrame.Active = false
+				glowFrame.ZIndex = 30
+				glowFrame.Parent = card
+				addCorner(glowFrame, 6)
+
+				local innerGlowStroke = addStroke(glowFrame, 2.6, Color3.new(1, 1, 1), true)
+				local innerShimmer = Instance.new("UIGradient")
+				innerShimmer.Name = "EternalInnerShimmer"
+				innerShimmer.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(118, 255, 238)),
+					ColorSequenceKeypoint.new(0.5, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(1, rgb(224, 112, 255)),
+				})
+				innerShimmer.Parent = innerGlowStroke
+				table.insert(cosmicShimmerGradients, innerShimmer)
+
+				local eternalSparkles = {
+					{ 0.14, 0.22, "✦", 14, rgb(255, 255, 255) },
+					{ 0.86, 0.26, "✦", 13, rgb(120, 255, 242) },
+					{ 0.16, 0.78, "✦", 12, rgb(242, 168, 255) },
+					{ 0.84, 0.78, "✦", 14, rgb(255, 255, 255) },
+				}
+				for sIdx, sp in eternalSparkles do
+					local starLbl = Instance.new("TextLabel")
+					starLbl.Name = "EternalSparkle_" .. tostring(sIdx)
+					starLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+					starLbl.Position = UDim2.fromScale(sp[1] :: number, sp[2] :: number)
+					starLbl.Size = UDim2.fromOffset(18, 18)
+					starLbl.BackgroundTransparency = 1
+					starLbl.Font = Enum.Font.FredokaOne
+					starLbl.Text = sp[3] :: string
+					starLbl.TextSize = sp[4] :: number
+					starLbl.TextColor3 = sp[5] :: Color3
+					starLbl.TextTransparency = 0.05
+					starLbl.Active = false
+					starLbl.ZIndex = 31
+					starLbl.Parent = card
+					addStroke(starLbl, 1.5, rgb(32, 14, 64), false)
+				end
+			end
 
 			-- Secret rarity: pure luminous white with subtle silver-white sheen, thick black outline, and radiant white/prismatic glow!
 			if isSecretCard then
@@ -1876,7 +2052,13 @@ function GobblerIndex.Init()
 		-- Subtle rarity tint on preview box
 		if isUnlocked then
 			local topCol, botCol = getRarityCardColors(entry.Rarity)
-			if entry.Rarity == "Secret" then
+			if entry.Rarity == "Eternal" then
+				previewGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(72, 255, 222)),
+					ColorSequenceKeypoint.new(0.5, rgb(246, 252, 255)),
+					ColorSequenceKeypoint.new(1, rgb(138, 36, 224)),
+				})
+			elseif entry.Rarity == "Secret" then
 				previewGrad.Color = ColorSequence.new({
 					ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
 					ColorSequenceKeypoint.new(1, rgb(206, 218, 236)),
@@ -1949,9 +2131,13 @@ function GobblerIndex.Init()
 		for k, ref in cardRefsByKey do
 			local isCosmic = ref.Entry.Rarity == "Cosmic"
 			local isSecret = ref.Entry.Rarity == "Secret"
+			local isEternal = ref.Entry.Rarity == "Eternal"
 			if k == selectedKey then
-				ref.Stroke.Color = if isSecret then rgb(255, 224, 88) else Color3.new(1, 1, 1)
-				ref.Stroke.Thickness = 4.2
+				ref.Stroke.Color = if isEternal or isSecret then rgb(255, 224, 88) else Color3.new(1, 1, 1)
+				ref.Stroke.Thickness = 4.4
+			elseif isEternal then
+				ref.Stroke.Color = Color3.new(1, 1, 1)
+				ref.Stroke.Thickness = 4.0
 			elseif isSecret then
 				ref.Stroke.Color = rgb(10, 12, 18)
 				ref.Stroke.Thickness = 3.8

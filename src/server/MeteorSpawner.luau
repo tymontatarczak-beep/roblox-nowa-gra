@@ -290,11 +290,14 @@ local function activateMeteor(model: Model, body: BasePart, cfg: MeteorConfig.Me
 	addPrompt(body, visualScale)
 	CollectionService:AddTag(model, MeteorConfig.Tag)
 
-	-- Global server-wide announcement whenever a Secret spawns in Volcano (Zone 4)
+	-- Global server-wide announcement whenever a Secret spawns in Volcano (Zone 4) or an Eternal spawns in Cosmic (Zone 5)
 	local zoneIdx = model:GetAttribute("Zone")
 	if zoneIdx == 4 and cfg.Rarity == "Secret" then
 		local displayName = GooberConfig.GetDisplayName(4, cfg.Id, cfg.VisualKey or cfg.GooberName)
 		Remotes.Get("SecretSpawned"):FireAllClients(displayName, "Volcano")
+	elseif zoneIdx == 5 and cfg.Rarity == "Eternal" then
+		local displayName = GooberConfig.GetDisplayName(5, cfg.Id, cfg.VisualKey or cfg.GooberName)
+		Remotes.Get("EternalSpawned"):FireAllClients(displayName, "Cosmic")
 	end
 end
 
@@ -690,6 +693,7 @@ end
 function MeteorSpawner.Init()
 	Remotes.Get("MeteorBreak")
 	Remotes.Get("SecretSpawned")
+	Remotes.Get("EternalSpawned")
 	local existing = workspace:FindFirstChild("ActiveMeteors")
 	if existing then
 		existing:Destroy()

@@ -40,6 +40,7 @@ local BASE_CASH_BY_RARITY: { [MeteorConfig.Rarity]: number } = {
 	Mythic = 1500, -- 3x Legendary earnings
 	Cosmic = 5000, -- ~3.33x Mythic earnings (massive prestige jump)
 	Secret = 18000, -- 3.6x Cosmic earnings (flagship Secret jump)
+	Eternal = 65000, -- ~3.61x Secret earnings (supreme Eternal flagship jump)
 }
 
 local ZONE_CASH_MULT: { [number]: number } = {
@@ -92,6 +93,16 @@ local DEFINITIONS: { [string]: GooberDef } = {
 	MagmaBeetle = { MeteorType = "MagmaBeetle", DisplayName = "Magma Beetle", Rarity = "Mythic", CashMult = 1.0 },
 	InfernoTiger = { MeteorType = "InfernoTiger", DisplayName = "Inferno Tiger", Rarity = "Mythic", CashMult = 1.20 },
 	VolcanoDragon = { MeteorType = "VolcanoDragon", DisplayName = "Volcano Dragon", Rarity = "Secret", CashMult = 1.0 },
+
+	-- Zone 5 (Cosmic)
+	AstroSlime = { MeteorType = "AstroSlime", DisplayName = "Astro Slime", Rarity = "Rare", CashMult = 1.0 },
+	StarFox = { MeteorType = "StarFox", DisplayName = "Star Fox", Rarity = "Epic", CashMult = 1.0 },
+	SolarLion = { MeteorType = "SolarLion", DisplayName = "Solar Lion", Rarity = "Legendary", CashMult = 1.0 },
+	NebulaOwl = { MeteorType = "NebulaOwl", DisplayName = "Nebula Owl", Rarity = "Mythic", CashMult = 1.0 },
+	VoidShark = { MeteorType = "VoidShark", DisplayName = "Void Shark", Rarity = "Mythic", CashMult = 1.20 },
+	GalaxyGolem = { MeteorType = "GalaxyGolem", DisplayName = "Galaxy Golem", Rarity = "Cosmic", CashMult = 1.0 },
+	SupernovaPhoenix = { MeteorType = "SupernovaPhoenix", DisplayName = "Supernova Phoenix", Rarity = "Secret", CashMult = 1.0 },
+	CelestialDragon = { MeteorType = "CelestialDragon", DisplayName = "Celestial Dragon", Rarity = "Eternal", CashMult = 1.0 },
 }
 
 -- Extra per-Gobbler multipliers for legacy/future zones not in DEFINITIONS (e.g. Zone 5 Void)
@@ -2534,6 +2545,697 @@ gooberBuilders.VolcanoDragon = function(model, s, withEffects)
 end
 
 -- ============================================================================
+-- 8 HANDCRAFTED ZONE 5 (COSMIC) GOOBER BUILDERS
+-- ============================================================================
+
+-- 1. AstroSlime (Rare): cute cosmic slime inside a translucent light-blue astronaut helmet, glowing mini stars inside body, big eyes
+gooberBuilders.AstroSlime = function(model, s, withEffects)
+	local slimeOuter = rgb(58, 178, 255)
+	local slimeCore = rgb(118, 224, 255)
+	local helmetGlass = rgb(168, 238, 255)
+	local suitWhite = rgb(242, 248, 255)
+	local starGold = rgb(255, 242, 118)
+	local starCyan = rgb(120, 252, 255)
+
+	model:SetAttribute("AnimStyle", "SlimeBounce")
+
+	-- Translucent jelly slime body + soft glowing inner slime core
+	local body = makePart(model, BALL, Vector3.new(1.34 * s, 1.16 * s, 1.32 * s), CFrame.new(0, -0.02 * s, 0), slimeOuter, M.SmoothPlastic, 0.24, 0.14)
+	makePart(model, BALL, Vector3.new(0.86 * s, 0.72 * s, 0.84 * s), CFrame.new(0, -0.04 * s, 0), slimeCore, M.Neon, 0.28)
+	-- Cute flattened slime puddle base
+	makePart(model, CYL, Vector3.new(0.18 * s, 1.44 * s, 1.42 * s), CFrame.new(0, -0.54 * s, 0) * A(0, 0, math.pi * 0.5), slimeOuter, M.SmoothPlastic, 0.16)
+
+	-- Tiny glowing stars suspended inside the slime body
+	local innerStars = {
+		{ Vector3.new(-0.28, 0.16, 0.18), starGold },
+		{ Vector3.new(0.30, -0.10, 0.14), starCyan },
+		{ Vector3.new(0.06, 0.26, -0.14), rgb(255, 255, 255) },
+		{ Vector3.new(-0.22, -0.22, -0.18), starCyan },
+		{ Vector3.new(0.24, 0.20, -0.08), starGold },
+	}
+	for i, sp in innerStars do
+		makePart(model, BLOCK, Vector3.one * (0.14 * s), CFrame.new((sp[1] :: Vector3) * s) * A(0.78 * i, 0.78 * i, 0.35 * i), sp[2] :: Color3, M.Neon)
+	end
+
+	-- Big kawaii eyes & rosy cheeks
+	addCuteFace(model, s, -0.58, 0.06, 0.27, rgb(148, 240, 255))
+
+	-- Translucent sky-blue astronaut dome helmet + white suit collar ring + little glowing antenna
+	makePart(model, BALL, Vector3.new(1.66 * s, 1.54 * s, 1.62 * s), CFrame.new(0, 0.14 * s, 0), helmetGlass, M.Glass, 0.58, 0.25)
+	makePart(model, CYL, Vector3.new(0.2 * s, 1.48 * s, 1.48 * s), CFrame.new(0, -0.42 * s, 0) * A(0, 0, math.pi * 0.5), suitWhite, M.SmoothPlastic)
+	-- Little side ear-comms pods on the helmet
+	for _, side in { -1, 1 } do
+		makePart(model, CYL, Vector3.new(0.18 * s, 0.42 * s, 0.42 * s), CFrame.new(side * 0.82 * s, 0.14 * s, 0), suitWhite, M.SmoothPlastic)
+		makePart(model, BALL, Vector3.one * (0.18 * s), CFrame.new(side * 0.9 * s, 0.14 * s, 0), starCyan, M.Neon)
+	end
+	-- Top antenna with glowing star beacon
+	makePart(model, BLOCK, Vector3.new(0.09 * s, 0.38 * s, 0.09 * s), CFrame.new(0, 1.04 * s, 0) * A(0, 0, -0.12), suitWhite, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.one * (0.22 * s), CFrame.new(0.04 * s, 1.26 * s, 0), starGold, M.Neon)
+
+	if withEffects then
+		addLight(body, starCyan, 10.5 * s, 1.35)
+		addMinimalistAura(
+			body,
+			"AstroSlimeStars",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+				ColorSequenceKeypoint.new(0.5, starCyan),
+				ColorSequenceKeypoint.new(1, slimeOuter),
+			}),
+			8,
+			true
+		)
+	end
+	return body
+end
+
+-- 2. StarFox (Epic): cosmic navy-violet fox with large glowing ears and fluffy neon comet tail
+gooberBuilders.StarFox = function(model, s, withEffects)
+	local furNavy = rgb(44, 30, 102)
+	local furViolet = rgb(98, 46, 178)
+	local furBelly = rgb(212, 186, 255)
+	local cometPink = rgb(255, 82, 214)
+	local cometMagenta = rgb(212, 46, 255)
+	local cometWhite = rgb(255, 232, 255)
+
+	model:SetAttribute("AnimStyle", "HoundBounce")
+
+	-- Sleek cosmic fox torso & soft lavender chest
+	local body = makePart(model, BALL, Vector3.new(1.06 * s, 0.94 * s, 1.44 * s), CFrame.new(0, 0.02 * s, 0.06 * s), furNavy, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.72 * s, 0.62 * s, 0.42 * s), CFrame.new(0, -0.02 * s, -0.56 * s), furBelly, M.SmoothPlastic)
+
+	-- Sculpted fox head, pointed muzzle, nose & luminous pink-white eyes
+	makePart(model, BALL, Vector3.new(0.98 * s, 0.88 * s, 0.92 * s), CFrame.new(0, 0.46 * s, -0.68 * s), furViolet, M.SmoothPlastic)
+	makeWedge(model, Vector3.new(0.42 * s, 0.32 * s, 0.48 * s), CFrame.new(0, 0.34 * s, -1.24 * s) * A(0, math.pi, 0), furBelly, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.16 * s, 0.12 * s, 0.12 * s), CFrame.new(0, 0.36 * s, -1.48 * s), rgb(24, 16, 42), M.SmoothPlastic)
+	-- Glowing forehead star gem
+	makePart(model, BLOCK, Vector3.one * (0.18 * s), CFrame.new(0, 0.72 * s, -1.08 * s) * A(0.78, 0.78, 0), cometWhite, M.Neon)
+	addGlowingEyesFace(model, s, -1.12, 0.52, 0.24, cometPink, cometWhite, rgb(255, 134, 224), false)
+
+	-- Big cosmic fox ears with glowing neon magenta inner glow
+	for _, side in { -1, 1 } do
+		makeWedge(model, Vector3.new(0.28 * s, 0.64 * s, 0.36 * s), CFrame.new(side * 0.4 * s, 1.06 * s, -0.64 * s) * A(0.1, side * -0.25, -side * 0.22), furNavy, M.SmoothPlastic)
+		makeWedge(model, Vector3.new(0.16 * s, 0.46 * s, 0.22 * s), CFrame.new(side * 0.4 * s, 1.04 * s, -0.74 * s) * A(0.1, side * -0.25, -side * 0.22), cometPink, M.Neon)
+	end
+
+	-- 4 agile paws with glowing star tips
+	for _, side in { -1, 1 } do
+		for _, zPos in { -0.36, 0.44 } do
+			makePart(model, BLOCK, Vector3.new(0.24 * s, 0.52 * s, 0.26 * s), CFrame.new(side * 0.34 * s, -0.36 * s, zPos * s), furNavy, M.SmoothPlastic)
+			makePart(model, BALL, Vector3.new(0.28 * s, 0.18 * s, 0.32 * s), CFrame.new(side * 0.34 * s, -0.6 * s, (zPos - 0.05) * s), cometPink, M.Neon)
+		end
+	end
+
+	-- Fluffy glowing comet tail (child Model "FoxTail" for lively wagging!)
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "FoxTail"
+	local tailBase = CFrame.new(0, 0.14 * s, 0.74 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.12 * s), tailBase, cometMagenta, M.Neon, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	makePart(tailModel, BALL, Vector3.new(0.48 * s, 0.48 * s, 0.58 * s), tailBase * CFrame.new(0, 0.12 * s, 0.26 * s), furViolet, M.SmoothPlastic)
+	makePart(tailModel, BALL, Vector3.new(0.56 * s, 0.56 * s, 0.66 * s), tailBase * CFrame.new(0, 0.34 * s, 0.62 * s), cometMagenta, M.Neon, 0.06)
+	makePart(tailModel, BALL, Vector3.new(0.46 * s, 0.48 * s, 0.58 * s), tailBase * CFrame.new(0, 0.56 * s, 0.96 * s), cometPink, M.Neon, 0.04)
+	makeWedge(tailModel, Vector3.new(0.3 * s, 0.36 * s, 0.58 * s), tailBase * CFrame.new(0, 0.74 * s, 1.28 * s) * A(math.rad(28), 0, 0), cometWhite, M.Neon)
+
+	if withEffects then
+		addLight(body, cometPink, 12 * s, 1.55)
+		addMinimalistAura(
+			body,
+			"StarFoxCometDust",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, cometWhite),
+				ColorSequenceKeypoint.new(0.45, cometPink),
+				ColorSequenceKeypoint.new(1, cometMagenta),
+			}),
+			10,
+			true
+		)
+	end
+	return body
+end
+
+-- 3. SolarLion (Legendary): proud golden cosmic lion with blazing sun-ray neon mane & regal posture
+gooberBuilders.SolarLion = function(model, s, withEffects)
+	local furGold = rgb(246, 186, 44)
+	local furDeep = rgb(208, 134, 24)
+	local furCream = rgb(255, 232, 152)
+	local sunNeon = rgb(255, 232, 74)
+	local sunOrange = rgb(255, 146, 28)
+	local sunWhite = rgb(255, 252, 214)
+
+	model:SetAttribute("AnimStyle", "LionMajestic")
+
+	-- Regal muscular lion torso & cream chest
+	local body = makePart(model, BALL, Vector3.new(1.22 * s, 1.06 * s, 1.58 * s), CFrame.new(0, 0.06 * s, 0.08 * s), furGold, M.SmoothPlastic, 0, 0.1)
+	makePart(model, BALL, Vector3.new(0.84 * s, 0.68 * s, 0.5 * s), CFrame.new(0, -0.02 * s, -0.62 * s), furCream, M.SmoothPlastic)
+
+	-- Noble lion head, muzzle, nose, ears & radiant solar eyes
+	makePart(model, BALL, Vector3.new(1.02 * s, 0.96 * s, 0.96 * s), CFrame.new(0, 0.56 * s, -0.78 * s), furGold, M.SmoothPlastic, 0, 0.1)
+	makePart(model, BALL, Vector3.new(0.56 * s, 0.38 * s, 0.42 * s), CFrame.new(0, 0.38 * s, -1.24 * s), furCream, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.22 * s, 0.14 * s, 0.14 * s), CFrame.new(0, 0.48 * s, -1.44 * s), rgb(96, 42, 18), M.SmoothPlastic)
+	addGlowingEyesFace(model, s, -1.24, 0.66, 0.25, sunWhite, sunNeon, nil, false)
+	for _, side in { -1, 1 } do
+		makePart(model, BALL, Vector3.new(0.3 * s, 0.3 * s, 0.22 * s), CFrame.new(side * 0.42 * s, 1.02 * s, -0.74 * s), furDeep, M.SmoothPlastic)
+	end
+
+	-- Blazing radial sun-ray mane (12 glowing neon rays with gentle pulse!)
+	local maneCenter = Vector3.new(0, 0.56 * s, -0.62 * s)
+	for i = 0, 11 do
+		local ang = i * (math.pi * 2 / 12)
+		local dir = Vector3.new(math.cos(ang), math.sin(ang), 0)
+		local rayCol = if i % 2 == 0 then sunNeon else sunOrange
+		local rayLen = (if i % 2 == 0 then 0.66 else 0.52) * s
+		local rayPos = maneCenter + dir * (0.64 * s)
+		local ray = makeWedge(
+			model,
+			Vector3.new(0.22 * s, 0.24 * s, rayLen),
+			CFrame.lookAt(rayPos, rayPos + dir),
+			rayCol,
+			M.Neon,
+			0.04
+		)
+		ray:SetAttribute("MagmaPulse", true)
+		ray:SetAttribute("BaseColor", rayCol)
+	end
+
+	-- 4 proud golden lion paws
+	for _, side in { -1, 1 } do
+		for _, zPos in { -0.44, 0.52 } do
+			makePart(model, BLOCK, Vector3.new(0.32 * s, 0.58 * s, 0.34 * s), CFrame.new(side * 0.42 * s, -0.38 * s, zPos * s), furGold, M.SmoothPlastic)
+			makePart(model, BALL, Vector3.new(0.36 * s, 0.22 * s, 0.4 * s), CFrame.new(side * 0.42 * s, -0.64 * s, (zPos - 0.06) * s), furDeep, M.SmoothPlastic)
+		end
+	end
+
+	-- Regal lion tail with blazing solar tuft (child Model "FoxTail")
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "FoxTail"
+	local tailBase = CFrame.new(0, 0.14 * s, 0.84 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.12 * s), tailBase, furGold, M.SmoothPlastic, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	makePart(tailModel, BLOCK, Vector3.new(0.16 * s, 0.16 * s, 0.72 * s), tailBase * CFrame.new(0, 0.14 * s, 0.34 * s) * A(math.rad(22), 0, 0), furDeep, M.SmoothPlastic)
+	makePart(tailModel, BALL, Vector3.new(0.38 * s, 0.38 * s, 0.44 * s), tailBase * CFrame.new(0, 0.32 * s, 0.74 * s), sunNeon, M.Neon)
+
+	if withEffects then
+		addLight(body, sunNeon, 14 * s, 1.8)
+		addMinimalistAura(
+			body,
+			"SolarLionSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, sunWhite),
+				ColorSequenceKeypoint.new(0.45, sunNeon),
+				ColorSequenceKeypoint.new(1, sunOrange),
+			}),
+			12,
+			true
+		)
+	end
+	return body
+end
+
+-- 4. NebulaOwl (Mythic #1): mystical nebula owl in violet-turquoise feathers, glowing golden eyes & star-dusted spread wings
+gooberBuilders.NebulaOwl = function(model, s, withEffects)
+	local featherViolet = rgb(92, 42, 168)
+	local featherDeep = rgb(52, 24, 112)
+	local featherTeal = rgb(44, 218, 212)
+	local eyeGold = rgb(255, 224, 56)
+	local starWhite = rgb(255, 252, 224)
+
+	model:SetAttribute("AnimStyle", "OwlHover")
+
+	-- Plump mystical owl torso & shimmering turquoise belly plumage
+	local body = makePart(model, BALL, Vector3.new(1.18 * s, 1.28 * s, 1.14 * s), CFrame.new(0, 0.06 * s, 0), featherViolet, M.SmoothPlastic, 0, 0.1)
+	makePart(model, BALL, Vector3.new(0.82 * s, 0.88 * s, 0.42 * s), CFrame.new(0, -0.02 * s, -0.44 * s), featherTeal, M.SmoothPlastic)
+
+	-- Owl head, facial disc, golden beak, large glowing golden eyes & feathered ear tufts
+	makePart(model, BALL, Vector3.new(1.06 * s, 0.88 * s, 0.96 * s), CFrame.new(0, 0.78 * s, -0.1 * s), featherDeep, M.SmoothPlastic)
+	makeWedge(model, Vector3.new(0.22 * s, 0.24 * s, 0.34 * s), CFrame.new(0, 0.68 * s, -0.66 * s) * A(math.rad(-22), math.pi, 0), eyeGold, M.SmoothPlastic)
+	addGlowingEyesFace(model, s, -0.56, 0.84, 0.26, eyeGold, starWhite, nil, false)
+	for _, side in { -1, 1 } do
+		-- Swept feathered owl ear tufts
+		makeWedge(model, Vector3.new(0.18 * s, 0.44 * s, 0.32 * s), CFrame.new(side * 0.44 * s, 1.24 * s, -0.06 * s) * A(0.1, side * -0.2, -side * 0.42), featherTeal, M.Neon)
+		-- Golden talons tucked underneath
+		makePart(model, BLOCK, Vector3.new(0.16 * s, 0.28 * s, 0.24 * s), CFrame.new(side * 0.26 * s, -0.58 * s, -0.08 * s), eyeGold, M.SmoothPlastic)
+	end
+
+	-- Nebula tail feathers
+	for idx, xOff in { -0.22, 0, 0.22 } do
+		local col = if idx == 2 then featherTeal else featherDeep
+		makeWedge(model, Vector3.new(0.24 * s, 0.14 * s, 0.72 * s), CFrame.new(xOff * s, -0.26 * s, 0.72 * s) * A(math.rad(-18), xOff * 0.5, 0), col, if idx == 2 then M.Neon else M.SmoothPlastic)
+	end
+
+	-- Spread star-dusted nebula wings (child Models "Wing_L" & "Wing_R" for smooth flapping!)
+	for _, side in { -1, 1 } do
+		local wingModel = Instance.new("Model")
+		wingModel.Name = if side < 0 then "Wing_L" else "Wing_R"
+		local wingBase = CFrame.new(side * 0.58 * s, 0.22 * s, 0.04 * s)
+		wingModel.Parent = model
+		local wPivot = makePart(wingModel, BALL, Vector3.one * (0.12 * s), wingBase, featherDeep, M.SmoothPlastic, 1)
+		wPivot.Name = "WingPivot"
+		wingModel.PrimaryPart = wPivot
+
+		makePart(wingModel, BLOCK, Vector3.new(0.76 * s, 0.14 * s, 0.72 * s), wingBase * CFrame.new(side * 0.38 * s, 0.06 * s, 0.04 * s) * A(0, side * -0.1, side * 0.16), featherViolet, M.SmoothPlastic)
+		makePart(wingModel, BLOCK, Vector3.new(0.68 * s, 0.11 * s, 0.58 * s), wingBase * CFrame.new(side * 0.94 * s, 0.18 * s, 0.1 * s) * A(0, side * -0.18, side * 0.22), featherTeal, M.Neon, 0.06)
+		makeWedge(wingModel, Vector3.new(0.12 * s, 0.42 * s, 0.58 * s), wingBase * CFrame.new(side * 1.42 * s, 0.28 * s, 0.16 * s) * A(0, side * math.rad(90), side * math.rad(14)), eyeGold, M.Neon, 0.04)
+		-- Tiny glowing star-dust dots on the wing surface
+		makePart(wingModel, BLOCK, Vector3.one * (0.11 * s), wingBase * CFrame.new(side * 0.48 * s, 0.16 * s, 0.02 * s) * A(0.78, 0.78, 0), starWhite, M.Neon)
+		makePart(wingModel, BLOCK, Vector3.one * (0.1 * s), wingBase * CFrame.new(side * 0.86 * s, 0.26 * s, -0.06 * s) * A(0.78, 0.78, 0), starWhite, M.Neon)
+	end
+
+	if withEffects then
+		addLight(body, featherTeal, 15 * s, 1.85)
+		addMinimalistAura(
+			body,
+			"NebulaOwlStardust",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, starWhite),
+				ColorSequenceKeypoint.new(0.4, featherTeal),
+				ColorSequenceKeypoint.new(0.8, featherViolet),
+				ColorSequenceKeypoint.new(1, eyeGold),
+			}),
+			12,
+			true
+		)
+	end
+	return body
+end
+
+-- 5. VoidShark (Mythic #2, +20% more Cash/s than Nebula Owl): predatory dark-navy shark with neon cyan-violet gills, sharp teeth & dorsal fin
+gooberBuilders.VoidShark = function(model, s, withEffects)
+	local armorNavy = rgb(22, 32, 76)
+	local armorDeep = rgb(14, 20, 52)
+	local bellySlate = rgb(58, 74, 134)
+	local neonCyan = rgb(52, 242, 255)
+	local neonViolet = rgb(168, 72, 255)
+	local toothWhite = rgb(252, 254, 255)
+
+	model:SetAttribute("AnimStyle", "SharkSwim")
+
+	-- Sleek hydrodynamic armored void-shark body + lighter armored underbelly
+	local body = makePart(model, BALL, Vector3.new(1.16 * s, 1.02 * s, 2.02 * s), CFrame.new(0, 0.08 * s, 0), armorNavy, M.SmoothPlastic, 0, 0.2)
+	makePart(model, BALL, Vector3.new(0.86 * s, 0.48 * s, 1.54 * s), CFrame.new(0, -0.24 * s, -0.04 * s), bellySlate, M.SmoothPlastic)
+
+	-- Predatory tapered snout + menacing jaw + sharp white teeth
+	makeWedge(model, Vector3.new(0.94 * s, 0.56 * s, 0.86 * s), CFrame.new(0, 0.22 * s, -1.26 * s) * A(0, math.pi, 0), armorNavy, M.SmoothPlastic, 0)
+	makePart(model, BLOCK, Vector3.new(0.82 * s, 0.22 * s, 0.62 * s), CFrame.new(0, -0.14 * s, -1.16 * s), armorDeep, M.SmoothPlastic)
+	-- Row of sharp white shark teeth
+	for i = -2, 2 do
+		makeWedge(model, Vector3.new(0.11 * s, 0.18 * s, 0.12 * s), CFrame.new(i * 0.16 * s, -0.02 * s, -1.46 * s) * A(math.pi, 0, 0), toothWhite, M.SmoothPlastic)
+	end
+	-- Piercing neon cyan predator eyes
+	addGlowingEyesFace(model, s, -1.24, 0.24, 0.38, neonCyan, toothWhite, nil, false)
+
+	-- Glowing neon cyan & violet gill slits along both sides
+	for _, side in { -1, 1 } do
+		for g = 0, 2 do
+			local gCol = if g == 1 then neonViolet else neonCyan
+			makePart(model, BLOCK, Vector3.new(0.08 * s, 0.34 * s, 0.1 * s), CFrame.new(side * 0.58 * s, 0.06 * s, (-0.42 + g * 0.22) * s) * A(0.15, 0, 0), gCol, M.Neon)
+		end
+		-- Swept pectoral fins with neon leading edge
+		makeWedge(model, Vector3.new(0.14 * s, 0.52 * s, 0.78 * s), CFrame.new(side * 0.84 * s, -0.18 * s, -0.14 * s) * A(0, side * math.rad(72), -side * math.rad(68)), armorDeep, M.SmoothPlastic)
+		makePart(model, BLOCK, Vector3.new(0.66 * s, 0.08 * s, 0.1 * s), CFrame.new(side * 0.82 * s, -0.16 * s, -0.44 * s) * A(0, side * -0.28, -side * 0.22), neonCyan, M.Neon)
+	end
+
+	-- Iconic tall dorsal fin with glowing violet energy spine
+	makeWedge(model, Vector3.new(0.16 * s, 0.88 * s, 0.76 * s), CFrame.new(0, 0.88 * s, 0.08 * s) * A(math.rad(-14), 0, 0), armorDeep, M.SmoothPlastic)
+	makePart(model, BLOCK, Vector3.new(0.09 * s, 0.74 * s, 0.12 * s), CFrame.new(0, 0.86 * s, -0.14 * s) * A(math.rad(-26), 0, 0), neonViolet, M.Neon)
+
+	-- Articulated swishing crescent shark tail (child Model "VolcanoTail")
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "VolcanoTail"
+	local tailBase = CFrame.new(0, 0.08 * s, 0.98 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.14 * s), tailBase, armorNavy, M.SmoothPlastic, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	makePart(tailModel, BALL, Vector3.new(0.56 * s, 0.52 * s, 0.76 * s), tailBase * CFrame.new(0, 0, 0.34 * s), armorNavy, M.SmoothPlastic)
+	makeWedge(tailModel, Vector3.new(0.14 * s, 0.78 * s, 0.56 * s), tailBase * CFrame.new(0, 0.38 * s, 0.84 * s) * A(math.rad(-24), 0, 0), armorDeep, M.SmoothPlastic)
+	makeWedge(tailModel, Vector3.new(0.14 * s, 0.56 * s, 0.44 * s), tailBase * CFrame.new(0, -0.26 * s, 0.8 * s) * A(math.rad(204), 0, 0), armorDeep, M.SmoothPlastic)
+	makePart(tailModel, BLOCK, Vector3.new(0.08 * s, 0.96 * s, 0.1 * s), tailBase * CFrame.new(0, 0.08 * s, 0.98 * s), neonCyan, M.Neon)
+
+	if withEffects then
+		addLight(body, neonCyan, 15 * s, 1.85)
+		addMinimalistAura(
+			body,
+			"VoidSharkAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, toothWhite),
+				ColorSequenceKeypoint.new(0.45, neonCyan),
+				ColorSequenceKeypoint.new(1, neonViolet),
+			}),
+			12,
+			false
+		)
+	end
+	return body
+end
+
+-- 6. GalaxyGolem (Cosmic): mighty dark cosmic rock guardian with floating neon violet energy core, heavy arms & orbiting shoulder stones
+gooberBuilders.GalaxyGolem = function(model, s, withEffects)
+	local rockDark = rgb(32, 22, 56)
+	local rockMid = rgb(54, 38, 88)
+	local coreViolet = rgb(168, 62, 255)
+	local coreBright = rgb(224, 152, 255)
+	local starCyan = rgb(98, 246, 255)
+
+	model:SetAttribute("AnimStyle", "GolemHeavy")
+
+	-- Floating radiant violet galaxy energy core at the center of the chest
+	local body = makePart(model, BALL, Vector3.new(0.96 * s, 0.96 * s, 0.96 * s), CFrame.new(0, 0.14 * s, 0), coreViolet, M.Neon)
+	body:SetAttribute("MagmaPulse", true)
+	body:SetAttribute("BaseColor", coreViolet)
+	makePart(model, BALL, Vector3.one * (0.56 * s), CFrame.new(0, 0.14 * s, 0), rgb(255, 255, 255), M.Neon)
+
+	-- Hovering dark cosmic stone armor plates framing the glowing core
+	makePart(model, BLOCK, Vector3.new(1.52 * s, 0.44 * s, 1.18 * s), CFrame.new(0, 0.68 * s, 0), rockDark, M.SmoothPlastic, 0, 0.16)
+	makePart(model, BLOCK, Vector3.new(1.24 * s, 0.42 * s, 1.04 * s), CFrame.new(0, -0.36 * s, 0), rockDark, M.SmoothPlastic, 0, 0.16)
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.36 * s, 0.92 * s, 1.08 * s), CFrame.new(side * 0.68 * s, 0.18 * s, 0), rockMid, M.SmoothPlastic, 0, 0.14)
+		-- Glowing shoulder crystals
+		makeWedge(model, Vector3.new(0.24 * s, 0.48 * s, 0.32 * s), CFrame.new(side * 0.72 * s, 1.04 * s, 0.04 * s) * A(0.1, 0, -side * 0.24), coreBright, M.Neon)
+		-- Sturdy cosmic stone legs
+		makePart(model, BLOCK, Vector3.new(0.46 * s, 0.64 * s, 0.52 * s), CFrame.new(side * 0.4 * s, -0.78 * s, 0), rockDark, M.SmoothPlastic)
+		makePart(model, BLOCK, Vector3.new(0.48 * s, 0.14 * s, 0.54 * s), CFrame.new(side * 0.4 * s, -0.96 * s, 0), coreViolet, M.Neon)
+	end
+
+	-- Sculpted floating cosmic stone head with glowing visor eyes
+	makePart(model, BLOCK, Vector3.new(0.88 * s, 0.72 * s, 0.84 * s), CFrame.new(0, 1.24 * s, -0.06 * s), rockMid, M.SmoothPlastic, 0, 0.18)
+	addGlowingEyesFace(model, s, -0.5, 1.26, 0.22, starCyan, rgb(255, 255, 255), nil, false)
+
+	-- Massive swinging cosmic stone arms (child Models "GolemArm_L" & "GolemArm_R")
+	for _, side in { -1, 1 } do
+		local armModel = Instance.new("Model")
+		armModel.Name = if side < 0 then "GolemArm_L" else "GolemArm_R"
+		local armBase = CFrame.new(side * 1.12 * s, 0.56 * s, 0)
+		armModel.Parent = model
+		local aPivot = makePart(armModel, BALL, Vector3.one * (0.14 * s), armBase, rockDark, M.SmoothPlastic, 1)
+		aPivot.Name = "ArmPivot"
+		armModel.PrimaryPart = aPivot
+
+		makePart(armModel, BLOCK, Vector3.new(0.54 * s, 0.66 * s, 0.54 * s), armBase * CFrame.new(side * 0.06 * s, -0.26 * s, 0), rockMid, M.SmoothPlastic)
+		makePart(armModel, BALL, Vector3.one * (0.32 * s), armBase * CFrame.new(side * 0.08 * s, -0.62 * s, 0), coreViolet, M.Neon)
+		makePart(armModel, BLOCK, Vector3.new(0.62 * s, 0.68 * s, 0.62 * s), armBase * CFrame.new(side * 0.1 * s, -1.0 * s, -0.04 * s), rockDark, M.SmoothPlastic)
+		makePart(armModel, BLOCK, Vector3.new(0.66 * s, 0.14 * s, 0.66 * s), armBase * CFrame.new(side * 0.1 * s, -1.16 * s, -0.04 * s), starCyan, M.Neon)
+	end
+
+	-- 3 orbiting cosmic pebbles circling around the shoulders (animated via CosmicMoon_1..3 in BaseGoobersVisuals!)
+	local moonSpecs = {
+		{ radius = 1.48 * s, speed = 1.15, angle = 0, height = 0.72 * s, bob = 0.18 * s, col = rockMid },
+		{ radius = 1.62 * s, speed = 0.95, angle = math.pi * 2 / 3, height = 0.88 * s, bob = 0.22 * s, col = coreBright },
+		{ radius = 1.42 * s, speed = 1.3, angle = math.pi * 4 / 3, height = 0.62 * s, bob = 0.16 * s, col = starCyan },
+	}
+	for i, ms in moonSpecs do
+		local moon = makePart(
+			model,
+			BLOCK,
+			Vector3.one * (0.28 * s),
+			CFrame.new(math.cos(ms.angle) * ms.radius, ms.height, math.sin(ms.angle) * ms.radius) * A(0.6 * i, 0.8 * i, 0.4 * i),
+			ms.col,
+			if i == 1 then M.SmoothPlastic else M.Neon
+		)
+		moon.Name = "CosmicMoon_" .. tostring(i)
+		moon:SetAttribute("OrbitRadius", ms.radius)
+		moon:SetAttribute("OrbitSpeed", ms.speed)
+		moon:SetAttribute("OrbitAngle", ms.angle)
+		moon:SetAttribute("OrbitHeight", ms.height)
+		moon:SetAttribute("OrbitBob", ms.bob)
+	end
+
+	if withEffects then
+		addLight(body, coreViolet, 16.5 * s, 2.0)
+		addMinimalistAura(
+			body,
+			"GalaxyGolemAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+				ColorSequenceKeypoint.new(0.4, starCyan),
+				ColorSequenceKeypoint.new(0.75, coreViolet),
+				ColorSequenceKeypoint.new(1, rockDark),
+			}),
+			14,
+			true
+		)
+	end
+	return body
+end
+
+-- 7. SupernovaPhoenix (Secret): blindingly bright white-gold phoenix with long luminous neon wings, pure-light crown & bright sparks
+gooberBuilders.SupernovaPhoenix = function(model, s, withEffects)
+	local pureWhite = rgb(255, 255, 255)
+	local pearlGold = rgb(255, 246, 206)
+	local radiantGold = rgb(255, 224, 78)
+	local warmGold = rgb(255, 192, 46)
+
+	model:SetAttribute("AnimStyle", "PhoenixFly")
+
+	-- Luminous white-gold phoenix body & glowing solar core chest
+	local body = makePart(model, BALL, Vector3.new(1.12 * s, 1.24 * s, 1.32 * s), CFrame.new(0, 0.1 * s, 0), pureWhite, M.SmoothPlastic, 0, 0.18)
+	makePart(model, BALL, Vector3.new(0.78 * s, 0.84 * s, 0.44 * s), CFrame.new(0, 0.08 * s, -0.48 * s), radiantGold, M.Neon)
+
+	-- Sculpted radiant head, golden beak, pure-light eyes & blinding 5-spire crown of pure light
+	makePart(model, BALL, Vector3.new(0.86 * s, 0.82 * s, 0.88 * s), CFrame.new(0, 0.82 * s, -0.26 * s), pureWhite, M.SmoothPlastic, 0, 0.16)
+	makeWedge(model, Vector3.new(0.24 * s, 0.24 * s, 0.5 * s), CFrame.new(0, 0.74 * s, -0.84 * s) * A(math.rad(-10), math.pi, 0), warmGold, M.SmoothPlastic)
+	addGlowingEyesFace(model, s, -0.68, 0.88, 0.22, radiantGold, pureWhite, nil, false)
+
+	-- Crown of pure light on head
+	local crownSpecs = {
+		{ Vector3.new(0, 1.38, -0.2), Vector3.new(0.16, 0.26, 0.66), A(math.rad(76), 0, 0), pureWhite },
+		{ Vector3.new(-0.22, 1.30, -0.18), Vector3.new(0.14, 0.22, 0.52), A(math.rad(68), 0, math.rad(22)), radiantGold },
+		{ Vector3.new(0.22, 1.30, -0.18), Vector3.new(0.14, 0.22, 0.52), A(math.rad(68), 0, math.rad(-22)), radiantGold },
+		{ Vector3.new(-0.36, 1.20, -0.12), Vector3.new(0.12, 0.18, 0.42), A(math.rad(62), 0, math.rad(40)), pureWhite },
+		{ Vector3.new(0.36, 1.20, -0.12), Vector3.new(0.12, 0.18, 0.42), A(math.rad(62), 0, math.rad(-40)), pureWhite },
+	}
+	for _, cs in crownSpecs do
+		makeWedge(model, (cs[2] :: Vector3) * s, CFrame.new((cs[1] :: Vector3) * s) * (cs[3] :: CFrame), cs[4] :: Color3, M.Neon)
+	end
+
+	-- Golden talons tucked for majestic flight
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.15 * s, 0.28 * s, 0.22 * s), CFrame.new(side * 0.26 * s, -0.54 * s, -0.06 * s), warmGold, M.SmoothPlastic)
+	end
+
+	-- Long flowing supernova white-gold tail plumes
+	for idx, xOff in { -0.28, 0, 0.28 } do
+		local col = if idx == 2 then pureWhite else radiantGold
+		makeWedge(model, Vector3.new(0.24 * s, 0.14 * s, 1.24 * s), CFrame.new(xOff * s, -0.08 * s, 1.08 * s) * A(math.rad(-14), xOff * 0.55, 0), col, M.Neon, 0.02)
+	end
+
+	-- Long luminous neon white-gold wings (child Models "Wing_L" & "Wing_R")
+	for _, side in { -1, 1 } do
+		local wingModel = Instance.new("Model")
+		wingModel.Name = if side < 0 then "Wing_L" else "Wing_R"
+		local wingBase = CFrame.new(side * 0.54 * s, 0.28 * s, 0.04 * s)
+		wingModel.Parent = model
+		local wPivot = makePart(wingModel, BALL, Vector3.one * (0.12 * s), wingBase, pureWhite, M.Neon, 1)
+		wPivot.Name = "WingPivot"
+		wingModel.PrimaryPart = wPivot
+
+		makePart(wingModel, BLOCK, Vector3.new(0.84 * s, 0.14 * s, 0.72 * s), wingBase * CFrame.new(side * 0.42 * s, 0.08 * s, 0.04 * s) * A(0, side * -0.1, side * 0.18), pearlGold, M.SmoothPlastic)
+		makePart(wingModel, BLOCK, Vector3.new(0.86 * s, 0.11 * s, 0.58 * s), wingBase * CFrame.new(side * 1.1 * s, 0.24 * s, 0.12 * s) * A(0, side * -0.18, side * 0.24), radiantGold, M.Neon, 0.02)
+		makeWedge(wingModel, Vector3.new(0.12 * s, 0.48 * s, 0.82 * s), wingBase * CFrame.new(side * 1.72 * s, 0.38 * s, 0.18 * s) * A(0, side * math.rad(90), side * math.rad(16)), pureWhite, M.Neon, 0.02)
+	end
+
+	if withEffects then
+		addLight(body, pureWhite, 19 * s, 2.3)
+		addMinimalistAura(
+			body,
+			"SupernovaPhoenixAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.45, radiantGold),
+				ColorSequenceKeypoint.new(1, pureWhite),
+			}),
+			14,
+			true
+		)
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "SupernovaSparks"
+		sparks.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, pureWhite),
+			ColorSequenceKeypoint.new(0.55, radiantGold),
+			ColorSequenceKeypoint.new(1, warmGold),
+		})
+		sparks.LightEmission = 1
+		sparks.LightInfluence = 0
+		sparks.Rate = 18
+		sparks.Lifetime = NumberRange.new(0.9, 1.6)
+		sparks.Speed = NumberRange.new(1.2, 2.8)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Drag = 1.6
+		sparks.Acceleration = Vector3.new(0, 1.4, 0)
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.2 * s),
+			NumberSequenceKeypoint.new(0.6, 0.12 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		sparks.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(0.7, 0.35),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		sparks.Shape = Enum.ParticleEmitterShape.Sphere
+		sparks.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+		sparks.Parent = body
+	end
+	return body
+end
+
+-- 8. CelestialDragon (ETERNAL): supreme flagship celestial dragon!
+-- Crystal-luminous wings, sweeping curved horns, luminous flowing mane, and flowing airborne tail in turquoise, pure white & cosmic violet (Neon),
+-- plus slow majestic soaring wingbeats and constant cosmic-luminous ParticleEmitter aura + PointLight.
+gooberBuilders.CelestialDragon = function(model, s, withEffects)
+	local bodyWhite = rgb(246, 252, 255)
+	local bodyViolet = rgb(72, 34, 148)
+	local eternalMint = rgb(78, 255, 232)
+	local pureWhite = rgb(255, 255, 255)
+	local cosmicViolet = rgb(168, 64, 255)
+	local cosmicMagenta = rgb(224, 82, 255)
+
+	model:SetAttribute("AnimStyle", "DragonSoar")
+
+	-- Regal celestial dragon torso in pearlescent white & cosmic violet with glowing turquoise chest plates
+	local body = makePart(model, BALL, Vector3.new(1.38 * s, 1.2 * s, 1.78 * s), CFrame.new(0, 0.1 * s, 0.06 * s), bodyWhite, M.SmoothPlastic, 0, 0.22)
+	for i = 0, 3 do
+		local col = if i % 2 == 0 then eternalMint else pureWhite
+		makePart(model, BLOCK, Vector3.new(0.78 * s, 0.12 * s, 0.26 * s), CFrame.new(0, (-0.28 + i * 0.22) * s, -0.76 * s), col, M.Neon)
+	end
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.11 * s, 0.72 * s, 1.28 * s), CFrame.new(side * 0.68 * s, 0.16 * s, 0.08 * s) * A(0.18, 0, -side * 0.22), cosmicViolet, M.Neon)
+		-- Crystalline celestial dorsal ridge spines
+		makeWedge(model, Vector3.new(0.16 * s, 0.36 * s, 0.44 * s), CFrame.new(side * 0.14 * s, 0.76 * s, 0.14 * s) * A(math.rad(68), 0, -side * 0.12), eternalMint, M.Neon)
+	end
+
+	-- Arched celestial neck, luminous flowing mane & sculpted dragon head (-Z)
+	makePart(model, BLOCK, Vector3.new(0.68 * s, 0.82 * s, 0.64 * s), CFrame.new(0, 0.66 * s, -0.7 * s) * A(-0.24, 0, 0), bodyViolet, M.SmoothPlastic, 0, 0.2)
+	makePart(model, BLOCK, Vector3.new(0.94 * s, 0.7 * s, 0.98 * s), CFrame.new(0, 1.12 * s, -0.98 * s), bodyWhite, M.SmoothPlastic, 0, 0.22)
+	makePart(model, BLOCK, Vector3.new(0.64 * s, 0.44 * s, 0.68 * s), CFrame.new(0, 0.98 * s, -1.56 * s), bodyWhite, M.SmoothPlastic, 0, 0.2)
+	makePart(model, BLOCK, Vector3.new(0.18 * s, 0.11 * s, 0.58 * s), CFrame.new(0, 1.22 * s, -1.5 * s), eternalMint, M.Neon)
+	addGlowingEyesFace(model, s, -1.49, 1.2, 0.28, eternalMint, pureWhite, nil, false)
+
+	-- Luminous flowing celestial mane sweeping back along neck & crown
+	local maneColors = { eternalMint, pureWhite, cosmicMagenta, cosmicViolet }
+	for i = 1, 4 do
+		makeWedge(
+			model,
+			Vector3.new(0.28 * s, 0.32 * s, 0.56 * s),
+			CFrame.new(0, (1.42 - (i - 1) * 0.24) * s, (-0.54 + (i - 1) * 0.22) * s) * A(math.rad(38), 0, 0),
+			maneColors[i],
+			M.Neon,
+			0.04
+		)
+	end
+
+	-- Dramatic curved celestial horns (cosmic violet base -> radiant turquoise/white crystal tips)
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.18 * s, 0.48 * s, 0.18 * s), CFrame.new(side * 0.34 * s, 1.56 * s, -0.8 * s) * A(math.rad(-26), 0, -side * math.rad(24)), bodyViolet, M.SmoothPlastic)
+		makeWedge(model, Vector3.new(0.17 * s, 0.24 * s, 0.74 * s), CFrame.new(side * 0.5 * s, 1.92 * s, -0.56 * s) * A(math.rad(48), 0, -side * math.rad(28)), eternalMint, M.Neon)
+		-- Luminous cheek fins
+		makeWedge(model, Vector3.new(0.12 * s, 0.2 * s, 0.42 * s), CFrame.new(side * 0.54 * s, 1.02 * s, -0.96 * s) * A(0, side * math.rad(68), 0), cosmicMagenta, M.Neon)
+	end
+
+	-- Graceful celestial dragon claws tucked underneath
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.34 * s, 0.46 * s, 0.44 * s), CFrame.new(side * 0.48 * s, -0.44 * s, -0.32 * s) * A(0.22, 0, 0), bodyViolet, M.SmoothPlastic)
+		makePart(model, BLOCK, Vector3.new(0.36 * s, 0.18 * s, 0.34 * s), CFrame.new(side * 0.48 * s, -0.64 * s, -0.52 * s), eternalMint, M.Neon)
+		makePart(model, BLOCK, Vector3.new(0.36 * s, 0.44 * s, 0.48 * s), CFrame.new(side * 0.5 * s, -0.42 * s, 0.46 * s) * A(-0.18, 0, 0), bodyViolet, M.SmoothPlastic)
+	end
+
+	-- Huge crystal-luminous wings in turquoise -> pure white -> cosmic violet (child Models "Wing_L" & "Wing_R")
+	for _, side in { -1, 1 } do
+		local wingModel = Instance.new("Model")
+		wingModel.Name = if side < 0 then "Wing_L" else "Wing_R"
+		local wingBase = CFrame.new(side * 0.66 * s, 0.48 * s, 0.04 * s)
+		wingModel.Parent = model
+		local wPivot = makePart(wingModel, BALL, Vector3.one * (0.14 * s), wingBase, pureWhite, M.Neon, 1)
+		wPivot.Name = "WingPivot"
+		wingModel.PrimaryPart = wPivot
+
+		-- Luminous white crystal wing spar
+		makePart(wingModel, BLOCK, Vector3.new(1.68 * s, 0.18 * s, 0.2 * s), wingBase * CFrame.new(side * 0.84 * s, 0.36 * s, 0.06 * s) * A(0, side * -0.14, side * 0.32), pureWhite, M.Neon)
+		makePart(wingModel, BLOCK, Vector3.new(1.04 * s, 0.14 * s, 0.16 * s), wingBase * CFrame.new(side * 1.94 * s, 0.46 * s, 0.22 * s) * A(0, side * -0.24, side * -0.18), eternalMint, M.Neon)
+		-- Crystal-luminous turquoise & cosmic violet wing membranes
+		makePart(wingModel, BLOCK, Vector3.new(1.48 * s, 0.08 * s, 0.96 * s), wingBase * CFrame.new(side * 0.78 * s, 0.12 * s, 0.44 * s) * A(0.1, side * -0.16, side * 0.24), eternalMint, M.Neon, 0.16)
+		makePart(wingModel, BLOCK, Vector3.new(1.08 * s, 0.08 * s, 0.78 * s), wingBase * CFrame.new(side * 1.76 * s, 0.2 * s, 0.58 * s) * A(0.12, side * -0.24, side * -0.12), cosmicViolet, M.Neon, 0.12)
+		-- Crystal wingtip spear
+		makeWedge(wingModel, Vector3.new(0.15 * s, 0.26 * s, 0.64 * s), wingBase * CFrame.new(side * 1.56 * s, 0.72 * s, -0.02 * s) * A(math.rad(68), 0, -side * 0.3), pureWhite, M.Neon)
+	end
+
+	-- Long flowing celestial tail in white -> turquoise -> cosmic violet (child Model "VolcanoTail")
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "VolcanoTail"
+	local tailBase = CFrame.new(0, 0, 0.92 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.14 * s), tailBase, bodyWhite, M.SmoothPlastic, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	local cTailSegs = {
+		{ Vector3.new(0, 0.02, 0.36), Vector3.new(0.56, 0.48, 0.64), bodyWhite, M.SmoothPlastic },
+		{ Vector3.new(0, 0.14, 0.88), Vector3.new(0.44, 0.38, 0.58), eternalMint, M.Neon },
+		{ Vector3.new(0, 0.32, 1.36), Vector3.new(0.34, 0.3, 0.54), cosmicViolet, M.Neon },
+	}
+	for _, seg in cTailSegs do
+		makePart(tailModel, BALL, (seg[2] :: Vector3) * s, tailBase * CFrame.new((seg[1] :: Vector3) * s), seg[3] :: Color3, seg[4] :: Enum.Material)
+	end
+	makeWedge(tailModel, Vector3.new(0.4 * s, 0.28 * s, 0.74 * s), tailBase * CFrame.new(0, 0.52 * s, 1.8 * s) * A(math.rad(24), 0, 0), pureWhite, M.Neon)
+
+	if withEffects then
+		addLight(body, eternalMint, 22 * s, 2.5)
+		addMinimalistAura(
+			body,
+			"CelestialDragonEternalSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, eternalMint),
+				ColorSequenceKeypoint.new(0.35, pureWhite),
+				ColorSequenceKeypoint.new(0.7, cosmicMagenta),
+				ColorSequenceKeypoint.new(1, cosmicViolet),
+			}),
+			14,
+			true
+		)
+		-- Constant dramatic cosmic-luminous stardust aura around the flagship Eternal Dragon
+		local stardust = Instance.new("ParticleEmitter")
+		stardust.Name = "CelestialDragonStardust"
+		stardust.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, eternalMint),
+			ColorSequenceKeypoint.new(0.4, pureWhite),
+			ColorSequenceKeypoint.new(0.75, cosmicMagenta),
+			ColorSequenceKeypoint.new(1, cosmicViolet),
+		})
+		stardust.LightEmission = 1
+		stardust.LightInfluence = 0
+		stardust.Rate = 24
+		stardust.Lifetime = NumberRange.new(1.1, 2.0)
+		stardust.Speed = NumberRange.new(1.3, 3.0)
+		stardust.SpreadAngle = Vector2.new(180, 180)
+		stardust.Drag = 1.5
+		stardust.Acceleration = Vector3.new(0, 1.6, 0)
+		stardust.RotSpeed = NumberRange.new(-160, 160)
+		stardust.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.24 * s),
+			NumberSequenceKeypoint.new(0.55, 0.15 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		stardust.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.06),
+			NumberSequenceKeypoint.new(0.7, 0.32),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		stardust.Shape = Enum.ParticleEmitterShape.Sphere
+		stardust.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+		stardust.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		stardust.Parent = body
+	end
+	return body
+end
+
+-- ============================================================================
 -- FALLBACK BUILDER FOR ZONES 2..5 (based on meteor & rarity colors)
 -- ============================================================================
 
@@ -2549,7 +3251,7 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 	addCuteFace(model, s, -0.64, 0.1, 0.27, accentCol:Lerp(Color3.new(1, 1, 1), 0.25))
 
 	-- Rarity-themed head accent
-	if rarity == "Secret" or rarity == "Cosmic" or rarity == "Mythic" or rarity == "Legendary" then
+	if rarity == "Eternal" or rarity == "Secret" or rarity == "Cosmic" or rarity == "Mythic" or rarity == "Legendary" then
 		local haloY = 1.02 * s
 		local haloRadius = 0.52 * s
 		local segCount = 8
@@ -2569,9 +3271,9 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 		makePart(model, BALL, Vector3.new(0.32 * s, 0.34 * s, 0.28 * s), CFrame.new(0.46 * s, 0.62 * s, 0), accentCol, M.SmoothPlastic)
 	end
 
-	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Mythic" or rarity == "Cosmic" or rarity == "Secret") then
+	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Mythic" or rarity == "Cosmic" or rarity == "Secret" or rarity == "Eternal") then
 		addLight(body, accentCol, 9.5 * s, 1.3)
-		local auraRate = if rarity == "Secret" then 14 elseif rarity == "Cosmic" then 14 elseif rarity == "Mythic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
+		local auraRate = if rarity == "Eternal" then 14 elseif rarity == "Secret" then 14 elseif rarity == "Cosmic" then 14 elseif rarity == "Mythic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
 		addMinimalistAura(
 			body,
 			"GooberSparks",

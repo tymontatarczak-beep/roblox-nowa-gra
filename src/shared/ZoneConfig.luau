@@ -47,7 +47,7 @@ local Zones: { [string]: ZoneScaling } = {
 	Zone5 = {
 		Index = 5,
 		Id = "Zone5",
-		Name = "Void",
+		Name = "Cosmic",
 		WeightMult = 2.8, -- max 28,000 Kg
 		IncubationTimeMult = 2.8,
 	},

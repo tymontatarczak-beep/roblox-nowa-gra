@@ -623,6 +623,14 @@ function PickaxeModel.ApplyIndexAura(tool: Instance, auraZoneIndex: number)
 	light.Brightness = auraSpec.LightBrightness
 	light.Range = auraSpec.LightRange
 	light.Parent = host
+
+	-- Zone 5 (Cosmic Pickaxe Aura): extra radiant galactic white star sparkles around the pickaxe head
+	if auraZoneIndex == 5 then
+		local stars = Instance.new("Sparkles")
+		stars.Name = "IndexAuraGlowRing"
+		stars.SparkleColor = rgb(224, 255, 252)
+		stars.Parent = host
+	end
 end
 
 return PickaxeModel

@@ -589,6 +589,173 @@ function DayHud.Init()
 		end)
 	end
 
+	-- =========================================================================
+	-- GLOBAL ETERNAL SPAWN BANNER (snow-white luminous text + soft glow + thin outline) + CHAT
+	-- =========================================================================
+	local eternalHolder = Instance.new("Frame")
+	eternalHolder.Name = "EternalSpawnBanner"
+	eternalHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	eternalHolder.Position = UDim2.new(0.5, 0, 0.15, 0)
+	eternalHolder.Size = UDim2.new(0.92, 0, 0, 76)
+	eternalHolder.BackgroundTransparency = 1
+	eternalHolder.BorderSizePixel = 0
+	eternalHolder.Visible = false
+	eternalHolder.ZIndex = 14
+	eternalHolder.Parent = gui
+
+	local eternalScale = Instance.new("UIScale")
+	eternalScale.Scale = 1
+	eternalScale.Parent = eternalHolder
+
+	-- Soft bright luminous white/celestial outer glow behind the snow-white text
+	local eternalGlow = Instance.new("TextLabel")
+	eternalGlow.Name = "EternalGlow"
+	eternalGlow.Position = UDim2.fromOffset(0, 0)
+	eternalGlow.Size = UDim2.fromScale(1, 1)
+	eternalGlow.BackgroundTransparency = 1
+	eternalGlow.BorderSizePixel = 0
+	eternalGlow.Font = Enum.Font.FredokaOne
+	eternalGlow.TextScaled = true
+	eternalGlow.Text = ""
+	eternalGlow.TextColor3 = Color3.fromRGB(255, 255, 255)
+	eternalGlow.TextTransparency = 0.52
+	eternalGlow.ZIndex = 14
+	eternalGlow.Parent = eternalHolder
+	local eternalGlowStroke = addStroke(eternalGlow, 8.0, Color3.fromRGB(168, 255, 250), 0.58)
+
+	local eternalGlowMax = Instance.new("UITextSizeConstraint")
+	eternalGlowMax.MaxTextSize = 44
+	eternalGlowMax.MinTextSize = 18
+	eternalGlowMax.Parent = eternalGlow
+
+	-- Main pure snow-white text with thin high-contrast dark cosmic outline
+	local eternalLabel = Instance.new("TextLabel")
+	eternalLabel.Name = "EternalText"
+	eternalLabel.Position = UDim2.fromOffset(0, 0)
+	eternalLabel.Size = UDim2.fromScale(1, 1)
+	eternalLabel.BackgroundTransparency = 1
+	eternalLabel.BorderSizePixel = 0
+	eternalLabel.Font = Enum.Font.FredokaOne
+	eternalLabel.TextScaled = true
+	eternalLabel.Text = ""
+	eternalLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	eternalLabel.ZIndex = 15
+	eternalLabel.Parent = eternalHolder
+	local eternalStroke = addStroke(eternalLabel, 3.2, Color3.fromRGB(24, 14, 52), 0.08)
+
+	local eternalMax = Instance.new("UITextSizeConstraint")
+	eternalMax.MaxTextSize = 44
+	eternalMax.MinTextSize = 18
+	eternalMax.Parent = eternalLabel
+
+	local eternalToken = 0
+	local eternalTweens: { Tween } = {}
+
+	local function cancelEternalTweens()
+		for _, t in eternalTweens do
+			t:Cancel()
+		end
+		table.clear(eternalTweens)
+	end
+
+	local function postEternalChatMessage(gobblerName: string, zoneName: string)
+		local richMsg = string.format(
+			'<font color="#FFFFFF"><b>🌌💫 [ETERNAL] %s just spawned in %s! ✨🍬</b></font>',
+			gobblerName,
+			zoneName
+		)
+		local plainMsg = string.format("🌌💫 [ETERNAL] %s just spawned in %s! ✨🍬", gobblerName, zoneName)
+
+		local sentModern = false
+		pcall(function()
+			local channels = TextChatService:FindFirstChild("TextChannels")
+			local sysChannel = channels and channels:FindFirstChild("RBXSystem")
+			if sysChannel and sysChannel:IsA("TextChannel") then
+				sysChannel:DisplaySystemMessage(richMsg)
+				sentModern = true
+			end
+		end)
+
+		if not sentModern then
+			pcall(function()
+				StarterGui:SetCore("ChatMakeSystemMessage", {
+					Text = plainMsg,
+					Color = Color3.fromRGB(255, 255, 255),
+					Font = Enum.Font.FredokaOne,
+					TextSize = 20,
+				})
+			end)
+		end
+	end
+
+	local function showEternalSpawnBanner(gobblerName: string, zoneName: string)
+		eternalToken += 1
+		local mine = eternalToken
+		cancelEternalTweens()
+
+		local text = string.format("🌌✨ ETERNAL %s spawned in %s! 💫🌠", gobblerName, zoneName)
+		eternalLabel.Text = text
+		eternalGlow.Text = text
+		eternalLabel.TextTransparency = 0
+		eternalStroke.Transparency = 0.08
+		eternalGlow.TextTransparency = 0.52
+		eternalGlowStroke.Transparency = 0.58
+		eternalScale.Scale = 0.42
+		eternalHolder.Position = UDim2.new(0.5, 0, 0.12, 0)
+		eternalHolder.Visible = true
+
+		UISounds.PlayEternalSpawnAlert()
+
+		local popIn = TweenService:Create(
+			eternalScale,
+			TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1.07 }
+		)
+		local dropIn = TweenService:Create(
+			eternalHolder,
+			TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, 0, 0.15, 0) }
+		)
+		table.insert(eternalTweens, popIn)
+		table.insert(eternalTweens, dropIn)
+		popIn:Play()
+		dropIn:Play()
+
+		task.delay(0.32, function()
+			if mine ~= eternalToken then
+				return
+			end
+			local settle = TweenService:Create(
+				eternalScale,
+				TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Scale = 1.0 }
+			)
+			table.insert(eternalTweens, settle)
+			settle:Play()
+		end)
+
+		task.delay(5.0, function()
+			if mine ~= eternalToken then
+				return
+			end
+			local fadeInfo = TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			local t1 = TweenService:Create(eternalLabel, fadeInfo, { TextTransparency = 1 })
+			local t2 = TweenService:Create(eternalStroke, fadeInfo, { Transparency = 1 })
+			local t3 = TweenService:Create(eternalGlow, fadeInfo, { TextTransparency = 1 })
+			local t4 = TweenService:Create(eternalGlowStroke, fadeInfo, { Transparency = 1 })
+			local t5 = TweenService:Create(eternalHolder, fadeInfo, { Position = UDim2.new(0.5, 0, 0.12, 0) })
+			for _, tw in { t1, t2, t3, t4, t5 } do
+				table.insert(eternalTweens, tw)
+				tw:Play()
+			end
+			task.delay(0.42, function()
+				if mine == eternalToken then
+					eternalHolder.Visible = false
+				end
+			end)
+		end)
+	end
+
 	task.spawn(function()
 		local remotes = ReplicatedStorage:WaitForChild("Remotes")
 		local secretSpawnRemote = remotes:WaitForChild("SecretSpawned") :: RemoteEvent
@@ -597,6 +764,14 @@ function DayHud.Init()
 			local zoneName = if type(rawZone) == "string" and rawZone ~= "" then rawZone else "Volcano"
 			showSecretSpawnBanner(gobblerName, zoneName)
 			postSecretChatMessage(gobblerName, zoneName)
+		end)
+
+		local eternalSpawnRemote = remotes:WaitForChild("EternalSpawned") :: RemoteEvent
+		eternalSpawnRemote.OnClientEvent:Connect(function(rawName: any, rawZone: any)
+			local gobblerName = if type(rawName) == "string" and rawName ~= "" then rawName else "Celestial Dragon"
+			local zoneName = if type(rawZone) == "string" and rawZone ~= "" then rawZone else "Cosmic"
+			showEternalSpawnBanner(gobblerName, zoneName)
+			postEternalChatMessage(gobblerName, zoneName)
 		end)
 	end)
 end

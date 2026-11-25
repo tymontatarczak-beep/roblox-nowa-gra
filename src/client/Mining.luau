@@ -473,11 +473,19 @@ end
 -- ============================================================================
 
 local function spawnBreakStarWave(centerPos: Vector3, rarityStr: string, rarityColor: Color3, accentColor: Color3, size: number)
+	local isEternal = rarityStr == "Eternal"
 	local isSecret = rarityStr == "Secret"
 	local isCosmic = rarityStr == "Cosmic"
-	local starCount = if isSecret then 22 elseif isCosmic then 18 elseif rarityStr == "Mythic" then 14 else 10
-	local starColors = if isSecret
+	local starCount = if isEternal then 28 elseif isSecret then 22 elseif isCosmic then 18 elseif rarityStr == "Mythic" then 14 else 10
+	local starColors = if isEternal
 		then {
+			Color3.fromRGB(78, 255, 232),
+			Color3.fromRGB(255, 255, 255),
+			Color3.fromRGB(168, 64, 255),
+			Color3.fromRGB(224, 82, 255),
+			Color3.fromRGB(150, 255, 250),
+		}
+		elseif isSecret then {
 			Color3.fromRGB(255, 255, 255),
 			Color3.fromRGB(255, 236, 132),
 			Color3.fromRGB(186, 246, 255),
@@ -521,7 +529,7 @@ local function spawnBreakStarWave(centerPos: Vector3, rarityStr: string, rarityC
 	flash.CFrame = CFrame.new(centerPos)
 	flash.Parent = debrisFolder
 
-	local flashEndScale = (if rarityStr == "Secret" then 12.0 elseif rarityStr == "Cosmic" then 10.2 elseif rarityStr == "Mythic" then 8.5 else 6.6) * size
+	local flashEndScale = (if rarityStr == "Eternal" then 14.2 elseif rarityStr == "Secret" then 12.0 elseif rarityStr == "Cosmic" then 10.2 elseif rarityStr == "Mythic" then 8.5 else 6.6) * size
 	TweenService:Create(flash, TweenInfo.new(0.34, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.one * flashEndScale,
 		Transparency = 1,
@@ -567,7 +575,7 @@ local function spawnBreakStarWave(centerPos: Vector3, rarityStr: string, rarityC
 			rot = CFrame.new(),
 			angVel = Vector3.new(rng:NextNumber(-12, 12), rng:NextNumber(-12, 12), rng:NextNumber(-12, 12)),
 			elapsed = 0,
-			duration = if rarityStr == "Secret" then 0.92 elseif rarityStr == "Cosmic" then 0.82 elseif rarityStr == "Mythic" then 0.72 else 0.62,
+			duration = if rarityStr == "Eternal" then 1.05 elseif rarityStr == "Secret" then 0.92 elseif rarityStr == "Cosmic" then 0.82 elseif rarityStr == "Mythic" then 0.72 else 0.62,
 		})
 	end
 end
@@ -580,13 +588,15 @@ local function playFinalBreakEffect(
 	size: number,
 	hasShellChunks: boolean
 )
-	local rarityColor = if rarityStr == "Secret"
-		then MeteorConfig.GetRarityNeonColor("Secret")
+	local rarityColor = if rarityStr == "Eternal"
+		then MeteorConfig.GetRarityNeonColor("Eternal")
+		elseif rarityStr == "Secret" then MeteorConfig.GetRarityNeonColor("Secret")
 		elseif rarityStr == "Cosmic" then MeteorConfig.GetRarityNeonColor("Cosmic")
 		elseif rarityStr == "Mythic" then MeteorConfig.GetRarityNeonColor("Mythic")
 		else MeteorConfig.GetRarityColor(rarityStr :: MeteorConfig.Rarity)
-	local scaleMult = if rarityStr == "Secret"
-		then 2.15
+	local scaleMult = if rarityStr == "Eternal"
+		then 2.45
+		elseif rarityStr == "Secret" then 2.15
 		elseif rarityStr == "Cosmic" then 1.9
 		elseif rarityStr == "Mythic" then 1.65
 		elseif rarityStr == "Legendary" then 1.35
@@ -637,8 +647,8 @@ local function playFinalBreakEffect(
 		Transparency = 1,
 	}):Play()
 
-	-- For Legendary, Mythic, Cosmic, and Secret: dramatic light flash sphere + wave of colorful 3D stars
-	if rarityStr == "Legendary" or rarityStr == "Mythic" or rarityStr == "Cosmic" or rarityStr == "Secret" then
+	-- For Legendary, Mythic, Cosmic, Secret, and Eternal: dramatic light flash sphere + wave of colorful 3D stars
+	if rarityStr == "Legendary" or rarityStr == "Mythic" or rarityStr == "Cosmic" or rarityStr == "Secret" or rarityStr == "Eternal" then
 		spawnBreakStarWave(meteorPos, rarityStr, rarityColor, accentColor, size)
 	end
 
@@ -655,8 +665,14 @@ local function playFinalBreakEffect(
 	anchor.Parent = debrisFolder
 
 	local sparks = Instance.new("ParticleEmitter")
-	sparks.Color = if rarityStr == "Secret"
+	sparks.Color = if rarityStr == "Eternal"
 		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(78, 255, 232)),
+			ColorSequenceKeypoint.new(0.35, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(224, 82, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(138, 42, 240)),
+		})
+		elseif rarityStr == "Secret" then ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
 			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 236, 132)),
 			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(186, 246, 255)),
@@ -691,7 +707,7 @@ local function playFinalBreakEffect(
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	sparks.Parent = anchor
-	sparks:Emit(if rarityStr == "Secret" then 96 elseif rarityStr == "Cosmic" then 78 elseif rarityStr == "Mythic" then 64 elseif rarityStr == "Legendary" then 46 elseif rarityStr == "Epic" then 34 else 28)
+	sparks:Emit(if rarityStr == "Eternal" then 118 elseif rarityStr == "Secret" then 96 elseif rarityStr == "Cosmic" then 78 elseif rarityStr == "Mythic" then 64 elseif rarityStr == "Legendary" then 46 elseif rarityStr == "Epic" then 34 else 28)
 
 	local flashLight = Instance.new("PointLight")
 	flashLight.Color = rarityColor
@@ -1040,7 +1056,7 @@ local function updateAmbientEffects(now: number)
 
 		local center = rec.body.Position
 		if camPos then
-			local maxDist = if rec.rarity == "Secret" or rec.rarity == "Cosmic" or rec.rarity == "Mythic"
+			local maxDist = if rec.rarity == "Eternal" or rec.rarity == "Secret" or rec.rarity == "Cosmic" or rec.rarity == "Mythic"
 				then COSMIC_CULL_DIST
 				elseif rec.rarity == "Legendary" then LEGENDARY_CULL_DIST
 				else IDLE_CULL_DIST
@@ -1050,7 +1066,7 @@ local function updateAmbientEffects(now: number)
 		end
 
 		local phase = now + rec.phaseOffset
-		local isHighTier = rec.rarity == "Rare" or rec.rarity == "Epic" or rec.rarity == "Legendary" or rec.rarity == "Mythic" or rec.rarity == "Cosmic" or rec.rarity == "Secret"
+		local isHighTier = rec.rarity == "Rare" or rec.rarity == "Epic" or rec.rarity == "Legendary" or rec.rarity == "Mythic" or rec.rarity == "Cosmic" or rec.rarity == "Secret" or rec.rarity == "Eternal"
 
 		-- Calculate damage progress (0 = full HP, 1 = nearly broken) for progressive Core glow
 		local hp = meteor:GetAttribute("HP")

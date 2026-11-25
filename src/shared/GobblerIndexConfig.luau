@@ -52,17 +52,18 @@ end
 -- ============================================================================
 
 -- Permanent Cash multiplier bonus per completed zone:
--- Zone 1 = +0.5% Cash, Zone 2 = +1% Cash, Zone 3 = +1.5% Cash, Zone 4 = +2.0% Cash (all 4 = +5.0% Cash)
+-- Zone 1 = +0.5% Cash, Zone 2 = +1% Cash, Zone 3 = +1.5% Cash, Zone 4 = +2.0% Cash, Zone 5 = +2.5% Cash (all 5 = +7.5% Cash)
 local CASH_BONUS_PER_ZONE = 0.005
 local ZONE_CASH_BONUS: { [number]: number } = {
 	[1] = 0.005, -- +0.5% Cash
 	[2] = 0.01, -- +1% Cash
 	[3] = 0.015, -- +1.5% Cash
 	[4] = 0.02, -- +2.0% Cash
+	[5] = 0.025, -- +2.5% Cash
 }
 
--- First 4 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert, Zone 3: Frost, Zone 4: Volcano)
-local INDEXED_ZONE_INDICES: { number } = { 1, 2, 3, 4 }
+-- First 5 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert, Zone 3: Frost, Zone 4: Volcano, Zone 5: Cosmic)
+local INDEXED_ZONE_INDICES: { number } = { 1, 2, 3, 4, 5 }
 
 -- Per-rarity base rewards for Zone 1 (higher zones scale by 2.5x per zone)
 local BASE_REWARDS_BY_RARITY: { [MeteorConfig.Rarity]: GobblerReward } = {
@@ -74,6 +75,7 @@ local BASE_REWARDS_BY_RARITY: { [MeteorConfig.Rarity]: GobblerReward } = {
 	Mythic = { Cash = 10000, Strength = 4000 },
 	Cosmic = { Cash = 32000, Strength = 12000 },
 	Secret = { Cash = 120000, Strength = 45000 },
+	Eternal = { Cash = 420000, Strength = 160000 },
 }
 
 local ZONE_REWARD_MULT: { [number]: number } = {
@@ -130,6 +132,17 @@ local ZONE_AURAS: { [number]: ZoneAuraSpec } = {
 		LightRange = 13,
 		ParticleRate = 28,
 	},
+	[5] = {
+		ZoneIndex = 5,
+		Name = "Cosmic Pickaxe Aura",
+		PrimaryColor = rgb(88, 255, 240),
+		SecondaryColor = rgb(164, 58, 255),
+		AccentColor = rgb(255, 255, 255),
+		LightColor = rgb(210, 255, 252),
+		LightBrightness = 2.35,
+		LightRange = 15,
+		ParticleRate = 34,
+	},
 }
 
 -- ============================================================================
@@ -178,7 +191,7 @@ for _, zoneIndex in INDEXED_ZONE_INDICES do
 		local zoneData: IndexedZone = {
 			ZoneIndex = zoneIndex,
 			Name = zoneMeta.Name or meteorZone.Name,
-			BannerStyle = meteorZone.DecorStyle or zoneMeta.Name,
+			BannerStyle = if zoneIndex == 5 then "Cosmic" else (meteorZone.DecorStyle or zoneMeta.Name),
 			CashBonus = zoneCashBonus,
 			Entries = entries,
 			Aura = auraSpec,

@@ -104,6 +104,26 @@ end
 
 -- Clean, satisfying chime / sparkle when a hatched Gobbler is revealed
 function UISounds.PlayHatchReveal(rarity: string?)
+	if rarity == "Eternal" then
+		-- Ethereal 6-note celestial Eternal discovery arpeggio
+		playOneShot(SOUND_PING, 0.36, 1.0, 0.01, 1.1)
+		task.delay(0.08, function()
+			playOneShot(SOUND_PING, 0.35, 1.26, 0.01, 1.1)
+		end)
+		task.delay(0.16, function()
+			playOneShot(SOUND_PING, 0.34, 1.58, 0.01, 1.1)
+		end)
+		task.delay(0.24, function()
+			playOneShot(SOUND_PING, 0.32, 1.98, 0.01, 1.2)
+		end)
+		task.delay(0.33, function()
+			playOneShot(SOUND_PING, 0.30, 2.38, 0.01, 1.25)
+		end)
+		task.delay(0.43, function()
+			playOneShot(SOUND_PING, 0.28, 2.84, 0.01, 1.35)
+		end)
+		return
+	end
 	if rarity == "Secret" then
 		-- Radiant 5-note luminous Secret discovery arpeggio
 		playOneShot(SOUND_PING, 0.36, 1.05, 0.01, 1.0)
@@ -179,6 +199,23 @@ function UISounds.PlaySecretSpawnAlert()
 	end)
 	task.delay(0.36, function()
 		playOneShot(SOUND_PING, 0.30, 2.24, 0.01, 1.15)
+	end)
+end
+
+-- Delicate, epic celestial discovery chime when an Eternal spawns in Cosmic
+function UISounds.PlayEternalSpawnAlert()
+	playOneShot(SOUND_PING, 0.32, 1.06, 0.01, 1.0)
+	task.delay(0.10, function()
+		playOneShot(SOUND_PING, 0.34, 1.34, 0.01, 1.0)
+	end)
+	task.delay(0.20, function()
+		playOneShot(SOUND_PING, 0.35, 1.68, 0.01, 1.1)
+	end)
+	task.delay(0.31, function()
+		playOneShot(SOUND_PING, 0.34, 2.12, 0.01, 1.2)
+	end)
+	task.delay(0.44, function()
+		playOneShot(SOUND_PING, 0.30, 2.66, 0.01, 1.35)
 	end)
 end
 

@@ -920,6 +920,211 @@ coreBuilders.VolcanoDragon = function(coreModel, r, withEffects)
 	return main
 end
 
+-- ============================================================================
+-- DEDICATED ZONE 5 (COSMIC) CORE / ORB BUILDERS
+-- ============================================================================
+
+-- 1. AstroSlime Orb (Rare): translucent sky-blue astronaut dome orb with glowing inner slime & mini stars
+coreBuilders.AstroSlime = function(coreModel, r, withEffects)
+	local slimeBlue = rgb(58, 178, 255)
+	local helmetGlass = rgb(168, 238, 255)
+	local starGold = rgb(255, 242, 118)
+	local main = makePart(coreModel, BALL, Vector3.one * (0.9 * r), CFrame.new(), slimeBlue, M.Neon, 0.14)
+	makePart(coreModel, BALL, Vector3.one * (1.24 * r), CFrame.new(), helmetGlass, M.Glass, 0.5, 0.22)
+	makePart(coreModel, CYL, Vector3.new(0.18 * r, 1.26 * r, 1.26 * r), CFrame.new(0, -0.34 * r, 0) * A(0, 0, math.pi * 0.5), rgb(242, 248, 255), M.SmoothPlastic)
+	makePart(coreModel, BALL, Vector3.one * (0.2 * r), CFrame.new(0, 0.78 * r, 0), starGold, M.Neon)
+	if withEffects then
+		addLight(main, rgb(118, 236, 255), 10.5 * r, 1.35)
+		addMinimalistAura(main, "AstroSlimeOrbStars", ColorSequence.new(rgb(255, 255, 255), slimeBlue), 8, true)
+	end
+	return main
+end
+
+-- 2. StarFox Orb (Epic): deep navy-violet orb with neon magenta fox ears & comet ring
+coreBuilders.StarFox = function(coreModel, r, withEffects)
+	local furNavy = rgb(44, 30, 102)
+	local cometPink = rgb(255, 82, 214)
+	local cometWhite = rgb(255, 232, 255)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), furNavy, M.SmoothPlastic, 0, 0.16)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, CYL, Vector3.new(0.18 * r, 1.28 * r, 1.28 * r), A(0.24, 0, math.pi * 0.5), cometPink, M.Neon, 0.08)
+	for _, side in { -1, 1 } do
+		makeWedge(coreModel, Vector3.new(0.2 * r, 0.42 * r, 0.34 * r), CFrame.new(side * 0.34 * r, 0.66 * r, 0) * A(0.1, -side * 0.25, -side * 0.24), cometPink, M.Neon)
+	end
+	if withEffects then
+		addLight(main, cometPink, 12 * r, 1.55)
+		addMinimalistAura(main, "StarFoxOrbDust", ColorSequence.new(cometWhite, cometPink), 10, true)
+	end
+	return main
+end
+
+-- 3. SolarLion Orb (Legendary): radiant golden solar orb ringed by blazing sun-ray spikes
+coreBuilders.SolarLion = function(coreModel, r, withEffects)
+	local sunGold = rgb(255, 224, 62)
+	local sunOrange = rgb(255, 146, 28)
+	local sunWhite = rgb(255, 252, 214)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.16 * r), CFrame.new(), sunGold, M.Neon, 0.04)
+	for i = 0, 7 do
+		local ang = i * (math.pi * 2 / 8)
+		local d = Vector3.new(math.cos(ang), math.sin(ang) * 0.35, math.sin(ang)).Unit
+		makeWedge(coreModel, Vector3.new(0.16 * r, 0.22 * r, 0.48 * r), CFrame.lookAt(d * (0.68 * r), d * (1.25 * r)), if i % 2 == 0 then sunGold else sunOrange, M.Neon)
+	end
+	if withEffects then
+		addLight(main, sunGold, 14 * r, 1.8)
+		addMinimalistAura(main, "SolarLionOrbSparks", ColorSequence.new(sunWhite, sunOrange), 12, true)
+	end
+	return main
+end
+
+-- 4. NebulaOwl Orb (Mythic): violet-turquoise nebula orb with glowing golden owl eyes & wing-feather crests
+coreBuilders.NebulaOwl = function(coreModel, r, withEffects)
+	local violet = rgb(88, 38, 162)
+	local teal = rgb(44, 228, 222)
+	local eyeGold = rgb(255, 224, 56)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), violet, M.SmoothPlastic, 0, 0.16)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, CYL, Vector3.new(0.18 * r, 1.28 * r, 1.28 * r), A(-0.2, 0, math.pi * 0.5), teal, M.Neon, 0.1)
+	for _, side in { -1, 1 } do
+		makePart(coreModel, BALL, Vector3.new(0.22 * r, 0.22 * r, 0.12 * r), CFrame.new(side * 0.22 * r, 0.12 * r, -0.56 * r), eyeGold, M.Neon)
+	end
+	if withEffects then
+		addLight(main, teal, 15 * r, 1.85)
+		addMinimalistAura(main, "NebulaOwlOrbDust", ColorSequence.new(eyeGold, teal), 12, true)
+	end
+	return main
+end
+
+-- 5. VoidShark Orb (Mythic): dark navy shark-fin orb with glowing cyan-violet gill bands
+coreBuilders.VoidShark = function(coreModel, r, withEffects)
+	local navy = rgb(20, 30, 74)
+	local cyan = rgb(52, 242, 255)
+	local violet = rgb(168, 72, 255)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), navy, M.SmoothPlastic, 0, 0.2)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makeWedge(coreModel, Vector3.new(0.18 * r, 0.52 * r, 0.52 * r), CFrame.new(0, 0.72 * r, 0.04 * r) * A(math.rad(-14), 0, 0), navy, M.SmoothPlastic)
+	makePart(coreModel, CYL, Vector3.new(0.14 * r, 1.28 * r, 1.28 * r), A(0.28, 0, math.pi * 0.5), cyan, M.Neon)
+	makePart(coreModel, CYL, Vector3.new(0.12 * r, 1.28 * r, 1.28 * r), A(-0.28, 0, math.pi * 0.5), violet, M.Neon)
+	if withEffects then
+		addLight(main, cyan, 15 * r, 1.85)
+		addMinimalistAura(main, "VoidSharkOrbAura", ColorSequence.new(cyan, violet), 12, false)
+	end
+	return main
+end
+
+-- 6. GalaxyGolem Orb (Cosmic): dark cosmic stone cube-orb housing a pulsing neon violet core & ring
+coreBuilders.GalaxyGolem = function(coreModel, r, withEffects)
+	local rock = rgb(34, 22, 62)
+	local violet = rgb(168, 62, 255)
+	local cyan = rgb(98, 246, 255)
+	local baseSize = Vector3.one * (0.82 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), violet, M.Neon, 0.04)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, BLOCK, Vector3.one * (1.2 * r), A(0.25, 0.5, 0.18), rock, M.Glass, 0.42, 0.24)
+	local ringTilt = A(math.rad(24), 0, math.rad(-18))
+	local ringRadius = 0.98 * r
+	local segCount = 8
+	local segLen = (2 * math.pi * ringRadius / segCount) * 1.12
+	for i = 0, segCount - 1 do
+		local ang = i * (math.pi * 2 / segCount)
+		local cf = ringTilt * CFrame.new(math.cos(ang) * ringRadius, 0, math.sin(ang) * ringRadius) * A(0, -ang, 0)
+		makePart(coreModel, BLOCK, Vector3.new(0.1 * r, 0.1 * r, segLen), cf, if i % 2 == 0 then violet else cyan, M.Neon, 0.04)
+	end
+	if withEffects then
+		addLight(main, violet, 16.5 * r, 2.0)
+		addMinimalistAura(main, "GalaxyGolemOrbAura", ColorSequence.new(rgb(255, 255, 255), violet), 14, true)
+	end
+	return main
+end
+
+-- 7. SupernovaPhoenix Orb (Secret): blinding white-gold luminous orb with crown spires & dual crossed rings
+coreBuilders.SupernovaPhoenix = function(coreModel, r, withEffects)
+	local pureWhite = rgb(255, 255, 255)
+	local radiantGold = rgb(255, 228, 92)
+	local baseSize = Vector3.one * (0.9 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), pureWhite, M.Neon, 0.02)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, BALL, Vector3.one * (1.24 * r), CFrame.new(), radiantGold, M.Glass, 0.48, 0.26)
+	makeWedge(coreModel, Vector3.new(0.22 * r, 0.34 * r, 0.62 * r), CFrame.new(0, 0.78 * r, 0) * A(math.rad(82), 0, 0), pureWhite, M.Neon)
+	local ringConfigs = {
+		{ tilt = A(math.rad(26), 0, math.rad(-16)), radius = 1.02 * r, col = pureWhite },
+		{ tilt = A(math.rad(-24), 0, math.rad(22)), radius = 1.12 * r, col = radiantGold },
+	}
+	for _, rc in ringConfigs do
+		local segCount = 8
+		local segLen = (2 * math.pi * rc.radius / segCount) * 1.14
+		for i = 0, segCount - 1 do
+			local ang = i * (math.pi * 2 / segCount)
+			local cf = rc.tilt * CFrame.new(math.cos(ang) * rc.radius, 0, math.sin(ang) * rc.radius) * A(0, -ang, 0)
+			makePart(coreModel, BLOCK, Vector3.new(0.1 * r, 0.1 * r, segLen), cf, rc.col, M.Neon, 0.02)
+		end
+	end
+	if withEffects then
+		addLight(main, pureWhite, 19 * r, 2.3)
+		addMinimalistAura(main, "SupernovaPhoenixOrbAura", ColorSequence.new(pureWhite, radiantGold), 14, true)
+	end
+	return main
+end
+
+-- 8. CelestialDragon Orb (ETERNAL): supreme turquoise-white-violet celestial orb with dual crystal rings & sweeping horns!
+coreBuilders.CelestialDragon = function(coreModel, r, withEffects)
+	local eternalMint = rgb(78, 255, 232)
+	local pureWhite = rgb(255, 255, 255)
+	local cosmicViolet = rgb(168, 64, 255)
+	local cosmicMagenta = rgb(224, 82, 255)
+
+	local baseSize = Vector3.one * (0.9 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), pureWhite, M.Neon, 0.02)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+
+	-- Semi-transparent crystalline turquoise-violet outer shell
+	makePart(coreModel, BALL, Vector3.one * (1.28 * r), CFrame.new(), cosmicViolet, M.Glass, 0.42, 0.3)
+	-- Sweeping celestial dragon horns on top
+	for _, side in { -1, 1 } do
+		makeWedge(coreModel, Vector3.new(0.18 * r, 0.28 * r, 0.62 * r), CFrame.new(side * 0.36 * r, 0.74 * r, 0.04 * r) * A(math.rad(72), 0, -side * math.rad(28)), eternalMint, M.Neon)
+	end
+
+	-- Dual crossed luminous turquoise & cosmic magenta-violet rings
+	local ringConfigs = {
+		{ tilt = A(math.rad(28), 0, math.rad(-20)), radius = 1.04 * r, col = eternalMint },
+		{ tilt = A(math.rad(-26), 0, math.rad(24)), radius = 1.16 * r, col = cosmicMagenta },
+	}
+	for _, rc in ringConfigs do
+		local segCount = 8
+		local segLen = (2 * math.pi * rc.radius / segCount) * 1.14
+		for i = 0, segCount - 1 do
+			local ang = i * (math.pi * 2 / segCount)
+			local localCf = rc.tilt * CFrame.new(math.cos(ang) * rc.radius, 0, math.sin(ang) * rc.radius) * A(0, -ang, 0)
+			makePart(coreModel, BLOCK, Vector3.new(0.105 * r, 0.105 * r, segLen), localCf, rc.col, M.Neon, 0.02)
+		end
+	end
+
+	if withEffects then
+		addLight(main, eternalMint, 21 * r, 2.5)
+		addMinimalistAura(
+			main,
+			"EternalCelestialDragonAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, eternalMint),
+				ColorSequenceKeypoint.new(0.35, pureWhite),
+				ColorSequenceKeypoint.new(0.7, cosmicMagenta),
+				ColorSequenceKeypoint.new(1, cosmicViolet),
+			}),
+			14,
+			true
+		)
+	end
+	return main
+end
+
 -- Builds ONLY the dedicated Core model for any zone/meteorId.
 function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffects: boolean): Model?
 	local cfg = MeteorConfig.Get(zone, id)

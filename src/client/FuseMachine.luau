@@ -77,6 +77,7 @@ local RARITY_TO_RANK: { [MeteorConfig.Rarity]: number } = {
 	Mythic = 6,
 	Cosmic = 7,
 	Secret = 8,
+	Eternal = 9,
 }
 
 local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
@@ -88,6 +89,7 @@ local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
 	"Mythic",
 	"Cosmic",
 	"Secret",
+	"Eternal",
 }
 
 local MAX_RANK = #RANK_TO_RARITY
@@ -964,15 +966,16 @@ function FuseMachine.Init()
 		local baseRank = math.clamp(math.floor((sum / #ranks) + 0.5), 1, MAX_RANK)
 		local likelyRank = math.min(MAX_RANK, baseRank + 1)
 		local likelyRarity = RANK_TO_RARITY[likelyRank] or "Rare"
-		local col = if likelyRarity == "Secret"
-			then MeteorConfig.GetRarityNeonColor("Secret")
+		local col = if likelyRarity == "Eternal"
+			then MeteorConfig.GetRarityNeonColor("Eternal")
+			elseif likelyRarity == "Secret" then MeteorConfig.GetRarityNeonColor("Secret")
 			elseif likelyRarity == "Cosmic" then MeteorConfig.GetRarityNeonColor("Cosmic")
 			elseif likelyRarity == "Mythic" then MeteorConfig.GetRarityNeonColor("Mythic")
 			else MeteorConfig.GetRarityColor(likelyRarity)
 		local hex = string.format("#%02X%02X%02X", math.round(col.R * 255), math.round(col.G * 255), math.round(col.B * 255))
 
 		if allMax then
-			return string.format('Guaranteed: <font color="%s">Secret Orb</font>', hex), col
+			return string.format('Guaranteed: <font color="%s">Eternal Orb</font>', hex), col
 		end
 		return string.format('High chance: <font color="%s">%s Orb</font>', hex, likelyRarity), col
 	end

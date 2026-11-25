@@ -12,7 +12,7 @@ local ZoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
 -- NOTE: Meteor.GooberName is INTERNAL. Never show it on a meteor or on a carried rock (revealed in Stage 3 after hatching).
 
 export type ShapeStyle = "Boulder" | "Spiky" | "Crystal" | "Veined" | "Ringed" | "Cluster"
-export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Cosmic" | "Secret"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Cosmic" | "Secret" | "Eternal"
 
 export type Meteor = {
 	Id: number, -- 1..N inside the zone
@@ -62,7 +62,8 @@ local RARITY_COLORS: { [Rarity]: Color3 } = {
 	Legendary = rgb(255, 205, 35),
 	Mythic = rgb(235, 35, 55), -- #EB2337 (vivid expressive crimson red)
 	Cosmic = rgb(125, 36, 255), -- deep royal cosmic violet (distinct from pink-magenta Epic & red Mythic)
-	Secret = rgb(248, 250, 255), -- pure luminous white (highest rarity tier)
+	Secret = rgb(248, 250, 255), -- pure luminous white
+	Eternal = rgb(120, 255, 238), -- celestial turquoise-white-violet (highest rarity tier)
 }
 
 local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
@@ -74,6 +75,7 @@ local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
 	Mythic = rgb(255, 68, 86), -- #FF4456 (bright neon mythic red)
 	Cosmic = rgb(168, 92, 255), -- luminous cosmic indigo-violet glow
 	Secret = rgb(255, 255, 255), -- radiant pure white secret glow
+	Eternal = rgb(198, 255, 250), -- blinding celestial mint-white eternal glow
 }
 
 -- Per-type scaling for standard 6-type biomes (Zones 2..5). Rarer = tougher, slower to hatch, richer.
@@ -635,6 +637,139 @@ local VOLCANO_METEORS: { Meteor } = {
 	},
 }
 
+-- Zone 5 (Cosmic): 8 handcrafted cosmic meteors introducing the highest rarity: Eternal (CelestialDragon).
+-- Spawn weights sum to 100.0%:
+--   1. AstroSlime       (Rare,      35.0%)
+--   2. StarFox          (Epic,      25.0%)
+--   3. SolarLion        (Legendary, 18.0%)
+--   4. NebulaOwl        (Mythic,    10.0%)
+--   5. VoidShark        (Mythic,     7.5%)
+--   6. GalaxyGolem      (Cosmic,     3.6%)
+--   7. SupernovaPhoenix (Secret,     0.75%)
+--   8. CelestialDragon  (Eternal,    0.15%)
+local COSMIC_METEORS: { Meteor } = {
+	{
+		Id = 1,
+		GooberName = "AstroSlime",
+		Rarity = "Rare",
+		VisualKey = "AstroSlime",
+		Weight = 35.0,
+		BaseHP = 72000,
+		IncubatorTime = 36,
+		BaseCashPerSec = 8750,
+		Color = rgb(48, 168, 255),
+		AccentColor = rgb(138, 238, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Boulder",
+	},
+	{
+		Id = 2,
+		GooberName = "StarFox",
+		Rarity = "Epic",
+		VisualKey = "StarFox",
+		Weight = 25.0,
+		BaseHP = 155000,
+		IncubatorTime = 48,
+		BaseCashPerSec = 30000,
+		Color = rgb(58, 36, 128),
+		AccentColor = rgb(255, 88, 224),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Cluster",
+	},
+	{
+		Id = 3,
+		GooberName = "SolarLion",
+		Rarity = "Legendary",
+		VisualKey = "SolarLion",
+		Weight = 18.0,
+		BaseHP = 340000,
+		IncubatorTime = 66,
+		BaseCashPerSec = 125000,
+		Color = rgb(255, 196, 42),
+		AccentColor = rgb(255, 242, 118),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Spiky",
+	},
+	{
+		Id = 4,
+		GooberName = "NebulaOwl",
+		Rarity = "Mythic",
+		VisualKey = "NebulaOwl",
+		Weight = 10.0,
+		BaseHP = 780000,
+		IncubatorTime = 98,
+		BaseCashPerSec = 375000,
+		Color = rgb(92, 42, 168),
+		AccentColor = rgb(64, 238, 232),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Crystal",
+	},
+	{
+		Id = 5,
+		GooberName = "VoidShark",
+		Rarity = "Mythic",
+		VisualKey = "VoidShark",
+		Weight = 7.5,
+		BaseHP = 880000,
+		IncubatorTime = 108,
+		BaseCashPerSec = 450000,
+		Color = rgb(24, 34, 86),
+		AccentColor = rgb(72, 238, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Veined",
+	},
+	{
+		Id = 6,
+		GooberName = "GalaxyGolem",
+		Rarity = "Cosmic",
+		VisualKey = "GalaxyGolem",
+		Weight = 3.6,
+		BaseHP = 1850000,
+		IncubatorTime = 148,
+		BaseCashPerSec = 1250000,
+		Color = rgb(44, 26, 78),
+		AccentColor = rgb(168, 72, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Spiky",
+	},
+	{
+		Id = 7,
+		GooberName = "SupernovaPhoenix",
+		Rarity = "Secret",
+		VisualKey = "SupernovaPhoenix",
+		Weight = 0.75,
+		BaseHP = 4200000,
+		IncubatorTime = 210,
+		BaseCashPerSec = 4500000,
+		Color = rgb(252, 252, 255),
+		AccentColor = rgb(255, 236, 128),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Ringed",
+	},
+	{
+		Id = 8,
+		GooberName = "CelestialDragon",
+		Rarity = "Eternal",
+		VisualKey = "CelestialDragon",
+		Weight = 0.15,
+		BaseHP = 9500000,
+		IncubatorTime = 320,
+		BaseCashPerSec = 16250000,
+		Color = rgb(88, 255, 240),
+		AccentColor = rgb(255, 255, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Ringed",
+	},
+}
+
 local Zones: { Zone } = {
 	{
 		Index = 1,
@@ -714,10 +849,10 @@ local Zones: { Zone } = {
 	},
 	{
 		Index = 5,
-		Name = "Void",
-		SignText = "ZONE 5 - VOID",
-		BannerText = "VOID 👽",
-		BannerColor = rgb(225, 145, 255),
+		Name = "Cosmic",
+		SignText = "ZONE 5 - COSMIC",
+		BannerText = "COSMIC 🌌",
+		BannerColor = rgb(160, 245, 255),
 		DecorStyle = "Void",
 		FloorColor = rgb(56, 30, 102),
 		FloorColorAlt = rgb(38, 22, 78),
@@ -725,16 +860,11 @@ local Zones: { Zone } = {
 		CurbColor = rgb(74, 38, 134),
 		CurbMaterial = M.SmoothPlastic,
 		GateColor = rgb(92, 46, 158),
-		AccentColor = rgb(255, 96, 218),
+		AccentColor = rgb(120, 248, 255),
 		AccentMaterial = M.Neon,
-		Meteors = meteors(80000, 40, 2500, {
-			{ "Voidy", rgb(25, 20, 40), rgb(150, 80, 230), M.Slate, false, "Boulder" },
-			{ "Nebulo", rgb(70, 30, 120), rgb(255, 120, 230), M.Slate, false, "Cluster" },
-			{ "Umbra", rgb(8, 6, 14), rgb(110, 60, 255), M.Slate, false, "Spiky" },
-			{ "Starry", rgb(30, 25, 80), rgb(255, 255, 255), M.Glass, true, "Ringed" },
-			{ "Quasar", rgb(60, 20, 110), rgb(60, 240, 255), M.Neon, true, "Crystal" },
-			{ "Cosmo", rgb(15, 10, 35), rgb(255, 60, 200), M.Metal, true, "Veined" },
-		}),
+		MeteorsMin = 18,
+		MeteorsMax = 22,
+		Meteors = COSMIC_METEORS,
 	},
 }
 
@@ -756,10 +886,11 @@ local RARITY_HP_MULT: { [Rarity]: number } = {
 	Mythic = 180,
 	Cosmic = 450,
 	Secret = 1100,
+	Eternal = 2800,
 }
 
 -- Base incubation duration by rarity (seconds, before x30 Meteor Shower boost & Zone IncubationTimeMult).
--- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Mythic=80s, Cosmic=140s, Secret=240s.
+-- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Mythic=80s, Cosmic=140s, Secret=240s, Eternal=400s.
 local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Common = 45,
 	Uncommon = 120,
@@ -769,6 +900,7 @@ local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Mythic = 2400,
 	Cosmic = 4200,
 	Secret = 7200,
+	Eternal = 12000,
 }
 
 local MeteorConfig = {
