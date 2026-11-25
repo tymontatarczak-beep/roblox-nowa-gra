@@ -85,7 +85,8 @@ sellItemsRemote.OnServerEvent:Connect(function(player: Player, rawIds: any, rawT
 			item.ZoneIndex,
 			item.Rarity,
 			item.SizeLevel,
-			item.CashPerSec
+			item.CashPerSec,
+			item.MeteorType
 		)
 	end
 

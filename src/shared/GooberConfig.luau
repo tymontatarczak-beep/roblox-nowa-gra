@@ -12,6 +12,7 @@ export type GooberDef = {
 	MeteorType: string,
 	DisplayName: string,
 	Rarity: MeteorConfig.Rarity,
+	CashMult: number?, -- Per-Gobbler earnings multiplier (differentiates same-rarity Gobblers in a zone)
 }
 
 local GooberConfig = {}
@@ -38,6 +39,7 @@ local BASE_CASH_BY_RARITY: { [MeteorConfig.Rarity]: number } = {
 	Legendary = 500,
 	Mythic = 1500, -- 3x Legendary earnings
 	Cosmic = 5000, -- ~3.33x Mythic earnings (massive prestige jump)
+	Secret = 18000, -- 3.6x Cosmic earnings (flagship Secret jump)
 }
 
 local ZONE_CASH_MULT: { [number]: number } = {
@@ -48,37 +50,53 @@ local ZONE_CASH_MULT: { [number]: number } = {
 	[5] = 250,
 }
 
--- Handcrafted Zone 1 & Zone 2 Goober definitions keyed by MeteorType (VisualKey / GooberName)
+-- Handcrafted Zone 1..4 Goober definitions keyed by MeteorType (VisualKey / GooberName).
+-- CashMult differentiates Gobblers of the same rarity within a zone (+20% to +25% per tier, while staying well below the next rarity).
 local DEFINITIONS: { [string]: GooberDef } = {
 	-- Zone 1 (Meadow)
-	MossStone = { MeteorType = "MossStone", DisplayName = "Mossy Goober", Rarity = "Common" },
-	RootClod = { MeteorType = "RootClod", DisplayName = "Rooty Goober", Rarity = "Common" },
-	BarkCore = { MeteorType = "BarkCore", DisplayName = "Acorn Goober", Rarity = "Common" },
-	BloomRock = { MeteorType = "BloomRock", DisplayName = "Blossom Goober", Rarity = "Uncommon" },
-	HoneyRock = { MeteorType = "HoneyRock", DisplayName = "Honey Goober", Rarity = "Uncommon" },
-	AquaCrystal = { MeteorType = "AquaCrystal", DisplayName = "Splash Goober", Rarity = "Rare" },
-	AmethystGeode = { MeteorType = "AmethystGeode", DisplayName = "Amethyst Goober", Rarity = "Epic" },
-	SolarRelic = { MeteorType = "SolarRelic", DisplayName = "Solar Goober", Rarity = "Legendary" },
+	MossStone = { MeteorType = "MossStone", DisplayName = "Mossy Goober", Rarity = "Common", CashMult = 1.0 },
+	RootClod = { MeteorType = "RootClod", DisplayName = "Rooty Goober", Rarity = "Common", CashMult = 1.25 },
+	BarkCore = { MeteorType = "BarkCore", DisplayName = "Acorn Goober", Rarity = "Common", CashMult = 1.50 },
+	BloomRock = { MeteorType = "BloomRock", DisplayName = "Blossom Goober", Rarity = "Uncommon", CashMult = 1.0 },
+	HoneyRock = { MeteorType = "HoneyRock", DisplayName = "Honey Goober", Rarity = "Uncommon", CashMult = 1.20 },
+	AquaCrystal = { MeteorType = "AquaCrystal", DisplayName = "Splash Goober", Rarity = "Rare", CashMult = 1.0 },
+	AmethystGeode = { MeteorType = "AmethystGeode", DisplayName = "Amethyst Goober", Rarity = "Epic", CashMult = 1.0 },
+	SolarRelic = { MeteorType = "SolarRelic", DisplayName = "Solar Goober", Rarity = "Legendary", CashMult = 1.0 },
 
 	-- Zone 2 (Desert)
-	SandyGobbler = { MeteorType = "SandyGobbler", DisplayName = "Sandy Gobbler", Rarity = "Common" },
-	CactusGobbler = { MeteorType = "CactusGobbler", DisplayName = "Cactus Gobbler", Rarity = "Common" },
-	ScorpionGobbler = { MeteorType = "ScorpionGobbler", DisplayName = "Scorpion Gobbler", Rarity = "Uncommon" },
-	ScarabGobbler = { MeteorType = "ScarabGobbler", DisplayName = "Scarab Gobbler", Rarity = "Uncommon" },
-	MummyGobbler = { MeteorType = "MummyGobbler", DisplayName = "Mummy Gobbler", Rarity = "Rare" },
-	PharaohGobbler = { MeteorType = "PharaohGobbler", DisplayName = "Pharaoh Gobbler", Rarity = "Epic" },
-	SolarSphinx = { MeteorType = "SolarSphinx", DisplayName = "Solar Sphinx", Rarity = "Legendary" },
-	NebulaGobbler = { MeteorType = "NebulaGobbler", DisplayName = "Nebula Gobbler", Rarity = "Mythic" },
+	SandyGobbler = { MeteorType = "SandyGobbler", DisplayName = "Sandy Gobbler", Rarity = "Common", CashMult = 1.0 },
+	CactusGobbler = { MeteorType = "CactusGobbler", DisplayName = "Cactus Gobbler", Rarity = "Common", CashMult = 1.20 },
+	ScorpionGobbler = { MeteorType = "ScorpionGobbler", DisplayName = "Scorpion Gobbler", Rarity = "Uncommon", CashMult = 1.0 },
+	ScarabGobbler = { MeteorType = "ScarabGobbler", DisplayName = "Scarab Gobbler", Rarity = "Uncommon", CashMult = 1.20 },
+	MummyGobbler = { MeteorType = "MummyGobbler", DisplayName = "Mummy Gobbler", Rarity = "Rare", CashMult = 1.0 },
+	PharaohGobbler = { MeteorType = "PharaohGobbler", DisplayName = "Pharaoh Gobbler", Rarity = "Epic", CashMult = 1.0 },
+	SolarSphinx = { MeteorType = "SolarSphinx", DisplayName = "Solar Sphinx", Rarity = "Legendary", CashMult = 1.0 },
+	NebulaGobbler = { MeteorType = "NebulaGobbler", DisplayName = "Nebula Gobbler", Rarity = "Mythic", CashMult = 1.0 },
 
 	-- Zone 3 (Frost)
-	SnowyBunny = { MeteorType = "SnowyBunny", DisplayName = "Snowy Bunny", Rarity = "Common" },
-	ArcticFox = { MeteorType = "ArcticFox", DisplayName = "Arctic Fox", Rarity = "Uncommon" },
-	FrostPenguin = { MeteorType = "FrostPenguin", DisplayName = "Frost Penguin", Rarity = "Rare" },
-	SnowmanYeti = { MeteorType = "SnowmanYeti", DisplayName = "Snowman Yeti", Rarity = "Epic" },
-	IceWyrm = { MeteorType = "IceWyrm", DisplayName = "Ice Wyrm", Rarity = "Legendary" },
-	GlacierYeti = { MeteorType = "GlacierYeti", DisplayName = "Glacier Yeti", Rarity = "Mythic" },
-	FrostSpider = { MeteorType = "FrostSpider", DisplayName = "Frost Spider", Rarity = "Mythic" },
-	FrostEmperor = { MeteorType = "FrostEmperor", DisplayName = "Frost Emperor", Rarity = "Cosmic" },
+	SnowyBunny = { MeteorType = "SnowyBunny", DisplayName = "Snowy Bunny", Rarity = "Common", CashMult = 1.0 },
+	ArcticFox = { MeteorType = "ArcticFox", DisplayName = "Arctic Fox", Rarity = "Uncommon", CashMult = 1.0 },
+	FrostPenguin = { MeteorType = "FrostPenguin", DisplayName = "Frost Penguin", Rarity = "Rare", CashMult = 1.0 },
+	SnowmanYeti = { MeteorType = "SnowmanYeti", DisplayName = "Snowman Yeti", Rarity = "Epic", CashMult = 1.0 },
+	IceWyrm = { MeteorType = "IceWyrm", DisplayName = "Ice Wyrm", Rarity = "Legendary", CashMult = 1.0 },
+	GlacierYeti = { MeteorType = "GlacierYeti", DisplayName = "Glacier Yeti", Rarity = "Mythic", CashMult = 1.0 },
+	FrostSpider = { MeteorType = "FrostSpider", DisplayName = "Frost Spider", Rarity = "Mythic", CashMult = 1.20 },
+	FrostEmperor = { MeteorType = "FrostEmperor", DisplayName = "Frost Emperor", Rarity = "Cosmic", CashMult = 1.0 },
+
+	-- Zone 4 (Volcano)
+	LavaLizard = { MeteorType = "LavaLizard", DisplayName = "Lava Lizard", Rarity = "Rare", CashMult = 1.0 },
+	CinderCrab = { MeteorType = "CinderCrab", DisplayName = "Cinder Crab", Rarity = "Rare", CashMult = 1.20 },
+	ObsidianGolem = { MeteorType = "ObsidianGolem", DisplayName = "Obsidian Golem", Rarity = "Epic", CashMult = 1.0 },
+	BlazeHound = { MeteorType = "BlazeHound", DisplayName = "Blaze Hound", Rarity = "Legendary", CashMult = 1.0 },
+	EmberPhoenix = { MeteorType = "EmberPhoenix", DisplayName = "Ember Phoenix", Rarity = "Legendary", CashMult = 1.20 },
+	MagmaBeetle = { MeteorType = "MagmaBeetle", DisplayName = "Magma Beetle", Rarity = "Mythic", CashMult = 1.0 },
+	InfernoTiger = { MeteorType = "InfernoTiger", DisplayName = "Inferno Tiger", Rarity = "Mythic", CashMult = 1.20 },
+	VolcanoDragon = { MeteorType = "VolcanoDragon", DisplayName = "Volcano Dragon", Rarity = "Secret", CashMult = 1.0 },
+}
+
+-- Extra per-Gobbler multipliers for legacy/future zones not in DEFINITIONS (e.g. Zone 5 Void)
+local EXTRA_CASH_MULT: { [string]: number } = {
+	Nebulo = 1.20, -- 2nd Common in Zone 5 (Void)
 }
 
 GooberConfig.Definitions = DEFINITIONS
@@ -117,14 +135,35 @@ function GooberConfig.GetDisplayName(zoneIndex: number, meteorId: number, meteor
 	return "Mystery Goober"
 end
 
+function GooberConfig.GetCashMultiplier(meteorType: string?): number
+	if type(meteorType) == "string" then
+		local def = DEFINITIONS[meteorType]
+		if def and type(def.CashMult) == "number" then
+			return def.CashMult
+		end
+		local extra = EXTRA_CASH_MULT[meteorType]
+		if type(extra) == "number" then
+			return extra
+		end
+	end
+	return 1.0
+end
+
 -- Calculates CashPerSec normalized for 1..10,000 Size / WeightKg so Zone 1 economy stays balanced:
 -- A 10,000 Kg Gobbler earns ~4.74x more than a 1,000 Kg Gobbler of the same rarity.
-function GooberConfig.CalculateCashPerSec(zoneIndex: number, rarity: MeteorConfig.Rarity, sizeLevel: number): number
+-- Optional meteorType applies per-Gobbler CashMult so same-rarity Gobblers in a zone have distinct earnings.
+function GooberConfig.CalculateCashPerSec(
+	zoneIndex: number,
+	rarity: MeteorConfig.Rarity,
+	sizeLevel: number,
+	meteorType: string?
+): number
 	local base = BASE_CASH_BY_RARITY[rarity] or BASE_CASH_BY_RARITY.Common
 	local zoneMult = ZONE_CASH_MULT[zoneIndex] or 1
+	local typeMult = GooberConfig.GetCashMultiplier(meteorType)
 	local weightKg = ZoneConfig.CalculateWeightKg(sizeLevel, zoneIndex)
 	local weightMult = 0.65 + 7.35 * ((weightKg / ZoneConfig.MAX_SIZE) ^ 0.85)
-	return math.max(1, math.round(base * zoneMult * weightMult))
+	return math.max(1, math.round(base * zoneMult * typeMult * weightMult))
 end
 
 -- Maps SizeLevel (1..10,000) and ZoneIndex to WeightKg using ZoneConfig.WeightMult.
@@ -148,13 +187,14 @@ function GooberConfig.CalculateSellPrice(
 	zoneIndex: number,
 	rarity: MeteorConfig.Rarity,
 	sizeLevel: number,
-	cashPerSec: number?
+	cashPerSec: number?,
+	meteorType: string?
 ): number
 	if itemKind == "Goober" then
-		local cps = cashPerSec or GooberConfig.CalculateCashPerSec(zoneIndex, rarity, sizeLevel)
+		local cps = cashPerSec or GooberConfig.CalculateCashPerSec(zoneIndex, rarity, sizeLevel, meteorType)
 		return math.max(1, math.floor(cps * 20))
 	end
-	local estimatedCps = GooberConfig.CalculateCashPerSec(zoneIndex, rarity, sizeLevel)
+	local estimatedCps = GooberConfig.CalculateCashPerSec(zoneIndex, rarity, sizeLevel, meteorType)
 	return math.max(5, math.floor(estimatedCps * 5))
 end
 
@@ -1855,6 +1895,645 @@ gooberBuilders.FrostEmperor = function(model, s, withEffects)
 end
 
 -- ============================================================================
+-- 8 HANDCRAFTED ZONE 4 (VOLCANO) GOOBER BUILDERS
+-- ============================================================================
+
+-- 1. LavaLizard (Rare): fiery dark-grey lizard with glowing neon orange spots on back & long wagging tail
+gooberBuilders.LavaLizard = function(model, s, withEffects)
+	local scaleDark = rgb(62, 58, 68)
+	local scaleMid = rgb(84, 78, 92)
+	local bellyWarm = rgb(124, 108, 114)
+	local lavaOrange = rgb(255, 118, 24)
+	local lavaGold = rgb(255, 212, 56)
+
+	model:SetAttribute("AnimStyle", "LizardScuttle")
+
+	-- Low sleek lizard torso & lighter belly
+	local body = makePart(model, BALL, Vector3.new(1.12 * s, 0.78 * s, 1.56 * s), CFrame.new(0, -0.14 * s, 0.04 * s), scaleDark, M.SmoothPlastic, 0, 0.08)
+	makePart(model, BALL, Vector3.new(0.76 * s, 0.42 * s, 1.18 * s), CFrame.new(0, -0.32 * s, 0.02 * s), bellyWarm, M.SmoothPlastic)
+
+	-- Sculpted lizard head & snout (-Z)
+	makePart(model, BALL, Vector3.new(0.92 * s, 0.68 * s, 0.96 * s), CFrame.new(0, 0.14 * s, -0.78 * s), scaleMid, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.62 * s, 0.42 * s, 0.56 * s), CFrame.new(0, 0.04 * s, -1.24 * s), scaleDark, M.SmoothPlastic)
+	-- Cute glowing amber lizard eyes + tiny brow ridges
+	addGlowingEyesFace(model, s, -1.2, 0.24, 0.26, lavaGold, rgb(255, 255, 225), lavaOrange, true)
+
+	-- Glowing neon orange lava spots & dorsal crest spines along the back
+	local spotCoords = {
+		{ Vector3.new(0, 0.26, -0.26), 0.24, lavaOrange },
+		{ Vector3.new(-0.26, 0.2, 0.02), 0.2, lavaGold },
+		{ Vector3.new(0.26, 0.2, 0.06), 0.2, lavaGold },
+		{ Vector3.new(0, 0.24, 0.34), 0.22, lavaOrange },
+		{ Vector3.new(-0.22, 0.16, 0.54), 0.17, lavaOrange },
+		{ Vector3.new(0.22, 0.16, 0.54), 0.17, lavaOrange },
+	}
+	for _, sp in spotCoords do
+		makePart(model, BALL, Vector3.one * ((sp[2] :: number) * s), CFrame.new((sp[1] :: Vector3) * s), sp[3] :: Color3, M.Neon)
+	end
+	for i = 0, 3 do
+		makeWedge(
+			model,
+			Vector3.new(0.14 * s, 0.22 * s, 0.24 * s),
+			CFrame.new(0, (0.34 - i * 0.03) * s, (-0.36 + i * 0.32) * s) * A(math.rad(68), 0, 0),
+			if i % 2 == 0 then lavaOrange else lavaGold,
+			M.Neon
+		)
+	end
+
+	-- 4 brisk lizard legs splayed out to the sides
+	for _, side in { -1, 1 } do
+		for _, zPos in { -0.44, 0.44 } do
+			makePart(model, BLOCK, Vector3.new(0.42 * s, 0.2 * s, 0.24 * s), CFrame.new(side * 0.58 * s, -0.34 * s, zPos * s) * A(0, 0, side * -0.28), scaleMid, M.SmoothPlastic)
+			makePart(model, BALL, Vector3.new(0.28 * s, 0.24 * s, 0.34 * s), CFrame.new(side * 0.72 * s, -0.52 * s, (zPos - 0.08) * s), scaleDark, M.SmoothPlastic)
+		end
+	end
+
+	-- Long segmented animated tail (child Model "VolcanoTail" for lively side-to-side wagging!)
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "VolcanoTail"
+	local tailBase = CFrame.new(0, -0.14 * s, 0.76 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.12 * s), tailBase, scaleDark, M.SmoothPlastic, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	local tailSegs = {
+		{ Vector3.new(0, 0.0, 0.24), Vector3.new(0.56, 0.48, 0.52), scaleDark },
+		{ Vector3.new(0, 0.04, 0.62), Vector3.new(0.42, 0.38, 0.48), scaleMid },
+		{ Vector3.new(0, 0.1, 0.96), Vector3.new(0.3, 0.28, 0.42), scaleDark },
+		{ Vector3.new(0, 0.16, 1.24), Vector3.new(0.2, 0.2, 0.34), lavaOrange },
+	}
+	for idx, seg in tailSegs do
+		local mat = if idx == 4 then M.Neon else M.SmoothPlastic
+		makePart(tailModel, BALL, (seg[2] :: Vector3) * s, tailBase * CFrame.new((seg[1] :: Vector3) * s), seg[3] :: Color3, mat)
+	end
+	makePart(tailModel, BALL, Vector3.one * (0.16 * s), tailBase * CFrame.new(0, 0.26 * s, 0.48 * s), lavaGold, M.Neon)
+
+	if withEffects then
+		addLight(body, lavaOrange, 9.5 * s, 1.3)
+		addMinimalistAura(body, "LavaLizardEmbers", ColorSequence.new(lavaGold, lavaOrange), 8, true)
+	end
+	return body
+end
+
+-- 2. CinderCrab (Rare): volcanic basalt shell crab with big glowing lava pincers & raised eyes
+gooberBuilders.CinderCrab = function(model, s, withEffects)
+	local basaltDark = rgb(52, 46, 56)
+	local basaltMid = rgb(76, 68, 82)
+	local lavaRed = rgb(255, 72, 26)
+	local lavaGold = rgb(255, 204, 54)
+
+	model:SetAttribute("AnimStyle", "CrabHop")
+
+	-- Wide sculpted basalt crab carapace with glowing magma rim
+	local body = makePart(model, BALL, Vector3.new(1.62 * s, 0.98 * s, 1.26 * s), CFrame.new(0, -0.06 * s, 0.06 * s), basaltDark, M.SmoothPlastic, 0, 0.1)
+	makePart(model, BALL, Vector3.new(1.36 * s, 0.56 * s, 1.06 * s), CFrame.new(0, 0.24 * s, 0.08 * s), basaltMid, M.SmoothPlastic)
+	-- Glowing magma ridge plates on top of shell
+	makePart(model, CYL, Vector3.new(0.14 * s, 1.54 * s, 1.22 * s), CFrame.new(0, 0.04 * s, 0.06 * s) * A(0, 0, math.pi * 0.5), lavaRed, M.Neon, 0.08)
+	for _, xOff in { -0.36, 0, 0.36 } do
+		makeWedge(model, Vector3.new(0.2 * s, 0.24 * s, 0.32 * s), CFrame.new(xOff * s, 0.52 * s, 0.14 * s) * A(math.rad(72), 0, 0), lavaRed, M.Neon)
+	end
+
+	-- Raised crab eye stalks with expressive glowing eyes
+	for _, side in { -1, 1 } do
+		makePart(model, CYL, Vector3.new(0.42 * s, 0.14 * s, 0.14 * s), CFrame.new(side * 0.32 * s, 0.52 * s, -0.44 * s) * A(0, 0, math.pi * 0.5 - side * 0.18), basaltMid, M.SmoothPlastic)
+		makePart(model, BALL, Vector3.one * (0.28 * s), CFrame.new(side * 0.36 * s, 0.72 * s, -0.48 * s), lavaGold, M.Neon)
+		makePart(model, BALL, Vector3.one * (0.13 * s), CFrame.new(side * 0.36 * s, 0.72 * s, -0.6 * s), rgb(20, 16, 22), M.SmoothPlastic)
+	end
+	-- Cute fiery crab smile
+	makePart(model, BALL, Vector3.new(0.32 * s, 0.09 * s, 0.1 * s), CFrame.new(0, -0.08 * s, -0.56 * s), lavaGold, M.Neon)
+
+	-- 6 sturdy basalt crab legs (3 per side)
+	for _, side in { -1, 1 } do
+		for k = 1, 3 do
+			local zOff = (-0.28 + (k - 1) * 0.34) * s
+			makePart(model, BLOCK, Vector3.new(0.48 * s, 0.16 * s, 0.16 * s), CFrame.new(side * 0.86 * s, -0.22 * s, zOff) * A(0, 0, side * -0.45), basaltMid, M.SmoothPlastic)
+			makePart(model, BLOCK, Vector3.new(0.16 * s, 0.44 * s, 0.16 * s), CFrame.new(side * 1.06 * s, -0.46 * s, zOff) * A(0, 0, side * 0.18), basaltDark, M.SmoothPlastic)
+			makePart(model, BALL, Vector3.one * (0.14 * s), CFrame.new(side * 1.1 * s, -0.64 * s, zOff), lavaRed, M.Neon)
+		end
+	end
+
+	-- Two big glowing lava pincers (child Models "Claw_L" & "Claw_R" for energetic snapping!)
+	for _, side in { -1, 1 } do
+		local clawModel = Instance.new("Model")
+		clawModel.Name = if side < 0 then "Claw_L" else "Claw_R"
+		local clawBase = CFrame.new(side * 0.74 * s, 0.02 * s, -0.42 * s)
+		clawModel.Parent = model
+		local cPivot = makePart(clawModel, BALL, Vector3.one * (0.12 * s), clawBase, basaltDark, M.SmoothPlastic, 1)
+		cPivot.Name = "ClawPivot"
+		clawModel.PrimaryPart = cPivot
+
+		local armCf = clawBase * A(0.08, -side * 0.32, 0)
+		makePart(clawModel, BLOCK, Vector3.new(0.28 * s, 0.26 * s, 0.44 * s), armCf * CFrame.new(0, 0, -0.18 * s), basaltMid, M.SmoothPlastic)
+		local hub = armCf * CFrame.new(0, 0.04 * s, -0.46 * s)
+		makePart(clawModel, BALL, Vector3.new(0.46 * s, 0.4 * s, 0.46 * s), hub, lavaRed, M.Neon)
+		makeWedge(clawModel, Vector3.new(0.16 * s, 0.26 * s, 0.44 * s), hub * CFrame.new(-side * 0.12 * s, 0.04 * s, -0.3 * s) * A(0, side * 0.24, 0), lavaGold, M.Neon)
+		makeWedge(clawModel, Vector3.new(0.16 * s, 0.26 * s, 0.44 * s), hub * CFrame.new(side * 0.14 * s, 0.04 * s, -0.3 * s) * A(0, -side * 0.24, 0), lavaRed, M.Neon)
+	end
+
+	if withEffects then
+		addLight(body, lavaRed, 10 * s, 1.35)
+		addMinimalistAura(body, "CinderCrabEmbers", ColorSequence.new(lavaGold, lavaRed), 8, true)
+	end
+	return body
+end
+
+-- 3. ObsidianGolem (Epic): massive blocky obsidian golem with pulsing purple-orange neon magma cracks & swinging boulder arms
+gooberBuilders.ObsidianGolem = function(model, s, withEffects)
+	local obsDark = rgb(28, 22, 40)
+	local obsMid = rgb(46, 36, 66)
+	local magmaPurple = rgb(224, 72, 255)
+	local magmaOrange = rgb(255, 118, 32)
+
+	model:SetAttribute("AnimStyle", "GolemHeavy")
+
+	local function markMagma(p: BasePart)
+		p:SetAttribute("MagmaPulse", true)
+		p:SetAttribute("BaseColor", p.Color)
+	end
+
+	-- Massive angular obsidian torso
+	local body = makePart(model, BLOCK, Vector3.new(1.56 * s, 1.38 * s, 1.24 * s), CFrame.new(0, 0.14 * s, 0), obsDark, M.SmoothPlastic, 0, 0.18)
+	makePart(model, BLOCK, Vector3.new(1.7 * s, 0.42 * s, 1.32 * s), CFrame.new(0, 0.62 * s, 0), obsMid, M.SmoothPlastic, 0, 0.16)
+
+	-- Glowing purple-orange magma cracks across chest & back
+	local crack1 = makePart(model, BLOCK, Vector3.new(1.62 * s, 0.14 * s, 1.28 * s), CFrame.new(0, 0.12 * s, 0) * A(0, 0, 0.18), magmaPurple, M.Neon)
+	markMagma(crack1)
+	local crack2 = makePart(model, BLOCK, Vector3.new(0.16 * s, 1.22 * s, 1.28 * s), CFrame.new(0.14 * s, 0.14 * s, 0) * A(0, 0, -0.22), magmaOrange, M.Neon)
+	markMagma(crack2)
+	local coreGem = makePart(model, BLOCK, Vector3.new(0.42 * s, 0.42 * s, 0.24 * s), CFrame.new(0, 0.18 * s, -0.58 * s) * A(0, 0, math.rad(45)), magmaOrange, M.Neon)
+	markMagma(coreGem)
+
+	-- Sculpted blocky obsidian head + glowing purple-orange eyes & jagged magma crown
+	makePart(model, BLOCK, Vector3.new(0.96 * s, 0.68 * s, 0.92 * s), CFrame.new(0, 1.04 * s, -0.08 * s), obsDark, M.SmoothPlastic, 0, 0.2)
+	addGlowingEyesFace(model, s, -0.55, 1.06, 0.24, magmaPurple, rgb(255, 224, 168), nil, false)
+	for _, xOff in { -0.32, 0, 0.32 } do
+		local cr = makeWedge(model, Vector3.new(0.2 * s, 0.26 * s, 0.44 * s), CFrame.new(xOff * s, 1.48 * s, 0.04 * s) * A(math.rad(78), 0, 0), if xOff == 0 then magmaOrange else magmaPurple, M.Neon)
+		markMagma(cr)
+	end
+
+	-- Heavy obsidian pillar legs
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.52 * s, 0.56 * s, 0.62 * s), CFrame.new(side * 0.42 * s, -0.48 * s, 0), obsMid, M.SmoothPlastic, 0, 0.14)
+		local knee = makePart(model, BLOCK, Vector3.new(0.56 * s, 0.1 * s, 0.66 * s), CFrame.new(side * 0.42 * s, -0.42 * s, 0), magmaPurple, M.Neon)
+		markMagma(knee)
+	end
+
+	-- Heavy articulated boulder arms (child Models "GolemArm_L" & "GolemArm_R" for rhythmic arm swinging!)
+	for _, side in { -1, 1 } do
+		local armModel = Instance.new("Model")
+		armModel.Name = if side < 0 then "GolemArm_L" else "GolemArm_R"
+		local shoulderCf = CFrame.new(side * 0.98 * s, 0.52 * s, 0)
+		armModel.Parent = model
+		local aPivot = makePart(armModel, BALL, Vector3.one * (0.14 * s), shoulderCf, obsDark, M.SmoothPlastic, 1)
+		aPivot.Name = "ArmPivot"
+		armModel.PrimaryPart = aPivot
+
+		makePart(armModel, BLOCK, Vector3.new(0.46 * s, 0.68 * s, 0.5 * s), shoulderCf * CFrame.new(side * 0.1 * s, -0.28 * s, 0), obsMid, M.SmoothPlastic, 0, 0.16)
+		makePart(armModel, BLOCK, Vector3.new(0.58 * s, 0.58 * s, 0.62 * s), shoulderCf * CFrame.new(side * 0.12 * s, -0.78 * s, -0.06 * s), obsDark, M.SmoothPlastic, 0, 0.18)
+		local fistGlow = makePart(armModel, BLOCK, Vector3.new(0.62 * s, 0.14 * s, 0.66 * s), shoulderCf * CFrame.new(side * 0.12 * s, -0.82 * s, -0.06 * s), magmaOrange, M.Neon)
+		markMagma(fistGlow)
+	end
+
+	if withEffects then
+		addLight(body, magmaPurple, 12.5 * s, 1.55)
+		addMinimalistAura(
+			body,
+			"ObsidianGolemMagma",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 224, 148)),
+				ColorSequenceKeypoint.new(0.45, magmaOrange),
+				ColorSequenceKeypoint.new(1, magmaPurple),
+			}),
+			10,
+			true
+		)
+	end
+	return body
+end
+
+-- 4. BlazeHound (Legendary): volcanic wolf/hound with dark fur, blazing gold-orange mane & fiery wagging tail
+gooberBuilders.BlazeHound = function(model, s, withEffects)
+	local furDark = rgb(44, 32, 36)
+	local furMid = rgb(68, 48, 52)
+	local flameGold = rgb(255, 220, 56)
+	local flameOrange = rgb(255, 112, 24)
+	local flameRed = rgb(255, 52, 28)
+
+	model:SetAttribute("AnimStyle", "HoundBounce")
+
+	-- Athletic volcanic hound body
+	local body = makePart(model, BALL, Vector3.new(1.06 * s, 0.94 * s, 1.48 * s), CFrame.new(0, 0.02 * s, 0.08 * s), furDark, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.72 * s, 0.56 * s, 0.96 * s), CFrame.new(0, -0.18 * s, 0.04 * s), furMid, M.SmoothPlastic)
+
+	-- Blazing gold-orange flame mane collar around neck
+	for i = 0, 7 do
+		local ang = i * (math.pi * 2 / 8)
+		local pos = Vector3.new(math.cos(ang) * 0.54 * s, 0.24 * s + math.sin(ang) * 0.48 * s, -0.5 * s)
+		local col = if i % 2 == 0 then flameGold else flameOrange
+		makeWedge(model, Vector3.new(0.24 * s, 0.34 * s, 0.52 * s), CFrame.new(pos) * A(math.rad(-24), 0, ang - math.pi * 0.5), col, M.Neon, 0.04)
+	end
+
+	-- Sculpted wolf head, snout, pointed ears & fierce glowing golden eyes
+	makePart(model, BALL, Vector3.new(0.94 * s, 0.84 * s, 0.92 * s), CFrame.new(0, 0.42 * s, -0.74 * s), furDark, M.SmoothPlastic)
+	makePart(model, BLOCK, Vector3.new(0.5 * s, 0.38 * s, 0.58 * s), CFrame.new(0, 0.28 * s, -1.18 * s), furMid, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.2 * s, 0.14 * s, 0.14 * s), CFrame.new(0, 0.36 * s, -1.46 * s), rgb(20, 16, 20), M.SmoothPlastic)
+	addGlowingEyesFace(model, s, -1.18, 0.52, 0.24, flameGold, rgb(255, 255, 232), nil, false)
+	for _, side in { -1, 1 } do
+		makeWedge(model, Vector3.new(0.22 * s, 0.46 * s, 0.28 * s), CFrame.new(side * 0.34 * s, 0.92 * s, -0.68 * s) * A(0.12, 0, -side * 0.16), furDark, M.SmoothPlastic)
+		makeWedge(model, Vector3.new(0.12 * s, 0.3 * s, 0.16 * s), CFrame.new(side * 0.34 * s, 0.9 * s, -0.74 * s) * A(0.12, 0, -side * 0.16), flameOrange, M.Neon)
+	end
+
+	-- 4 agile hound legs with glowing ember paws
+	for _, side in { -1, 1 } do
+		for _, zPos in { -0.44, 0.48 } do
+			makePart(model, BLOCK, Vector3.new(0.26 * s, 0.56 * s, 0.28 * s), CFrame.new(side * 0.36 * s, -0.38 * s, zPos * s), furDark, M.SmoothPlastic)
+			makePart(model, BALL, Vector3.new(0.3 * s, 0.2 * s, 0.34 * s), CFrame.new(side * 0.36 * s, -0.62 * s, (zPos - 0.06) * s), flameOrange, M.Neon)
+		end
+	end
+
+	-- Blazing multi-piece flame tail (child Model "FoxTail" for energetic wagging!)
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "FoxTail"
+	local tailBase = CFrame.new(0, 0.18 * s, 0.78 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.12 * s), tailBase, flameOrange, M.Neon, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	makePart(tailModel, BALL, Vector3.new(0.46 * s, 0.46 * s, 0.56 * s), tailBase * CFrame.new(0, 0.16 * s, 0.22 * s), flameRed, M.Neon)
+	makePart(tailModel, BALL, Vector3.new(0.42 * s, 0.52 * s, 0.52 * s), tailBase * CFrame.new(0, 0.44 * s, 0.48 * s), flameOrange, M.Neon)
+	makeWedge(tailModel, Vector3.new(0.28 * s, 0.44 * s, 0.62 * s), tailBase * CFrame.new(0, 0.74 * s, 0.62 * s) * A(math.rad(42), 0, 0), flameGold, M.Neon)
+
+	if withEffects then
+		addLight(body, flameGold, 13 * s, 1.7)
+		addMinimalistAura(
+			body,
+			"BlazeHoundFlames",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 252, 206)),
+				ColorSequenceKeypoint.new(0.45, flameGold),
+				ColorSequenceKeypoint.new(1, flameRed),
+			}),
+			11,
+			true
+		)
+	end
+	return body
+end
+
+-- 5. EmberPhoenix (Legendary): royal firebird with golden beak, spread red/yellow neon wings & flame crest (flapping & hovering!)
+gooberBuilders.EmberPhoenix = function(model, s, withEffects)
+	local plumageRed = rgb(218, 42, 28)
+	local plumageOrange = rgb(255, 118, 24)
+	local neonGold = rgb(255, 232, 68)
+	local royalGold = rgb(255, 198, 42)
+	local flameWhite = rgb(255, 252, 214)
+
+	model:SetAttribute("AnimStyle", "PhoenixFly")
+
+	-- Regal bird body & golden chest plumage
+	local body = makePart(model, BALL, Vector3.new(1.06 * s, 1.18 * s, 1.24 * s), CFrame.new(0, 0.08 * s, 0), plumageRed, M.SmoothPlastic, 0, 0.1)
+	makePart(model, BALL, Vector3.new(0.74 * s, 0.78 * s, 0.42 * s), CFrame.new(0, 0.02 * s, -0.46 * s), royalGold, M.SmoothPlastic, 0, 0.2)
+
+	-- Sculpted phoenix head, golden beak, radiant eyes & 3-plume flame crest
+	makePart(model, BALL, Vector3.new(0.82 * s, 0.78 * s, 0.84 * s), CFrame.new(0, 0.76 * s, -0.26 * s), plumageRed, M.SmoothPlastic)
+	makeWedge(model, Vector3.new(0.24 * s, 0.24 * s, 0.48 * s), CFrame.new(0, 0.68 * s, -0.82 * s) * A(math.rad(-12), math.pi, 0), royalGold, M.SmoothPlastic)
+	addGlowingEyesFace(model, s, -0.66, 0.82, 0.22, neonGold, flameWhite, nil, false)
+	-- Blazing 3-plume head crest
+	makeWedge(model, Vector3.new(0.16 * s, 0.26 * s, 0.56 * s), CFrame.new(0, 1.26 * s, -0.14 * s) * A(math.rad(64), 0, 0), neonGold, M.Neon)
+	makeWedge(model, Vector3.new(0.14 * s, 0.22 * s, 0.46 * s), CFrame.new(-0.18 * s, 1.18 * s, -0.06 * s) * A(math.rad(56), 0, math.rad(22)), plumageOrange, M.Neon)
+	makeWedge(model, Vector3.new(0.14 * s, 0.22 * s, 0.46 * s), CFrame.new(0.18 * s, 1.18 * s, -0.06 * s) * A(math.rad(56), 0, math.rad(-22)), plumageOrange, M.Neon)
+
+	-- Golden talons tucked underneath for flight
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.14 * s, 0.28 * s, 0.22 * s), CFrame.new(side * 0.24 * s, -0.52 * s, -0.08 * s), royalGold, M.SmoothPlastic)
+	end
+
+	-- Long flowing neon red/gold tail plumes
+	for idx, xOff in { -0.24, 0, 0.24 } do
+		local col = if idx == 2 then neonGold else plumageOrange
+		makeWedge(model, Vector3.new(0.22 * s, 0.14 * s, 0.96 * s), CFrame.new(xOff * s, -0.08 * s, 0.94 * s) * A(math.rad(-14), xOff * 0.6, 0), col, M.Neon, 0.04)
+	end
+
+	-- Wide spread wings in red -> orange -> neon gold gradient (child Models "Wing_L" & "Wing_R" for smooth flapping!)
+	for _, side in { -1, 1 } do
+		local wingModel = Instance.new("Model")
+		wingModel.Name = if side < 0 then "Wing_L" else "Wing_R"
+		local wingBase = CFrame.new(side * 0.52 * s, 0.26 * s, 0.06 * s)
+		wingModel.Parent = model
+		local wPivot = makePart(wingModel, BALL, Vector3.one * (0.12 * s), wingBase, plumageRed, M.SmoothPlastic, 1)
+		wPivot.Name = "WingPivot"
+		wingModel.PrimaryPart = wPivot
+
+		-- Inner red wing segment
+		makePart(wingModel, BLOCK, Vector3.new(0.68 * s, 0.14 * s, 0.66 * s), wingBase * CFrame.new(side * 0.34 * s, 0.06 * s, 0.04 * s) * A(0, side * -0.12, side * 0.18), plumageRed, M.SmoothPlastic)
+		-- Mid neon orange feathers
+		makePart(wingModel, BLOCK, Vector3.new(0.66 * s, 0.11 * s, 0.54 * s), wingBase * CFrame.new(side * 0.88 * s, 0.18 * s, 0.1 * s) * A(0, side * -0.2, side * 0.24), plumageOrange, M.Neon, 0.04)
+		-- Outer neon gold radiant wingtips
+		makeWedge(wingModel, Vector3.new(0.12 * s, 0.44 * s, 0.64 * s), wingBase * CFrame.new(side * 1.36 * s, 0.3 * s, 0.16 * s) * A(0, side * math.rad(90), side * math.rad(16)), neonGold, M.Neon, 0.04)
+	end
+
+	if withEffects then
+		addLight(body, neonGold, 14 * s, 1.8)
+		addMinimalistAura(
+			body,
+			"EmberPhoenixAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, flameWhite),
+				ColorSequenceKeypoint.new(0.4, neonGold),
+				ColorSequenceKeypoint.new(0.75, plumageOrange),
+				ColorSequenceKeypoint.new(1, plumageRed),
+			}),
+			12,
+			true
+		)
+	end
+	return body
+end
+
+-- 6. MagmaBeetle (Mythic): heavily armored volcanic beetle with giant glowing rocking horn & hot lava back seams
+gooberBuilders.MagmaBeetle = function(model, s, withEffects)
+	local armorDark = rgb(36, 22, 26)
+	local armorMid = rgb(58, 34, 38)
+	local lavaCrimson = rgb(255, 42, 46)
+	local lavaHot = rgb(255, 168, 36)
+	local lavaWhite = rgb(255, 244, 178)
+
+	model:SetAttribute("AnimStyle", "BeetleCharge")
+
+	-- Heavy domed volcanic beetle shell + glowing lava cracks along wing-case seam
+	local body = makePart(model, BALL, Vector3.new(1.52 * s, 1.18 * s, 1.66 * s), CFrame.new(0, 0.02 * s, 0.1 * s), armorDark, M.SmoothPlastic, 0, 0.22)
+	makePart(model, BLOCK, Vector3.new(0.14 * s, 0.92 * s, 1.68 * s), CFrame.new(0, 0.2 * s, 0.12 * s), lavaCrimson, M.Neon)
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.56 * s, 0.12 * s, 0.92 * s), CFrame.new(side * 0.42 * s, 0.46 * s, 0.24 * s) * A(0.15, side * 0.22, -side * 0.35), armorMid, M.SmoothPlastic, 0, 0.2)
+		makePart(model, BLOCK, Vector3.new(0.48 * s, 0.1 * s, 0.14 * s), CFrame.new(side * 0.46 * s, 0.4 * s, 0.18 * s) * A(0, side * 0.3, -side * 0.3), lavaHot, M.Neon)
+		makePart(model, BLOCK, Vector3.new(0.44 * s, 0.1 * s, 0.14 * s), CFrame.new(side * 0.44 * s, 0.32 * s, 0.48 * s) * A(0, -side * 0.25, -side * 0.32), lavaCrimson, M.Neon)
+	end
+
+	-- Armored head plate + fierce glowing ember eyes
+	makePart(model, BLOCK, Vector3.new(1.06 * s, 0.72 * s, 0.68 * s), CFrame.new(0, -0.04 * s, -0.82 * s), armorMid, M.SmoothPlastic, 0, 0.18)
+	addGlowingEyesFace(model, s, -1.17, 0.04, 0.28, lavaHot, lavaWhite, nil, false)
+
+	-- 6 armored beetle legs
+	for _, side in { -1, 1 } do
+		for k = 1, 3 do
+			local zOff = (-0.42 + (k - 1) * 0.46) * s
+			makePart(model, BLOCK, Vector3.new(0.44 * s, 0.2 * s, 0.22 * s), CFrame.new(side * 0.8 * s, -0.28 * s, zOff) * A(0, 0, -side * 0.38), armorMid, M.SmoothPlastic)
+			makePart(model, BLOCK, Vector3.new(0.2 * s, 0.42 * s, 0.2 * s), CFrame.new(side * 0.98 * s, -0.48 * s, zOff), armorDark, M.SmoothPlastic)
+			makePart(model, BALL, Vector3.one * (0.14 * s), CFrame.new(side * 0.98 * s, -0.66 * s, zOff), lavaCrimson, M.Neon)
+		end
+	end
+
+	-- Giant articulated glowing lava horn (child Model "BeetleHorn" for menacing forward/back rocking!)
+	local hornModel = Instance.new("Model")
+	hornModel.Name = "BeetleHorn"
+	local hornBase = CFrame.new(0, 0.16 * s, -1.04 * s)
+	hornModel.Parent = model
+	local hPivot = makePart(hornModel, BALL, Vector3.one * (0.14 * s), hornBase, armorDark, M.SmoothPlastic, 1)
+	hPivot.Name = "HornPivot"
+	hornModel.PrimaryPart = hPivot
+
+	makePart(hornModel, BLOCK, Vector3.new(0.34 * s, 0.34 * s, 0.56 * s), hornBase * CFrame.new(0, 0.12 * s, -0.26 * s) * A(math.rad(24), 0, 0), armorDark, M.SmoothPlastic, 0, 0.2)
+	makeWedge(hornModel, Vector3.new(0.28 * s, 0.36 * s, 0.84 * s), hornBase * CFrame.new(0, 0.48 * s, -0.62 * s) * A(math.rad(56), 0, 0), lavaCrimson, M.Neon)
+	makeWedge(hornModel, Vector3.new(0.18 * s, 0.24 * s, 0.52 * s), hornBase * CFrame.new(0, 0.86 * s, -0.78 * s) * A(math.rad(76), 0, 0), lavaHot, M.Neon)
+
+	if withEffects then
+		addLight(body, lavaCrimson, 14.5 * s, 1.8)
+		addMinimalistAura(
+			body,
+			"MagmaBeetleSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, lavaWhite),
+				ColorSequenceKeypoint.new(0.4, lavaHot),
+				ColorSequenceKeypoint.new(1, lavaCrimson),
+			}),
+			12,
+			true
+		)
+	end
+	return body
+end
+
+-- 7. InfernoTiger (Mythic): predatory fiery tiger with orange-red fur, glowing-edged black stripes, yellow eyes & swishing tail
+gooberBuilders.InfernoTiger = function(model, s, withEffects)
+	local furOrange = rgb(238, 82, 22)
+	local furRed = rgb(206, 46, 22)
+	local furBelly = rgb(255, 218, 152)
+	local stripeBlack = rgb(22, 16, 22)
+	local emberEdge = rgb(255, 142, 32)
+	local eyeYellow = rgb(255, 236, 52)
+	local fangWhite = rgb(252, 250, 245)
+
+	model:SetAttribute("AnimStyle", "TigerProwl")
+
+	-- Muscular predatory tiger body & cream-gold underbelly
+	local body = makePart(model, BALL, Vector3.new(1.14 * s, 0.96 * s, 1.56 * s), CFrame.new(0, 0.02 * s, 0.08 * s), furOrange, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.76 * s, 0.54 * s, 1.06 * s), CFrame.new(0, -0.22 * s, 0.04 * s), furBelly, M.SmoothPlastic)
+
+	-- Crisp black tiger stripes with glowing ember edges across the back
+	for _, zOff in { -0.26, 0.1, 0.44 } do
+		makePart(model, CYL, Vector3.new(0.13 * s, 1.18 * s, 1.0 * s), CFrame.new(0, 0.06 * s, zOff * s) * A(0, math.pi * 0.5, 0), stripeBlack, M.SmoothPlastic)
+		makePart(model, CYL, Vector3.new(0.05 * s, 1.2 * s, 1.02 * s), CFrame.new(0, 0.08 * s, (zOff - 0.06) * s) * A(0, math.pi * 0.5, 0), emberEdge, M.Neon)
+	end
+
+	-- Sculpted tiger head, cheek ruffs, muzzle, fangs, ears & piercing glowing yellow eyes
+	makePart(model, BALL, Vector3.new(1.06 * s, 0.92 * s, 0.96 * s), CFrame.new(0, 0.36 * s, -0.78 * s), furRed, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.56 * s, 0.38 * s, 0.42 * s), CFrame.new(0, 0.16 * s, -1.24 * s), furBelly, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.22 * s, 0.14 * s, 0.14 * s), CFrame.new(0, 0.26 * s, -1.44 * s), stripeBlack, M.SmoothPlastic)
+	-- Forehead black stripe crest
+	makePart(model, BLOCK, Vector3.new(0.14 * s, 0.32 * s, 0.32 * s), CFrame.new(0, 0.72 * s, -1.04 * s), stripeBlack, M.SmoothPlastic)
+	addGlowingEyesFace(model, s, -1.22, 0.46, 0.26, eyeYellow, rgb(255, 255, 232), nil, false)
+	for _, side in { -1, 1 } do
+		-- Rounded tiger ears
+		makePart(model, BALL, Vector3.new(0.32 * s, 0.32 * s, 0.22 * s), CFrame.new(side * 0.42 * s, 0.8 * s, -0.72 * s), stripeBlack, M.SmoothPlastic)
+		makePart(model, BALL, Vector3.new(0.18 * s, 0.18 * s, 0.14 * s), CFrame.new(side * 0.42 * s, 0.8 * s, -0.78 * s), emberEdge, M.Neon)
+		-- Sharp white tiger fangs
+		makeWedge(model, Vector3.new(0.09 * s, 0.2 * s, 0.1 * s), CFrame.new(side * 0.16 * s, 0.02 * s, -1.38 * s) * A(math.pi, 0, 0), fangWhite, M.SmoothPlastic)
+	end
+
+	-- 4 springy striped paws
+	for _, side in { -1, 1 } do
+		for _, zPos in { -0.44, 0.52 } do
+			makePart(model, BLOCK, Vector3.new(0.3 * s, 0.56 * s, 0.32 * s), CFrame.new(side * 0.4 * s, -0.38 * s, zPos * s), furOrange, M.SmoothPlastic)
+			makePart(model, BALL, Vector3.new(0.34 * s, 0.22 * s, 0.38 * s), CFrame.new(side * 0.4 * s, -0.62 * s, (zPos - 0.06) * s), stripeBlack, M.SmoothPlastic)
+		end
+	end
+
+	-- Long swishing striped tiger tail with blazing tip (child Model "FoxTail")
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "FoxTail"
+	local tailBase = CFrame.new(0, 0.16 * s, 0.82 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.12 * s), tailBase, furOrange, M.SmoothPlastic, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	local tSegs = {
+		{ Vector3.new(0, 0.06, 0.26), furOrange, M.SmoothPlastic },
+		{ Vector3.new(0, 0.18, 0.56), stripeBlack, M.SmoothPlastic },
+		{ Vector3.new(0, 0.34, 0.84), furOrange, M.SmoothPlastic },
+		{ Vector3.new(0, 0.48, 1.08), eyeYellow, M.Neon },
+	}
+	for _, seg in tSegs do
+		makePart(tailModel, BALL, Vector3.new(0.24 * s, 0.24 * s, 0.36 * s), tailBase * CFrame.new((seg[1] :: Vector3) * s), seg[2] :: Color3, seg[3] :: Enum.Material)
+	end
+
+	if withEffects then
+		addLight(body, emberEdge, 14.5 * s, 1.8)
+		addMinimalistAura(
+			body,
+			"InfernoTigerAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, eyeYellow),
+				ColorSequenceKeypoint.new(0.5, emberEdge),
+				ColorSequenceKeypoint.new(1, furRed),
+			}),
+			12,
+			true
+		)
+	end
+	return body
+end
+
+-- 8. VolcanoDragon (SECRET): epic flagship volcanic dragon!
+-- Dark obsidian scales with luminous white-gold & lava veins, huge spread wings, curved horns, blazing tail,
+-- majestic soaring hover & slow powerful wingbeats + radiant Secret particle aura & PointLight.
+gooberBuilders.VolcanoDragon = function(model, s, withEffects)
+	local obsDark = rgb(26, 20, 34)
+	local obsMid = rgb(44, 34, 56)
+	local pureWhite = rgb(255, 255, 255)
+	local radiantGold = rgb(255, 232, 118)
+	local lavaOrange = rgb(255, 112, 28)
+
+	model:SetAttribute("AnimStyle", "DragonSoar")
+
+	-- Muscular obsidian dragon torso with luminous white-gold & lava chest plates
+	local body = makePart(model, BALL, Vector3.new(1.36 * s, 1.18 * s, 1.72 * s), CFrame.new(0, 0.08 * s, 0.06 * s), obsDark, M.SmoothPlastic, 0, 0.22)
+	-- Glowing white-gold & lava chest veins
+	for i = 0, 3 do
+		local col = if i % 2 == 0 then pureWhite else radiantGold
+		makePart(model, BLOCK, Vector3.new(0.76 * s, 0.12 * s, 0.24 * s), CFrame.new(0, (-0.28 + i * 0.22) * s, -0.74 * s), col, M.Neon)
+	end
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.1 * s, 0.72 * s, 1.24 * s), CFrame.new(side * 0.66 * s, 0.14 * s, 0.08 * s) * A(0.18, 0, -side * 0.22), lavaOrange, M.Neon)
+		-- Dragon dorsal ridge spikes along spine
+		makeWedge(model, Vector3.new(0.16 * s, 0.34 * s, 0.42 * s), CFrame.new(side * 0.14 * s, 0.72 * s, 0.12 * s) * A(math.rad(68), 0, -side * 0.12), pureWhite, M.Neon)
+	end
+
+	-- Arched obsidian dragon neck & fierce sculpted dragon head (-Z)
+	makePart(model, BLOCK, Vector3.new(0.68 * s, 0.76 * s, 0.64 * s), CFrame.new(0, 0.62 * s, -0.68 * s) * A(-0.24, 0, 0), obsMid, M.SmoothPlastic, 0, 0.2)
+	makePart(model, BLOCK, Vector3.new(0.92 * s, 0.68 * s, 0.96 * s), CFrame.new(0, 1.06 * s, -0.96 * s), obsDark, M.SmoothPlastic, 0, 0.22)
+	makePart(model, BLOCK, Vector3.new(0.62 * s, 0.42 * s, 0.66 * s), CFrame.new(0, 0.94 * s, -1.52 * s), obsMid, M.SmoothPlastic, 0, 0.2)
+	-- Glowing white-gold dragon snout vein & piercing eyes
+	makePart(model, BLOCK, Vector3.new(0.16 * s, 0.1 * s, 0.56 * s), CFrame.new(0, 1.16 * s, -1.48 * s), radiantGold, M.Neon)
+	addGlowingEyesFace(model, s, -1.45, 1.14, 0.28, pureWhite, radiantGold, nil, false)
+
+	-- Dramatic curved dragon horns sweeping up and back (obsidian base -> radiant white-gold neon tips)
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.18 * s, 0.46 * s, 0.18 * s), CFrame.new(side * 0.34 * s, 1.48 * s, -0.78 * s) * A(math.rad(-26), 0, -side * math.rad(22)), obsMid, M.SmoothPlastic)
+		makeWedge(model, Vector3.new(0.16 * s, 0.22 * s, 0.68 * s), CFrame.new(side * 0.48 * s, 1.82 * s, -0.56 * s) * A(math.rad(48), 0, -side * math.rad(26)), pureWhite, M.Neon)
+		-- Glowing lava cheek spines
+		makeWedge(model, Vector3.new(0.12 * s, 0.18 * s, 0.38 * s), CFrame.new(side * 0.52 * s, 0.96 * s, -0.94 * s) * A(0, side * math.rad(68), 0), lavaOrange, M.Neon)
+	end
+
+	-- Armored dragon claws/legs tucked heroically beneath the body
+	for _, side in { -1, 1 } do
+		makePart(model, BLOCK, Vector3.new(0.34 * s, 0.46 * s, 0.44 * s), CFrame.new(side * 0.48 * s, -0.46 * s, -0.32 * s) * A(0.22, 0, 0), obsMid, M.SmoothPlastic)
+		makePart(model, BLOCK, Vector3.new(0.36 * s, 0.18 * s, 0.34 * s), CFrame.new(side * 0.48 * s, -0.66 * s, -0.52 * s), radiantGold, M.Neon)
+		makePart(model, BLOCK, Vector3.new(0.36 * s, 0.44 * s, 0.48 * s), CFrame.new(side * 0.5 * s, -0.44 * s, 0.46 * s) * A(-0.18, 0, 0), obsMid, M.SmoothPlastic)
+	end
+
+	-- Massive spread dragon wings (child Models "Wing_L" & "Wing_R" for slow, powerful soaring wingbeats!)
+	for _, side in { -1, 1 } do
+		local wingModel = Instance.new("Model")
+		wingModel.Name = if side < 0 then "Wing_L" else "Wing_R"
+		local wingBase = CFrame.new(side * 0.64 * s, 0.46 * s, 0.04 * s)
+		wingModel.Parent = model
+		local wPivot = makePart(wingModel, BALL, Vector3.one * (0.14 * s), wingBase, obsDark, M.SmoothPlastic, 1)
+		wPivot.Name = "WingPivot"
+		wingModel.PrimaryPart = wPivot
+
+		-- Obsidian wing bone spar
+		makePart(wingModel, BLOCK, Vector3.new(1.56 * s, 0.18 * s, 0.2 * s), wingBase * CFrame.new(side * 0.78 * s, 0.34 * s, 0.06 * s) * A(0, side * -0.14, side * 0.32), obsDark, M.SmoothPlastic, 0, 0.22)
+		makePart(wingModel, BLOCK, Vector3.new(0.92 * s, 0.14 * s, 0.16 * s), wingBase * CFrame.new(side * 1.82 * s, 0.44 * s, 0.22 * s) * A(0, side * -0.24, side * -0.18), obsMid, M.SmoothPlastic)
+		-- Luminous white-gold & lava glowing wing membranes
+		makePart(wingModel, BLOCK, Vector3.new(1.36 * s, 0.08 * s, 0.88 * s), wingBase * CFrame.new(side * 0.74 * s, 0.12 * s, 0.42 * s) * A(0.1, side * -0.16, side * 0.24), lavaOrange, M.Neon, 0.12)
+		makePart(wingModel, BLOCK, Vector3.new(0.96 * s, 0.08 * s, 0.72 * s), wingBase * CFrame.new(side * 1.66 * s, 0.2 * s, 0.56 * s) * A(0.12, side * -0.24, side * -0.12), radiantGold, M.Neon, 0.08)
+		-- Radiant white-gold wingtip claw & energy edge
+		makeWedge(wingModel, Vector3.new(0.14 * s, 0.24 * s, 0.56 * s), wingBase * CFrame.new(side * 1.48 * s, 0.68 * s, -0.02 * s) * A(math.rad(68), 0, -side * 0.3), pureWhite, M.Neon)
+		makePart(wingModel, BLOCK, Vector3.new(1.58 * s, 0.09 * s, 0.1 * s), wingBase * CFrame.new(side * 0.78 * s, 0.44 * s, 0.04 * s) * A(0, side * -0.14, side * 0.32), pureWhite, M.Neon)
+	end
+
+	-- Blazing spiked dragon tail (child Model "VolcanoTail")
+	local tailModel = Instance.new("Model")
+	tailModel.Name = "VolcanoTail"
+	local tailBase = CFrame.new(0, -0.04 * s, 0.88 * s)
+	tailModel.Parent = model
+	local tPivot = makePart(tailModel, BALL, Vector3.one * (0.14 * s), tailBase, obsDark, M.SmoothPlastic, 1)
+	tPivot.Name = "TailPivot"
+	tailModel.PrimaryPart = tPivot
+
+	local dTailSegs = {
+		{ Vector3.new(0, -0.02, 0.34), Vector3.new(0.56, 0.48, 0.6), obsDark, M.SmoothPlastic },
+		{ Vector3.new(0, 0.06, 0.82), Vector3.new(0.42, 0.38, 0.54), obsMid, M.SmoothPlastic },
+		{ Vector3.new(0, 0.22, 1.24), Vector3.new(0.3, 0.28, 0.48), lavaOrange, M.Neon },
+	}
+	for _, seg in dTailSegs do
+		makePart(tailModel, BALL, (seg[2] :: Vector3) * s, tailBase * CFrame.new((seg[1] :: Vector3) * s), seg[3] :: Color3, seg[4] :: Enum.Material)
+	end
+	makeWedge(tailModel, Vector3.new(0.36 * s, 0.26 * s, 0.64 * s), tailBase * CFrame.new(0, 0.42 * s, 1.62 * s) * A(math.rad(24), 0, 0), pureWhite, M.Neon)
+
+	if withEffects then
+		addLight(body, pureWhite, 19 * s, 2.3)
+		addMinimalistAura(
+			body,
+			"VolcanoDragonSecretSparks",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.35, radiantGold),
+				ColorSequenceKeypoint.new(0.75, lavaOrange),
+				ColorSequenceKeypoint.new(1, pureWhite),
+			}),
+			14,
+			true
+		)
+		-- Secondary rising ember & luminous glow aura so the Secret dragon feels truly special
+		local embers = Instance.new("ParticleEmitter")
+		embers.Name = "VolcanoDragonSecretEmbers"
+		embers.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, pureWhite),
+			ColorSequenceKeypoint.new(0.45, radiantGold),
+			ColorSequenceKeypoint.new(1, lavaOrange),
+		})
+		embers.LightEmission = 1
+		embers.LightInfluence = 0
+		embers.Rate = 18
+		embers.Lifetime = NumberRange.new(1.0, 1.8)
+		embers.Speed = NumberRange.new(1.2, 2.8)
+		embers.SpreadAngle = Vector2.new(160, 160)
+		embers.Drag = 1.4
+		embers.Acceleration = Vector3.new(0, 1.8, 0)
+		embers.RotSpeed = NumberRange.new(-140, 140)
+		embers.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.22 * s),
+			NumberSequenceKeypoint.new(0.55, 0.14 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		embers.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1),
+			NumberSequenceKeypoint.new(0.7, 0.35),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		embers.Shape = Enum.ParticleEmitterShape.Sphere
+		embers.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+		embers.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		embers.Parent = body
+	end
+	return body
+end
+
+-- ============================================================================
 -- FALLBACK BUILDER FOR ZONES 2..5 (based on meteor & rarity colors)
 -- ============================================================================
 
@@ -1870,7 +2549,7 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 	addCuteFace(model, s, -0.64, 0.1, 0.27, accentCol:Lerp(Color3.new(1, 1, 1), 0.25))
 
 	-- Rarity-themed head accent
-	if rarity == "Cosmic" or rarity == "Mythic" or rarity == "Legendary" then
+	if rarity == "Secret" or rarity == "Cosmic" or rarity == "Mythic" or rarity == "Legendary" then
 		local haloY = 1.02 * s
 		local haloRadius = 0.52 * s
 		local segCount = 8
@@ -1890,9 +2569,9 @@ local function buildFallbackGoober(model: Model, cfg: MeteorConfig.Meteor?, rari
 		makePart(model, BALL, Vector3.new(0.32 * s, 0.34 * s, 0.28 * s), CFrame.new(0.46 * s, 0.62 * s, 0), accentCol, M.SmoothPlastic)
 	end
 
-	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Mythic" or rarity == "Cosmic") then
+	if withEffects and (rarity == "Rare" or rarity == "Epic" or rarity == "Legendary" or rarity == "Mythic" or rarity == "Cosmic" or rarity == "Secret") then
 		addLight(body, accentCol, 9.5 * s, 1.3)
-		local auraRate = if rarity == "Cosmic" then 14 elseif rarity == "Mythic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
+		local auraRate = if rarity == "Secret" then 14 elseif rarity == "Cosmic" then 14 elseif rarity == "Mythic" then 13 elseif rarity == "Legendary" then 11 elseif rarity == "Epic" then 9 else 7
 		addMinimalistAura(
 			body,
 			"GooberSparks",

@@ -308,13 +308,26 @@ local function addInfoBillboard(
 	nameLabel.Parent = bb
 
 	local nameStroke = Instance.new("UIStroke")
-	nameStroke.Color = if rarity == "Cosmic"
-		then Color3.fromRGB(48, 8, 118)
+	nameStroke.Color = if rarity == "Secret"
+		then Color3.fromRGB(10, 12, 18)
+		elseif rarity == "Cosmic" then Color3.fromRGB(48, 8, 118)
 		elseif rarity == "Mythic" then Color3.fromRGB(92, 10, 20)
 		else Color3.fromRGB(10, 12, 18)
-	nameStroke.Thickness = if rarity == "Cosmic" then 3.5 elseif rarity == "Mythic" then 3.2 else 2.8
+	nameStroke.Thickness = if rarity == "Secret" then 3.8 elseif rarity == "Cosmic" then 3.5 elseif rarity == "Mythic" then 3.2 else 2.8
 	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
 	nameStroke.Parent = nameLabel
+
+	if rarity == "Secret" then
+		nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+		local secretGrad = Instance.new("UIGradient")
+		secretGrad.Rotation = 90
+		secretGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.6, Color3.fromRGB(238, 244, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(218, 230, 248)),
+		})
+		secretGrad.Parent = nameLabel
+	end
 
 	local weightLabel = Instance.new("TextLabel")
 	weightLabel.Name = "WeightLabel"
@@ -417,7 +430,8 @@ local function spawnGooberInPlot(
 		else rng:NextNumber(-math.pi, math.pi)
 
 	local displayName = item.Name or GooberConfig.GetDisplayName(item.ZoneIndex, item.MeteorId, item.MeteorType)
-	local cashPerSec = item.CashPerSec or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, item.SizeLevel)
+	local cashPerSec = item.CashPerSec
+		or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, item.SizeLevel, item.MeteorType)
 	local weightKg = GooberConfig.CalculateWeightKg(item.SizeLevel, item.ZoneIndex)
 
 	model.Name = "Goober_" .. item.Id
@@ -641,7 +655,12 @@ local function handleEquipBest(player: Player)
 	for model, entry in activeEntries do
 		if entry.OwnerUserId == player.UserId and entry.Plot == plot and model.Parent then
 			local cps = entry.Item.CashPerSec
-				or GooberConfig.CalculateCashPerSec(entry.Item.ZoneIndex, entry.Item.Rarity, entry.Item.SizeLevel)
+				or GooberConfig.CalculateCashPerSec(
+					entry.Item.ZoneIndex,
+					entry.Item.Rarity,
+					entry.Item.SizeLevel,
+					entry.Item.MeteorType
+				)
 			activeById[entry.Item.Id] = entry
 			table.insert(candidates, {
 				Item = entry.Item,
@@ -654,7 +673,8 @@ local function handleEquipBest(player: Player)
 
 	for _, item in CoreInventory.GetAll(player) do
 		if item.ItemKind == "Goober" and not activeById[item.Id] then
-			local cps = item.CashPerSec or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, item.SizeLevel)
+			local cps = item.CashPerSec
+				or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, item.SizeLevel, item.MeteorType)
 			table.insert(candidates, {
 				Item = item,
 				CashPerSec = cps,

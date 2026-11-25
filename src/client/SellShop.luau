@@ -116,10 +116,11 @@ local function getItemSellPrice(item: SellInventoryItem): number
 		return math.floor(item.SellPrice)
 	end
 	if item.ItemKind == "Goober" then
-		local cps = item.CashPerSec or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, getItemWeightKg(item))
+		local cps = item.CashPerSec
+			or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, getItemWeightKg(item), item.MeteorType)
 		return math.max(1, math.floor(cps * 20))
 	end
-	local estCps = GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, getItemWeightKg(item))
+	local estCps = GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, getItemWeightKg(item), item.MeteorType)
 	return math.max(5, math.floor(estCps * 5))
 end
 
@@ -978,7 +979,8 @@ function SellShop.Init()
 			addTextStroke(topStatLbl, 2.6, rgb(12, 14, 20))
 
 			if item.ItemKind == "Goober" then
-				local cps = item.CashPerSec or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, weightKg)
+				local cps = item.CashPerSec
+					or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, weightKg, item.MeteorType)
 				topStatLbl.Text = GooberConfig.FormatCashPerSec(cps)
 				topStatLbl.TextColor3 = rgb(86, 255, 112)
 			else

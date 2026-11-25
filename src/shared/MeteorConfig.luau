@@ -12,7 +12,7 @@ local ZoneConfig = require(script.Parent:WaitForChild("ZoneConfig"))
 -- NOTE: Meteor.GooberName is INTERNAL. Never show it on a meteor or on a carried rock (revealed in Stage 3 after hatching).
 
 export type ShapeStyle = "Boulder" | "Spiky" | "Crystal" | "Veined" | "Ringed" | "Cluster"
-export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Cosmic"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Cosmic" | "Secret"
 
 export type Meteor = {
 	Id: number, -- 1..N inside the zone
@@ -62,6 +62,7 @@ local RARITY_COLORS: { [Rarity]: Color3 } = {
 	Legendary = rgb(255, 205, 35),
 	Mythic = rgb(235, 35, 55), -- #EB2337 (vivid expressive crimson red)
 	Cosmic = rgb(125, 36, 255), -- deep royal cosmic violet (distinct from pink-magenta Epic & red Mythic)
+	Secret = rgb(248, 250, 255), -- pure luminous white (highest rarity tier)
 }
 
 local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
@@ -72,6 +73,7 @@ local RARITY_NEON_COLORS: { [Rarity]: Color3 } = {
 	Legendary = rgb(255, 232, 85),
 	Mythic = rgb(255, 68, 86), -- #FF4456 (bright neon mythic red)
 	Cosmic = rgb(168, 92, 255), -- luminous cosmic indigo-violet glow
+	Secret = rgb(255, 255, 255), -- radiant pure white secret glow
 }
 
 -- Per-type scaling for standard 6-type biomes (Zones 2..5). Rarer = tougher, slower to hatch, richer.
@@ -135,7 +137,7 @@ local MEADOW_METEORS: { Meteor } = {
 		Weight = 18,
 		BaseHP = 20,
 		IncubatorTime = 5,
-		BaseCashPerSec = 3,
+		BaseCashPerSec = 4,
 		Color = rgb(168, 122, 82),
 		AccentColor = rgb(196, 132, 62),
 		Material = M.SmoothPlastic,
@@ -150,7 +152,7 @@ local MEADOW_METEORS: { Meteor } = {
 		Weight = 18,
 		BaseHP = 22,
 		IncubatorTime = 6,
-		BaseCashPerSec = 4,
+		BaseCashPerSec = 5,
 		Color = rgb(134, 88, 54),
 		AccentColor = rgb(108, 236, 98),
 		Material = M.SmoothPlastic,
@@ -476,7 +478,7 @@ local FROST_METEORS: { Meteor } = {
 		Weight = 1.4,
 		BaseHP = 12800,
 		IncubatorTime = 62,
-		BaseCashPerSec = 24000,
+		BaseCashPerSec = 28800,
 		Color = rgb(54, 118, 206),
 		AccentColor = rgb(255, 78, 92),
 		Material = M.SmoothPlastic,
@@ -494,6 +496,139 @@ local FROST_METEORS: { Meteor } = {
 		BaseCashPerSec = 80000,
 		Color = rgb(72, 22, 168),
 		AccentColor = rgb(168, 92, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Ringed",
+	},
+}
+
+-- Zone 4 (Volcano): 8 handcrafted volcanic meteors introducing the highest rarity: Secret (VolcanoDragon).
+-- Spawn weights sum to 100.0%:
+--   1. LavaLizard    (Rare,      36.0%)
+--   2. CinderCrab    (Rare,      28.0%)
+--   3. ObsidianGolem (Epic,      16.0%)
+--   4. BlazeHound    (Legendary,  9.0%)
+--   5. EmberPhoenix  (Legendary,  6.5%)
+--   6. MagmaBeetle   (Mythic,     2.4%)
+--   7. InfernoTiger  (Mythic,     1.9%)
+--   8. VolcanoDragon (Secret,     0.2%)
+local VOLCANO_METEORS: { Meteor } = {
+	{
+		Id = 1,
+		GooberName = "LavaLizard",
+		Rarity = "Rare",
+		VisualKey = "LavaLizard",
+		Weight = 36.0,
+		BaseHP = 12000,
+		IncubatorTime = 24,
+		BaseCashPerSec = 2275,
+		Color = rgb(62, 58, 66),
+		AccentColor = rgb(255, 118, 28),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Boulder",
+	},
+	{
+		Id = 2,
+		GooberName = "CinderCrab",
+		Rarity = "Rare",
+		VisualKey = "CinderCrab",
+		Weight = 28.0,
+		BaseHP = 13500,
+		IncubatorTime = 26,
+		BaseCashPerSec = 2730,
+		Color = rgb(54, 48, 56),
+		AccentColor = rgb(255, 92, 32),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Cluster",
+	},
+	{
+		Id = 3,
+		GooberName = "ObsidianGolem",
+		Rarity = "Epic",
+		VisualKey = "ObsidianGolem",
+		Weight = 16.0,
+		BaseHP = 26000,
+		IncubatorTime = 34,
+		BaseCashPerSec = 7800,
+		Color = rgb(36, 26, 48),
+		AccentColor = rgb(228, 86, 255),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Veined",
+	},
+	{
+		Id = 4,
+		GooberName = "BlazeHound",
+		Rarity = "Legendary",
+		VisualKey = "BlazeHound",
+		Weight = 9.0,
+		BaseHP = 52000,
+		IncubatorTime = 46,
+		BaseCashPerSec = 32500,
+		Color = rgb(48, 34, 34),
+		AccentColor = rgb(255, 198, 42),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Spiky",
+	},
+	{
+		Id = 5,
+		GooberName = "EmberPhoenix",
+		Rarity = "Legendary",
+		VisualKey = "EmberPhoenix",
+		Weight = 6.5,
+		BaseHP = 58000,
+		IncubatorTime = 50,
+		BaseCashPerSec = 39000,
+		Color = rgb(214, 52, 28),
+		AccentColor = rgb(255, 224, 68),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Crystal",
+	},
+	{
+		Id = 6,
+		GooberName = "MagmaBeetle",
+		Rarity = "Mythic",
+		VisualKey = "MagmaBeetle",
+		Weight = 2.4,
+		BaseHP = 115000,
+		IncubatorTime = 78,
+		BaseCashPerSec = 97500,
+		Color = rgb(44, 24, 26),
+		AccentColor = rgb(255, 62, 42),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Spiky",
+	},
+	{
+		Id = 7,
+		GooberName = "InfernoTiger",
+		Rarity = "Mythic",
+		VisualKey = "InfernoTiger",
+		Weight = 1.9,
+		BaseHP = 128000,
+		IncubatorTime = 84,
+		BaseCashPerSec = 117000,
+		Color = rgb(232, 74, 24),
+		AccentColor = rgb(255, 214, 48),
+		Material = M.SmoothPlastic,
+		HasParticles = true,
+		ShapeStyle = "Veined",
+	},
+	{
+		Id = 8,
+		GooberName = "VolcanoDragon",
+		Rarity = "Secret",
+		VisualKey = "VolcanoDragon",
+		Weight = 0.2,
+		BaseHP = 320000,
+		IncubatorTime = 140,
+		BaseCashPerSec = 1170000,
+		Color = rgb(34, 26, 38),
+		AccentColor = rgb(255, 250, 232),
 		Material = M.SmoothPlastic,
 		HasParticles = true,
 		ShapeStyle = "Ringed",
@@ -573,14 +708,9 @@ local Zones: { Zone } = {
 		GateColor = rgb(78, 62, 88),
 		AccentColor = rgb(255, 96, 28),
 		AccentMaterial = M.Neon,
-		Meteors = meteors(10000, 25, 400, {
-			{ "Embo", rgb(70, 60, 58), rgb(255, 120, 30), M.Basalt, false, "Boulder" },
-			{ "Ashy", rgb(120, 118, 120), rgb(200, 200, 205), M.Slate, false, "Cluster" },
-			{ "Cindy", rgb(55, 30, 25), rgb(255, 80, 20), M.Slate, false, "Spiky" },
-			{ "Magmo", rgb(110, 35, 20), rgb(255, 150, 30), M.CrackedLava, true, "Veined" },
-			{ "Lavo", rgb(40, 28, 28), rgb(255, 200, 50), M.Basalt, true, "Ringed" },
-			{ "Blazo", rgb(200, 50, 15), rgb(255, 235, 120), M.Neon, true, "Crystal" },
-		}),
+		MeteorsMin = 18,
+		MeteorsMax = 22,
+		Meteors = VOLCANO_METEORS,
 	},
 	{
 		Index = 5,
@@ -625,10 +755,11 @@ local RARITY_HP_MULT: { [Rarity]: number } = {
 	Legendary = 65,
 	Mythic = 180,
 	Cosmic = 450,
+	Secret = 1100,
 }
 
 -- Base incubation duration by rarity (seconds, before x30 Meteor Shower boost & Zone IncubationTimeMult).
--- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Mythic=80s, Cosmic=140s.
+-- With x30 boost in Zone 1: Common=1.5s, Uncommon=4s, Rare=10s, Epic=20s, Legendary=40s, Mythic=80s, Cosmic=140s, Secret=240s.
 local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Common = 45,
 	Uncommon = 120,
@@ -637,6 +768,7 @@ local INCUBATION_BASE_SECONDS: { [Rarity]: number } = {
 	Legendary = 1200,
 	Mythic = 2400,
 	Cosmic = 4200,
+	Secret = 7200,
 }
 
 local MeteorConfig = {

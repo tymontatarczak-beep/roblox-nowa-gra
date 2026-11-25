@@ -727,6 +727,199 @@ coreBuilders.FrostEmperor = function(coreModel, r, withEffects)
 	return main
 end
 
+-- ============================================================================
+-- DEDICATED ZONE 4 (VOLCANO) CORE / ORB BUILDERS
+-- ============================================================================
+
+-- 1. LavaLizard Orb (Rare): dark charcoal volcanic stone orb with glowing neon orange lizard spots
+coreBuilders.LavaLizard = function(coreModel, r, withEffects)
+	local scaleDark = rgb(58, 54, 64)
+	local lavaOrange = rgb(255, 118, 24)
+	local lavaBright = rgb(255, 202, 62)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.2 * r), CFrame.new(), scaleDark, M.SmoothPlastic, 0, 0.1)
+	makePart(coreModel, CYL, Vector3.new(0.18 * r, 1.28 * r, 1.28 * r), A(0.2, 0.1, math.pi * 0.5), lavaOrange, M.Neon, 0.08)
+	for i = 0, 4 do
+		local ang = i * (math.pi * 2 / 5)
+		makePart(coreModel, BALL, Vector3.one * (0.24 * r), CFrame.new(math.cos(ang) * 0.46 * r, 0.28 * r, math.sin(ang) * 0.46 * r), lavaBright, M.Neon)
+	end
+	if withEffects then
+		addLight(main, lavaOrange, 10 * r, 1.35)
+		addMinimalistAura(main, "LavaLizardOrbEmbers", ColorSequence.new(lavaBright, lavaOrange), 8, true)
+	end
+	return main
+end
+
+-- 2. CinderCrab Orb (Rare): basalt shell orb with glowing magma pincer crests
+coreBuilders.CinderCrab = function(coreModel, r, withEffects)
+	local basalt = rgb(48, 42, 52)
+	local lavaRed = rgb(255, 78, 28)
+	local lavaGold = rgb(255, 186, 48)
+	local main = makePart(coreModel, BALL, Vector3.new(1.26 * r, 1.12 * r, 1.18 * r), CFrame.new(), basalt, M.SmoothPlastic, 0, 0.12)
+	makePart(coreModel, BALL, Vector3.one * (0.78 * r), CFrame.new(), lavaRed, M.Neon, 0.1)
+	for _, side in { -1, 1 } do
+		makeWedge(coreModel, Vector3.new(0.24 * r, 0.28 * r, 0.46 * r), CFrame.new(side * 0.54 * r, 0.24 * r, -0.22 * r) * A(0.2, -side * 0.6, 0), lavaRed, M.Neon)
+		makePart(coreModel, BALL, Vector3.one * (0.18 * r), CFrame.new(side * 0.22 * r, 0.62 * r, -0.18 * r), lavaGold, M.Neon)
+	end
+	if withEffects then
+		addLight(main, lavaRed, 10.5 * r, 1.35)
+		addMinimalistAura(main, "CinderCrabOrbEmbers", ColorSequence.new(lavaGold, lavaRed), 8, true)
+	end
+	return main
+end
+
+-- 3. ObsidianGolem Orb (Epic): dark angular obsidian cube-orb with pulsing purple-orange magma fissures
+coreBuilders.ObsidianGolem = function(coreModel, r, withEffects)
+	local obsidian = rgb(30, 22, 42)
+	local magmaPurple = rgb(218, 68, 255)
+	local magmaOrange = rgb(255, 118, 32)
+	local baseSize = Vector3.one * (1.16 * r)
+	local main = makePart(coreModel, BLOCK, baseSize, A(0.2, 0.4, 0.15), obsidian, M.SmoothPlastic, 0, 0.18)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, BLOCK, Vector3.new(1.22 * r, 0.16 * r, 1.22 * r), A(0.2, 0.4, 0.15), magmaPurple, M.Neon)
+	makePart(coreModel, BLOCK, Vector3.new(0.16 * r, 1.22 * r, 1.22 * r), A(0.2, 0.4, 0.15), magmaOrange, M.Neon)
+	if withEffects then
+		addLight(main, magmaPurple, 12 * r, 1.55)
+		addMinimalistAura(main, "ObsidianGolemOrbSparks", ColorSequence.new(magmaOrange, magmaPurple), 10, true)
+	end
+	return main
+end
+
+-- 4. BlazeHound Orb (Legendary): dark volcanic orb ringed by blazing gold-orange flame spikes
+coreBuilders.BlazeHound = function(coreModel, r, withEffects)
+	local furDark = rgb(44, 32, 34)
+	local flameGold = rgb(255, 214, 52)
+	local flameOrange = rgb(255, 108, 24)
+	local main = makePart(coreModel, BALL, Vector3.one * (1.16 * r), CFrame.new(), furDark, M.SmoothPlastic, 0, 0.12)
+	makePart(coreModel, BALL, Vector3.one * (0.86 * r), CFrame.new(), flameGold, M.Neon, 0.08)
+	for i = 0, 5 do
+		local ang = i * (math.pi / 3)
+		local d = Vector3.new(math.cos(ang), 0.25, math.sin(ang)).Unit
+		makeWedge(coreModel, Vector3.new(0.2 * r, 0.28 * r, 0.54 * r), CFrame.lookAt(d * (0.64 * r), d * (1.2 * r)), if i % 2 == 0 then flameGold else flameOrange, M.Neon, 0.04)
+	end
+	if withEffects then
+		addLight(main, flameGold, 13.5 * r, 1.7)
+		addMinimalistAura(main, "BlazeHoundOrbFlames", ColorSequence.new(rgb(255, 250, 198), flameOrange), 11, true)
+	end
+	return main
+end
+
+-- 5. EmberPhoenix Orb (Legendary): radiant solar-crimson firebird egg with golden halo ring & flame crest
+coreBuilders.EmberPhoenix = function(coreModel, r, withEffects)
+	local fireRed = rgb(255, 58, 32)
+	local fireGold = rgb(255, 224, 68)
+	local fireWhite = rgb(255, 250, 212)
+	local main = makePart(coreModel, BALL, Vector3.new(1.12 * r, 1.28 * r, 1.12 * r), CFrame.new(), fireRed, M.Neon, 0.04)
+	makeWedge(coreModel, Vector3.new(0.24 * r, 0.34 * r, 0.56 * r), CFrame.new(0, 0.78 * r, 0) * A(math.rad(82), 0, 0), fireGold, M.Neon)
+	local ringTilt = A(math.rad(20), 0, math.rad(-14))
+	local ringRad = 0.94 * r
+	local segCount = 8
+	local segLen = (2 * math.pi * ringRad / segCount) * 1.12
+	for i = 0, segCount - 1 do
+		local ang = i * (math.pi * 2 / segCount)
+		local cf = ringTilt * CFrame.new(math.cos(ang) * ringRad, 0, math.sin(ang) * ringRad) * A(0, -ang, 0)
+		makePart(coreModel, BLOCK, Vector3.new(0.1 * r, 0.1 * r, segLen), cf, fireGold, M.Neon, 0.04)
+	end
+	if withEffects then
+		addLight(main, fireGold, 14 * r, 1.8)
+		addMinimalistAura(main, "EmberPhoenixOrbSparks", ColorSequence.new(fireWhite, fireRed), 12, true)
+	end
+	return main
+end
+
+-- 6. MagmaBeetle Orb (Mythic): heavy obsidian-crimson beetle shell orb with glowing lava horn
+coreBuilders.MagmaBeetle = function(coreModel, r, withEffects)
+	local shellDark = rgb(38, 22, 26)
+	local lavaCrimson = rgb(255, 42, 48)
+	local lavaHot = rgb(255, 168, 42)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), shellDark, M.SmoothPlastic, 0, 0.2)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.28 * r, 1.28 * r), A(0, 0, 0), lavaCrimson, M.Neon)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.28 * r, 1.28 * r), A(0, 0, math.pi * 0.5), lavaHot, M.Neon)
+	makeWedge(coreModel, Vector3.new(0.24 * r, 0.34 * r, 0.68 * r), CFrame.new(0, 0.72 * r, -0.22 * r) * A(math.rad(68), 0, 0), lavaHot, M.Neon)
+	if withEffects then
+		addLight(main, lavaCrimson, 14.5 * r, 1.8)
+		addMinimalistAura(main, "MagmaBeetleOrbEmbers", ColorSequence.new(lavaHot, lavaCrimson), 12, true)
+	end
+	return main
+end
+
+-- 7. InfernoTiger Orb (Mythic): blazing orange-red striped orb with glowing golden tiger eyes
+coreBuilders.InfernoTiger = function(coreModel, r, withEffects)
+	local tigerOrange = rgb(242, 82, 24)
+	local stripeBlack = rgb(22, 16, 20)
+	local eyeYellow = rgb(255, 232, 52)
+	local emberRed = rgb(255, 48, 42)
+	local baseSize = Vector3.one * (1.18 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), tigerOrange, M.SmoothPlastic, 0, 0.14)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.26 * r, 1.26 * r), A(0.32, 0, math.pi * 0.5), stripeBlack, M.SmoothPlastic)
+	makePart(coreModel, CYL, Vector3.new(0.16 * r, 1.26 * r, 1.26 * r), A(-0.32, 0, math.pi * 0.5), stripeBlack, M.SmoothPlastic)
+	for _, side in { -1, 1 } do
+		makePart(coreModel, BALL, Vector3.new(0.22 * r, 0.2 * r, 0.12 * r), CFrame.new(side * 0.22 * r, 0.1 * r, -0.56 * r), eyeYellow, M.Neon)
+	end
+	if withEffects then
+		addLight(main, emberRed, 14.5 * r, 1.8)
+		addMinimalistAura(main, "InfernoTigerOrbSparks", ColorSequence.new(eyeYellow, emberRed), 12, true)
+	end
+	return main
+end
+
+-- 8. VolcanoDragon Orb (SECRET): pure luminous white-gold & obsidian-lava Secret Orb with dual crossed radiant rings!
+coreBuilders.VolcanoDragon = function(coreModel, r, withEffects)
+	local pureWhite = rgb(255, 255, 255)
+	local radiantGold = rgb(255, 234, 128)
+	local lavaCore = rgb(255, 112, 32)
+	local obsidianGlass = rgb(34, 24, 42)
+
+	local baseSize = Vector3.one * (0.86 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), pureWhite, M.Neon, 0.02)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+
+	-- Semi-transparent obsidian-white prismatic outer shell
+	makePart(coreModel, BALL, Vector3.one * (1.26 * r), CFrame.new(), obsidianGlass, M.Glass, 0.44, 0.28)
+	-- Crown dragon horns on top of Secret Orb
+	for _, side in { -1, 1 } do
+		makeWedge(coreModel, Vector3.new(0.18 * r, 0.26 * r, 0.56 * r), CFrame.new(side * 0.34 * r, 0.72 * r, 0.04 * r) * A(math.rad(72), 0, -side * math.rad(28)), radiantGold, M.Neon)
+	end
+
+	-- Dual crossed luminous white & gold rings
+	local ringConfigs = {
+		{ tilt = A(math.rad(26), 0, math.rad(-18)), radius = 1.02 * r, col = pureWhite },
+		{ tilt = A(math.rad(-24), 0, math.rad(22)), radius = 1.12 * r, col = radiantGold },
+	}
+	for _, rc in ringConfigs do
+		local segCount = 8
+		local segLen = (2 * math.pi * rc.radius / segCount) * 1.14
+		for i = 0, segCount - 1 do
+			local ang = i * (math.pi * 2 / segCount)
+			local localCf = rc.tilt * CFrame.new(math.cos(ang) * rc.radius, 0, math.sin(ang) * rc.radius) * A(0, -ang, 0)
+			makePart(coreModel, BLOCK, Vector3.new(0.1 * r, 0.1 * r, segLen), localCf, rc.col, M.Neon, 0.02)
+		end
+	end
+
+	if withEffects then
+		addLight(main, pureWhite, 18 * r, 2.2)
+		addMinimalistAura(
+			main,
+			"SecretVolcanoDragonAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.35, radiantGold),
+				ColorSequenceKeypoint.new(0.75, lavaCore),
+				ColorSequenceKeypoint.new(1, pureWhite),
+			}),
+			14,
+			true
+		)
+	end
+	return main
+end
+
 -- Builds ONLY the dedicated Core model for any zone/meteorId.
 function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffects: boolean): Model?
 	local cfg = MeteorConfig.Get(zone, id)

@@ -30,6 +30,7 @@ local RARITY_TO_RANK: { [MeteorConfig.Rarity]: number } = {
 	Legendary = 5,
 	Mythic = 6,
 	Cosmic = 7,
+	Secret = 8,
 }
 
 local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
@@ -40,6 +41,7 @@ local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
 	"Legendary",
 	"Mythic",
 	"Cosmic",
+	"Secret",
 }
 
 local MAX_RANK = #RANK_TO_RARITY
@@ -209,8 +211,9 @@ fuseRequestRemote.OnServerEvent:Connect(function(player: Player, rawIds: any)
 	end
 
 	local weightKg = GooberConfig.CalculateWeightKg(finalSize, chosenZone)
-	local rarityColorForHex = if finalRarity == "Cosmic"
-		then MeteorConfig.GetRarityNeonColor("Cosmic")
+	local rarityColorForHex = if finalRarity == "Secret"
+		then MeteorConfig.GetRarityNeonColor("Secret")
+		elseif finalRarity == "Cosmic" then MeteorConfig.GetRarityNeonColor("Cosmic")
 		elseif finalRarity == "Mythic" then MeteorConfig.GetRarityNeonColor("Mythic")
 		else MeteorConfig.GetRarityColor(finalRarity)
 	local rarityHex = colorToHex(rarityColorForHex)

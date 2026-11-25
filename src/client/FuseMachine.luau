@@ -76,6 +76,7 @@ local RARITY_TO_RANK: { [MeteorConfig.Rarity]: number } = {
 	Legendary = 5,
 	Mythic = 6,
 	Cosmic = 7,
+	Secret = 8,
 }
 
 local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
@@ -86,6 +87,7 @@ local RANK_TO_RARITY: { MeteorConfig.Rarity } = {
 	"Legendary",
 	"Mythic",
 	"Cosmic",
+	"Secret",
 }
 
 local MAX_RANK = #RANK_TO_RARITY
@@ -962,14 +964,15 @@ function FuseMachine.Init()
 		local baseRank = math.clamp(math.floor((sum / #ranks) + 0.5), 1, MAX_RANK)
 		local likelyRank = math.min(MAX_RANK, baseRank + 1)
 		local likelyRarity = RANK_TO_RARITY[likelyRank] or "Rare"
-		local col = if likelyRarity == "Cosmic"
-			then MeteorConfig.GetRarityNeonColor("Cosmic")
+		local col = if likelyRarity == "Secret"
+			then MeteorConfig.GetRarityNeonColor("Secret")
+			elseif likelyRarity == "Cosmic" then MeteorConfig.GetRarityNeonColor("Cosmic")
 			elseif likelyRarity == "Mythic" then MeteorConfig.GetRarityNeonColor("Mythic")
 			else MeteorConfig.GetRarityColor(likelyRarity)
 		local hex = string.format("#%02X%02X%02X", math.round(col.R * 255), math.round(col.G * 255), math.round(col.B * 255))
 
 		if allMax then
-			return string.format('Guaranteed: <font color="%s">Cosmic Orb</font>', hex), col
+			return string.format('Guaranteed: <font color="%s">Secret Orb</font>', hex), col
 		end
 		return string.format('High chance: <font color="%s">%s Orb</font>', hex, likelyRarity), col
 	end
@@ -1148,7 +1151,8 @@ function FuseMachine.Init()
 			rLbl.Parent = card
 			addTextStroke(rLbl, 2.2, rgb(10, 12, 18))
 
-			local cps = item.CashPerSec or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, getItemWeightKg(item))
+			local cps = item.CashPerSec
+				or GooberConfig.CalculateCashPerSec(item.ZoneIndex, item.Rarity, getItemWeightKg(item), item.MeteorType)
 			local cpsLbl = Instance.new("TextLabel")
 			cpsLbl.Position = UDim2.fromOffset(6, 104)
 			cpsLbl.Size = UDim2.new(1, -12, 0, 19)

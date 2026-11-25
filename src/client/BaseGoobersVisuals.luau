@@ -79,6 +79,11 @@ type GooberVisual = {
 	Claws: { LocalPartAnim },
 	SpiderLegs: { LocalPartAnim },
 	SpiderAbdomen: LocalPartAnim?,
+	Wings: { LocalPartAnim },
+	GolemArms: { LocalPartAnim },
+	BeetleHorn: LocalPartAnim?,
+	VolcanoTail: LocalPartAnim?,
+	MagmaPulseParts: { { Part: BasePart, BaseColor: Color3 } },
 	Connections: { RBXScriptConnection },
 }
 
@@ -443,6 +448,30 @@ local function registerGoober(model: Instance)
 
 	local spiderAbdomen = captureLocalModel("SpiderAbdomen", 1, 1)
 
+	local wings: { LocalPartAnim } = {}
+	local wingL = captureLocalModel("Wing_L", -1, 1)
+	if wingL then table.insert(wings, wingL) end
+	local wingR = captureLocalModel("Wing_R", 1, 2)
+	if wingR then table.insert(wings, wingR) end
+
+	local golemArms: { LocalPartAnim } = {}
+	local armL = captureLocalModel("GolemArm_L", -1, 1)
+	if armL then table.insert(golemArms, armL) end
+	local armR = captureLocalModel("GolemArm_R", 1, 2)
+	if armR then table.insert(golemArms, armR) end
+
+	local beetleHorn = captureLocalModel("BeetleHorn", 1, 1)
+	local volcanoTail = captureLocalModel("VolcanoTail", 1, 1)
+
+	local magmaPulseParts: { { Part: BasePart, BaseColor: Color3 } } = {}
+	for _, desc in model:GetDescendants() do
+		if desc:IsA("BasePart") and desc:GetAttribute("MagmaPulse") == true then
+			local rawBase = desc:GetAttribute("BaseColor")
+			local baseCol = if typeof(rawBase) == "Color3" then rawBase else desc.Color
+			table.insert(magmaPulseParts, { Part = desc, BaseColor = baseCol })
+		end
+	end
+
 	local conns: { RBXScriptConnection } = {}
 	local now = os.clock()
 
@@ -476,6 +505,11 @@ local function registerGoober(model: Instance)
 		Claws = claws,
 		SpiderLegs = spiderLegs,
 		SpiderAbdomen = spiderAbdomen,
+		Wings = wings,
+		GolemArms = golemArms,
+		BeetleHorn = beetleHorn,
+		VolcanoTail = volcanoTail,
+		MagmaPulseParts = magmaPulseParts,
 		Connections = conns,
 	}
 
@@ -911,6 +945,44 @@ function BaseGoobersVisuals.Init()
 					offsetY = 0.55 + math.sin(now * 3.0 + vis.Phase) * 0.28
 					pitchX = math.rad(-5)
 					rollZ = math.sin(now * 2.2 + vis.Phase) * math.rad(4)
+				elseif style == "LizardScuttle" then
+					local wave = math.sin(now * 14.5 + vis.Phase)
+					offsetY = math.abs(wave) * 0.26
+					extraYaw = wave * math.rad(12)
+					rollZ = wave * math.rad(7)
+				elseif style == "CrabHop" then
+					local wave = math.sin(now * 10.5 + vis.Phase)
+					offsetY = math.abs(wave) * 0.52
+					rollZ = wave * math.rad(14)
+					extraYaw = math.cos(now * 5.25 + vis.Phase) * math.rad(10)
+				elseif style == "GolemHeavy" then
+					local wave = math.sin(now * 5.6 + vis.Phase)
+					offsetY = math.abs(wave) * 0.28
+					rollZ = wave * math.rad(8)
+					pitchX = math.abs(wave) * math.rad(5)
+				elseif style == "HoundBounce" then
+					local wave = math.sin(now * 11.0 + vis.Phase)
+					offsetY = math.abs(wave) * 0.92
+					pitchX = -wave * math.rad(9)
+					rollZ = math.cos(now * 5.5 + vis.Phase) * math.rad(5)
+				elseif style == "PhoenixFly" then
+					offsetY = 0.72 + math.sin(now * 4.4 + vis.Phase) * 0.34
+					pitchX = math.rad(-8) + math.sin(now * 4.4 + vis.Phase) * math.rad(4)
+					rollZ = math.sin(now * 2.6 + vis.Phase) * math.rad(7)
+				elseif style == "BeetleCharge" then
+					local wave = math.sin(now * 8.5 + vis.Phase)
+					offsetY = math.abs(wave) * 0.22
+					pitchX = math.sin(now * 4.2 + vis.Phase) * math.rad(7)
+					rollZ = wave * math.rad(5)
+				elseif style == "TigerProwl" then
+					local wave = math.sin(now * 9.8 + vis.Phase)
+					offsetY = math.abs(wave) * 0.64
+					pitchX = math.rad(-6) - math.sin(now * 4.9 + vis.Phase) * math.rad(6)
+					rollZ = wave * math.rad(5)
+				elseif style == "DragonSoar" then
+					offsetY = 0.92 + math.sin(now * 2.5 + vis.Phase) * 0.42
+					pitchX = math.rad(-6) + math.sin(now * 2.5 + vis.Phase) * math.rad(4)
+					rollZ = math.sin(now * 1.6 + vis.Phase) * math.rad(5)
 				else
 					local wave = math.sin(now * 9 + vis.Phase)
 					offsetY = math.abs(wave) * 0.65
@@ -943,6 +1015,36 @@ function BaseGoobersVisuals.Init()
 				elseif style == "Levitate" then
 					offsetY = 0.48 + math.sin(now * 2.4 + vis.Phase) * 0.26
 					rollZ = math.sin(now * 1.5 + vis.Phase) * math.rad(3)
+				elseif style == "LizardScuttle" then
+					local wave = math.sin(now * 9.0 + vis.Phase)
+					offsetY = math.abs(wave) * 0.1
+					extraYaw = math.sin(now * 4.5 + vis.Phase) * math.rad(8)
+				elseif style == "CrabHop" then
+					local hopCycle = (now * 1.65 + vis.Phase) % 1
+					local sideHop = if hopCycle < 0.36 then math.sin((hopCycle / 0.36) * math.pi) * 0.36 else 0
+					offsetY = sideHop + (math.sin(now * 3.2 + vis.Phase) * 0.5 + 0.5) * 0.06
+					rollZ = math.sin(now * 5.2 + vis.Phase) * math.rad(9)
+				elseif style == "GolemHeavy" then
+					offsetY = (math.sin(now * 2.0 + vis.Phase) * 0.5 + 0.5) * 0.1
+					rollZ = math.sin(now * 2.2 + vis.Phase) * math.rad(4)
+				elseif style == "HoundBounce" then
+					local hopCycle = (now * 1.9 + vis.Phase) % 1
+					local bounce = if hopCycle < 0.4 then math.sin((hopCycle / 0.4) * math.pi) * 0.52 else 0
+					offsetY = bounce + (math.sin(now * 4.2 + vis.Phase) * 0.5 + 0.5) * 0.08
+					pitchX = if hopCycle < 0.4 then math.rad(-7) else 0
+				elseif style == "PhoenixFly" then
+					offsetY = 0.65 + math.sin(now * 3.4 + vis.Phase) * 0.3
+					rollZ = math.sin(now * 2.0 + vis.Phase) * math.rad(5)
+				elseif style == "BeetleCharge" then
+					offsetY = (math.sin(now * 2.6 + vis.Phase) * 0.5 + 0.5) * 0.09
+					pitchX = math.sin(now * 2.8 + vis.Phase) * math.rad(6)
+				elseif style == "TigerProwl" then
+					offsetY = (math.sin(now * 3.0 + vis.Phase) * 0.5 + 0.5) * 0.14
+					pitchX = math.sin(now * 2.0 + vis.Phase) * math.rad(7)
+				elseif style == "DragonSoar" then
+					offsetY = 0.85 + math.sin(now * 2.1 + vis.Phase) * 0.38
+					pitchX = math.sin(now * 2.1 + vis.Phase) * math.rad(4)
+					rollZ = math.sin(now * 1.4 + vis.Phase) * math.rad(4)
 				else
 					offsetY = (math.sin(now * 2.6 + vis.Phase) * 0.5 + 0.5) * 0.12
 					rollZ = math.sin(now * 1.9 + vis.Phase) * math.rad(2.5)
@@ -1018,6 +1120,55 @@ function BaseGoobersVisuals.Init()
 			if vis.SpiderAbdomen and vis.SpiderAbdomen.Model.Parent then
 				local pulse = math.sin(now * 4.5 + vis.Phase) * 0.06
 				vis.SpiderAbdomen.Model:PivotTo(finalCFrame * vis.SpiderAbdomen.BaseLocalCf * CFrame.new(0, pulse, 0) * CFrame.Angles(pulse * 1.4, 0, 0))
+			end
+
+			-- Zone 4 (Volcano) secondary part animations: wings, golem arms, beetle horn, lizard/dragon tail & pulsing magma glow
+			if #vis.Wings > 0 then
+				local isDragon = vis.AnimStyle == "DragonSoar"
+				local flapFreq = if isDragon
+					then (if state == "Walk" then 3.2 elseif state == "Celebrate" then 5.2 else 2.2)
+					else (if state == "Walk" then 7.2 elseif state == "Celebrate" then 10.5 else 4.8)
+				local flapAmp = if isDragon then math.rad(28) else math.rad(32)
+				for _, wing in vis.Wings do
+					if wing.Model.Parent then
+						local flap = math.sin(now * flapFreq + vis.Phase) * flapAmp
+						wing.Model:PivotTo(finalCFrame * wing.BaseLocalCf * CFrame.Angles(0, 0, wing.Side * flap))
+					end
+				end
+			end
+
+			if #vis.GolemArms > 0 then
+				local swingFreq = if state == "Walk" then 5.6 elseif state == "Celebrate" then 9.5 else 2.4
+				local swingAmp = if state == "Walk" then math.rad(26) elseif state == "Celebrate" then math.rad(42) else math.rad(14)
+				for _, arm in vis.GolemArms do
+					if arm.Model.Parent then
+						local swing = math.sin(now * swingFreq + vis.Phase) * swingAmp * arm.Side
+						arm.Model:PivotTo(finalCFrame * arm.BaseLocalCf * CFrame.Angles(swing, 0, 0))
+					end
+				end
+			end
+
+			if vis.BeetleHorn and vis.BeetleHorn.Model.Parent then
+				local hornFreq = if state == "Walk" then 6.2 elseif state == "Celebrate" then 10.0 else 3.2
+				local hornPitch = math.sin(now * hornFreq + vis.Phase) * math.rad(18)
+				vis.BeetleHorn.Model:PivotTo(finalCFrame * vis.BeetleHorn.BaseLocalCf * CFrame.Angles(hornPitch, 0, 0))
+			end
+
+			if vis.VolcanoTail and vis.VolcanoTail.Model.Parent then
+				local isDragon = vis.AnimStyle == "DragonSoar"
+				local tailFreq = if isDragon then 2.8 else (if state == "Walk" then 13.5 else 7.2)
+				local tailAmp = if isDragon then math.rad(16) else math.rad(28)
+				local tailYaw = math.sin(now * tailFreq + vis.Phase) * tailAmp
+				vis.VolcanoTail.Model:PivotTo(finalCFrame * vis.VolcanoTail.BaseLocalCf * CFrame.Angles(0, tailYaw, 0))
+			end
+
+			if #vis.MagmaPulseParts > 0 then
+				local pulseAlpha = math.sin(now * 3.6 + vis.Phase) * 0.5 + 0.5
+				for _, entry in vis.MagmaPulseParts do
+					if entry.Part.Parent then
+						entry.Part.Color = entry.BaseColor:Lerp(Color3.fromRGB(255, 232, 168), pulseAlpha * 0.45)
+					end
+				end
 			end
 			if vis.SolarHalo and vis.SolarHalo.Parent then
 				local haloSpin = (now + vis.Phase) * vis.SolarHaloSpeed

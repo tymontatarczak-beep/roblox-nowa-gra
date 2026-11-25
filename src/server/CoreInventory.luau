@@ -100,7 +100,14 @@ local function cloneListForClient(list: { CoreItem }): { ClientInventoryItem }
 			Name = item.Name,
 			CashPerSec = item.CashPerSec,
 			WeightKg = weightKg,
-			SellPrice = GooberConfig.CalculateSellPrice(item.ItemKind, item.ZoneIndex, item.Rarity, item.SizeLevel, item.CashPerSec),
+			SellPrice = GooberConfig.CalculateSellPrice(
+				item.ItemKind,
+				item.ZoneIndex,
+				item.Rarity,
+				item.SizeLevel,
+				item.CashPerSec,
+				item.MeteorType
+			),
 		}
 	end
 	return copy
@@ -200,7 +207,7 @@ function CoreInventory.AddGoober(
 	local rarity: MeteorConfig.Rarity = rarityOverride or (if cfg then cfg.Rarity else "Common")
 	local clampedSize = ZoneConfig.ClampSize(sizeLevel)
 	local displayName = GooberConfig.GetDisplayName(zoneIndex, meteorId, meteorType)
-	local cashPerSec = GooberConfig.CalculateCashPerSec(zoneIndex, rarity, clampedSize)
+	local cashPerSec = GooberConfig.CalculateCashPerSec(zoneIndex, rarity, clampedSize, meteorType)
 
 	nextItemSeq += 1
 	local item: CoreItem = {

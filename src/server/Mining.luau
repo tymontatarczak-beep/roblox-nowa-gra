@@ -136,13 +136,18 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 				if type(zone) == "number" and type(id) == "number" and type(size) == "number" then
 					RockCarry.Give(player, zone, id, size, sizeLevel)
 				end
-				if rarity == "Cosmic" and player.Parent then
+				if rarity == "Secret" and player.Parent then
+					noticeRemote:FireClient(
+						player,
+						'🌋✨ SECRET DROP! You discovered a <font color="#FFFFFF">Secret Orb</font>! 🔥'
+					)
+				elseif rarity == "Cosmic" and player.Parent then
 					noticeRemote:FireClient(
 						player,
 						'🌌 COSMIC DROP! You discovered a <font color="#B86BFF">Cosmic Orb</font>! ✨'
 					)
 				elseif rarity == "Mythic" and player.Parent then
-					local orbLabel = if zone == 3 then "Frost Mythic Orb" else "Nebula Orb"
+					local orbLabel = if zone == 4 then "Volcano Mythic Orb" elseif zone == 3 then "Frost Mythic Orb" else "Nebula Orb"
 					noticeRemote:FireClient(
 						player,
 						string.format('🔥 MYTHIC DROP! You found a <font color="#FF4456">%s</font>! ✨', orbLabel)

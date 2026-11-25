@@ -52,16 +52,17 @@ end
 -- ============================================================================
 
 -- Permanent Cash multiplier bonus per completed zone:
--- Zone 1 = +0.5% Cash, Zone 2 = +1% Cash, Zone 3 = +1.5% Cash (all 3 = +3% Cash)
+-- Zone 1 = +0.5% Cash, Zone 2 = +1% Cash, Zone 3 = +1.5% Cash, Zone 4 = +2.0% Cash (all 4 = +5.0% Cash)
 local CASH_BONUS_PER_ZONE = 0.005
 local ZONE_CASH_BONUS: { [number]: number } = {
 	[1] = 0.005, -- +0.5% Cash
 	[2] = 0.01, -- +1% Cash
 	[3] = 0.015, -- +1.5% Cash
+	[4] = 0.02, -- +2.0% Cash
 }
 
--- First 3 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert, Zone 3: Frost)
-local INDEXED_ZONE_INDICES: { number } = { 1, 2, 3 }
+-- First 4 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert, Zone 3: Frost, Zone 4: Volcano)
+local INDEXED_ZONE_INDICES: { number } = { 1, 2, 3, 4 }
 
 -- Per-rarity base rewards for Zone 1 (higher zones scale by 2.5x per zone)
 local BASE_REWARDS_BY_RARITY: { [MeteorConfig.Rarity]: GobblerReward } = {
@@ -72,6 +73,7 @@ local BASE_REWARDS_BY_RARITY: { [MeteorConfig.Rarity]: GobblerReward } = {
 	Legendary = { Cash = 4000, Strength = 1800 },
 	Mythic = { Cash = 10000, Strength = 4000 },
 	Cosmic = { Cash = 32000, Strength = 12000 },
+	Secret = { Cash = 120000, Strength = 45000 },
 }
 
 local ZONE_REWARD_MULT: { [number]: number } = {
@@ -116,6 +118,17 @@ local ZONE_AURAS: { [number]: ZoneAuraSpec } = {
 		LightBrightness = 1.75,
 		LightRange = 11,
 		ParticleRate = 22,
+	},
+	[4] = {
+		ZoneIndex = 4,
+		Name = "Volcano Inferno",
+		PrimaryColor = rgb(255, 92, 24),
+		SecondaryColor = rgb(255, 36, 32),
+		AccentColor = rgb(255, 228, 84),
+		LightColor = rgb(255, 132, 36),
+		LightBrightness = 2.0,
+		LightRange = 13,
+		ParticleRate = 28,
 	},
 }
 

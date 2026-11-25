@@ -104,6 +104,23 @@ end
 
 -- Clean, satisfying chime / sparkle when a hatched Gobbler is revealed
 function UISounds.PlayHatchReveal(rarity: string?)
+	if rarity == "Secret" then
+		-- Radiant 5-note luminous Secret discovery arpeggio
+		playOneShot(SOUND_PING, 0.36, 1.05, 0.01, 1.0)
+		task.delay(0.08, function()
+			playOneShot(SOUND_PING, 0.34, 1.32, 0.01, 1.0)
+		end)
+		task.delay(0.16, function()
+			playOneShot(SOUND_PING, 0.32, 1.66, 0.01, 1.0)
+		end)
+		task.delay(0.24, function()
+			playOneShot(SOUND_PING, 0.30, 2.08, 0.01, 1.1)
+		end)
+		task.delay(0.34, function()
+			playOneShot(SOUND_PING, 0.28, 2.52, 0.01, 1.2)
+		end)
+		return
+	end
 	if rarity == "Cosmic" then
 		-- Rich royal 4-note shimmering cosmic discovery arpeggio (low-volume, crisp, celebratory)
 		playOneShot(SOUND_PING, 0.34, 1.12, 0.015, 0.9)
@@ -148,6 +165,20 @@ function UISounds.PlayError()
 	playOneShot(SOUND_PING, 0.30, 0.52, 0.03, 0.6)
 	task.delay(0.08, function()
 		playOneShot(SOUND_PING, 0.26, 0.42, 0.02, 0.6)
+	end)
+end
+
+-- Subtle, exciting alarm/discovery chime when a Secret spawns in Volcano
+function UISounds.PlaySecretSpawnAlert()
+	playOneShot(SOUND_PING, 0.34, 1.18, 0.01, 0.9)
+	task.delay(0.11, function()
+		playOneShot(SOUND_PING, 0.36, 1.48, 0.01, 0.9)
+	end)
+	task.delay(0.22, function()
+		playOneShot(SOUND_PING, 0.34, 1.86, 0.01, 1.0)
+	end)
+	task.delay(0.36, function()
+		playOneShot(SOUND_PING, 0.30, 2.24, 0.01, 1.15)
 	end)
 end
 

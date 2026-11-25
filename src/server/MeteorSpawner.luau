@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local MeteorVisuals = require(script.Parent.MeteorVisuals)
 local Remotes = require(script.Parent.Remotes)
@@ -288,6 +289,13 @@ local function activateMeteor(model: Model, body: BasePart, cfg: MeteorConfig.Me
 	addHealthbar(model, body, MeteorConfig.GetRarityColor(cfg.Rarity), weightKg, visualScale)
 	addPrompt(body, visualScale)
 	CollectionService:AddTag(model, MeteorConfig.Tag)
+
+	-- Global server-wide announcement whenever a Secret spawns in Volcano (Zone 4)
+	local zoneIdx = model:GetAttribute("Zone")
+	if zoneIdx == 4 and cfg.Rarity == "Secret" then
+		local displayName = GooberConfig.GetDisplayName(4, cfg.Id, cfg.VisualKey or cfg.GooberName)
+		Remotes.Get("SecretSpawned"):FireAllClients(displayName, "Volcano")
+	end
 end
 
 local function attachFallTrail(body: BasePart, accentColor: Color3, size: number): () -> ()
@@ -681,6 +689,7 @@ end
 
 function MeteorSpawner.Init()
 	Remotes.Get("MeteorBreak")
+	Remotes.Get("SecretSpawned")
 	local existing = workspace:FindFirstChild("ActiveMeteors")
 	if existing then
 		existing:Destroy()

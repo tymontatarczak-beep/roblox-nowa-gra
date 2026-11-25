@@ -20,6 +20,7 @@ local GobblerIndexConfig = require(Shared:WaitForChild("GobblerIndexConfig"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
+local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local UISounds = require(script.Parent.UISounds)
 
 local GobblerIndex = {}
@@ -97,6 +98,8 @@ local function getRarityCardColors(rarity: MeteorConfig.Rarity): (Color3, Color3
 		return rgb(255, 76, 98), rgb(188, 20, 44)
 	elseif rarity == "Cosmic" then
 		return rgb(150, 45, 255), rgb(65, 10, 155)
+	elseif rarity == "Secret" then
+		return rgb(255, 255, 255), rgb(224, 232, 246)
 	end
 	return rgb(168, 174, 186), rgb(118, 124, 136)
 end
@@ -177,7 +180,119 @@ end
 local function buildZoneBannerArt(parent: Instance, bannerStyle: string)
 	local baseZ = if parent:IsA("GuiObject") then parent.ZIndex else 5
 
-	if bannerStyle == "Frost" then
+	if bannerStyle == "Volcano" then
+		-- Candy fiery Volcano banner (fiery sunset sky, dark smoking volcano cone, glowing lava river & embers)
+		addGradient(parent, rgb(255, 124, 46), rgb(96, 22, 34), 90)
+
+		-- Glowing volcanic sun/moon haze
+		local glow = Instance.new("Frame")
+		glow.AnchorPoint = Vector2.new(0.5, 0.5)
+		glow.Position = UDim2.fromScale(0.5, 0.34)
+		glow.Size = UDim2.fromOffset(44, 44)
+		glow.BackgroundColor3 = rgb(255, 224, 96)
+		glow.BackgroundTransparency = 0.3
+		glow.BorderSizePixel = 0
+		glow.ZIndex = baseZ + 1
+		glow.Parent = parent
+		addCorner(glow, 99)
+
+		-- Rising smoke puffs above the crater
+		local smokeSpecs = {
+			{ 0.44, 0.24, 24, 0.45 },
+			{ 0.58, 0.18, 30, 0.52 },
+			{ 0.36, 0.15, 22, 0.58 },
+		}
+		for _, sm in smokeSpecs do
+			local puff = Instance.new("Frame")
+			puff.AnchorPoint = Vector2.new(0.5, 0.5)
+			puff.Position = UDim2.fromScale(sm[1], sm[2])
+			puff.Size = UDim2.fromOffset(sm[3], sm[3])
+			puff.BackgroundColor3 = rgb(62, 50, 68)
+			puff.BackgroundTransparency = sm[4]
+			puff.BorderSizePixel = 0
+			puff.ZIndex = baseZ + 1
+			puff.Parent = parent
+			addCorner(puff, 99)
+		end
+
+		-- Stylized dark obsidian volcano mountain (rotated square)
+		local volcano = Instance.new("Frame")
+		volcano.AnchorPoint = Vector2.new(0.5, 0.5)
+		volcano.Position = UDim2.fromScale(0.5, 0.74)
+		volcano.Size = UDim2.fromOffset(92, 92)
+		volcano.Rotation = 45
+		volcano.BackgroundColor3 = rgb(52, 36, 54)
+		volcano.BorderSizePixel = 0
+		volcano.ZIndex = baseZ + 2
+		volcano.Parent = parent
+		addStroke(volcano, 2.5, rgb(24, 14, 28), true)
+
+		-- Glowing lava crater lip + pouring lava stream
+		local crater = Instance.new("Frame")
+		crater.AnchorPoint = Vector2.new(0.5, 0.5)
+		crater.Position = UDim2.fromScale(0.5, 0.44)
+		crater.Size = UDim2.fromOffset(26, 12)
+		crater.BackgroundColor3 = rgb(255, 214, 62)
+		crater.BorderSizePixel = 0
+		crater.ZIndex = baseZ + 3
+		crater.Parent = parent
+		addCorner(crater, 99)
+
+		local lavaFlow = Instance.new("Frame")
+		lavaFlow.AnchorPoint = Vector2.new(0.5, 0)
+		lavaFlow.Position = UDim2.fromScale(0.52, 0.46)
+		lavaFlow.Size = UDim2.fromOffset(12, 74)
+		lavaFlow.Rotation = -8
+		lavaFlow.BackgroundColor3 = rgb(255, 96, 28)
+		lavaFlow.BorderSizePixel = 0
+		lavaFlow.ZIndex = baseZ + 3
+		lavaFlow.Parent = parent
+		addCorner(lavaFlow, 6)
+		addGradient(lavaFlow, rgb(255, 224, 68), rgb(255, 58, 26), 90)
+
+		-- Floating ember sparks
+		local emberCoords = {
+			{ 0.22, 0.36, 6 },
+			{ 0.78, 0.30, 5 },
+			{ 0.28, 0.54, 5 },
+			{ 0.74, 0.52, 6 },
+			{ 0.62, 0.38, 4 },
+		}
+		for _, ec in emberCoords do
+			local spark = Instance.new("Frame")
+			spark.AnchorPoint = Vector2.new(0.5, 0.5)
+			spark.Position = UDim2.fromScale(ec[1], ec[2])
+			spark.Size = UDim2.fromOffset(ec[3], ec[3])
+			spark.BackgroundColor3 = rgb(255, 226, 86)
+			spark.BorderSizePixel = 0
+			spark.ZIndex = baseZ + 4
+			spark.Parent = parent
+			addCorner(spark, 99)
+		end
+
+		-- Bubbling lava pool at the bottom of the banner
+		local pool1 = Instance.new("Frame")
+		pool1.AnchorPoint = Vector2.new(0.5, 1)
+		pool1.Position = UDim2.fromScale(0.35, 1.08)
+		pool1.Size = UDim2.fromScale(1.4, 0.34)
+		pool1.Rotation = -6
+		pool1.BackgroundColor3 = rgb(238, 62, 24)
+		pool1.BorderSizePixel = 0
+		pool1.ZIndex = baseZ + 4
+		pool1.Parent = parent
+		addCorner(pool1, 36)
+
+		local pool2 = Instance.new("Frame")
+		pool2.AnchorPoint = Vector2.new(0.5, 1)
+		pool2.Position = UDim2.fromScale(0.68, 1.12)
+		pool2.Size = UDim2.fromScale(1.35, 0.28)
+		pool2.Rotation = 6
+		pool2.BackgroundColor3 = rgb(255, 152, 34)
+		pool2.BorderSizePixel = 0
+		pool2.ZIndex = baseZ + 5
+		pool2.Parent = parent
+		addCorner(pool2, 32)
+	elseif bannerStyle == "Frost" then
 		-- Candy snowy Frost banner (icy sky, snowy mountains, snowflakes, snowdrifts)
 		addGradient(parent, rgb(138, 228, 255), rgb(66, 148, 238), 90)
 
@@ -456,7 +571,7 @@ local function buildPickaxeBadgeViewport(parent: Instance, zoneIndex: number)
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 
-	local pickaxeId = if zoneIndex == 3 then "AquaPickaxe" elseif zoneIndex == 2 then "SolarPickaxe" else "MossyPickaxe"
+	local pickaxeId = if zoneIndex == 4 then "CandyPickaxe" elseif zoneIndex == 3 then "AquaPickaxe" elseif zoneIndex == 2 then "SolarPickaxe" else "MossyPickaxe"
 	local model = PickaxeModel.CreatePreviewModel(pickaxeId, 1, false)
 	model.Parent = vp
 
@@ -957,8 +1072,75 @@ function GobblerIndex.Init()
 			card.Parent = gridFrame
 			addCorner(card, 8)
 			local isCosmicCard = entry.Rarity == "Cosmic"
-			local cardStroke = addStroke(card, if isCosmicCard then 3.4 else 2.8, if isCosmicCard then Color3.new(1, 1, 1) else rgb(14, 16, 24), true)
-			addGradient(card, topCol, botCol, 90)
+			local isSecretCard = entry.Rarity == "Secret"
+			local cardStroke = addStroke(
+				card,
+				if isSecretCard then 3.8 elseif isCosmicCard then 3.4 else 2.8,
+				if isSecretCard then rgb(10, 12, 18) elseif isCosmicCard then Color3.new(1, 1, 1) else rgb(14, 16, 24),
+				true
+			)
+			local cardGrad = addGradient(card, topCol, botCol, if isSecretCard then 45 else 90)
+
+			-- Secret rarity: pure luminous white with subtle silver-white sheen, thick black outline, and radiant white/prismatic glow!
+			if isSecretCard then
+				cardGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.45, rgb(238, 244, 255)),
+					ColorSequenceKeypoint.new(0.72, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(1, rgb(222, 232, 248)),
+				})
+				table.insert(cosmicShimmerGradients, cardGrad)
+
+				-- Intense inner white / prismatic rainbow luminous glow border
+				local glowFrame = Instance.new("Frame")
+				glowFrame.Name = "SecretPrismaticGlow"
+				glowFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+				glowFrame.Position = UDim2.fromScale(0.5, 0.5)
+				glowFrame.Size = UDim2.new(1, -6, 1, -6)
+				glowFrame.BackgroundTransparency = 1
+				glowFrame.BorderSizePixel = 0
+				glowFrame.Active = false
+				glowFrame.ZIndex = 30
+				glowFrame.Parent = card
+				addCorner(glowFrame, 6)
+
+				local innerGlowStroke = addStroke(glowFrame, 3.0, Color3.new(1, 1, 1), true)
+				local prismGrad = Instance.new("UIGradient")
+				prismGrad.Name = "SecretPrismShimmer"
+				prismGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.25, rgb(255, 234, 168)),
+					ColorSequenceKeypoint.new(0.5, rgb(186, 246, 255)),
+					ColorSequenceKeypoint.new(0.75, rgb(255, 198, 255)),
+					ColorSequenceKeypoint.new(1, rgb(255, 255, 255)),
+				})
+				prismGrad.Parent = innerGlowStroke
+				table.insert(cosmicShimmerGradients, prismGrad)
+
+				local secretSparkles = {
+					{ 0.14, 0.24, "✦", 14, rgb(255, 240, 148) },
+					{ 0.86, 0.28, "✦", 12, rgb(168, 244, 255) },
+					{ 0.18, 0.80, "✦", 11, rgb(255, 186, 242) },
+					{ 0.84, 0.78, "✦", 13, rgb(255, 255, 255) },
+				}
+				for sIdx, sp in secretSparkles do
+					local starLbl = Instance.new("TextLabel")
+					starLbl.Name = "SecretSparkle_" .. tostring(sIdx)
+					starLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+					starLbl.Position = UDim2.fromScale(sp[1] :: number, sp[2] :: number)
+					starLbl.Size = UDim2.fromOffset(18, 18)
+					starLbl.BackgroundTransparency = 1
+					starLbl.Font = Enum.Font.FredokaOne
+					starLbl.Text = sp[3] :: string
+					starLbl.TextSize = sp[4] :: number
+					starLbl.TextColor3 = sp[5] :: Color3
+					starLbl.TextTransparency = 0.08
+					starLbl.Active = false
+					starLbl.ZIndex = 31
+					starLbl.Parent = card
+					addStroke(starLbl, 1.6, rgb(18, 20, 28), false)
+				end
+			end
 
 			-- Cosmic rarity shimmer border + subtle white/cyan star sparkles
 			if isCosmicCard then
@@ -1694,10 +1876,17 @@ function GobblerIndex.Init()
 		-- Subtle rarity tint on preview box
 		if isUnlocked then
 			local topCol, botCol = getRarityCardColors(entry.Rarity)
-			previewGrad.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, topCol:Lerp(rgb(56, 62, 80), 0.42)),
-				ColorSequenceKeypoint.new(1, botCol:Lerp(rgb(28, 32, 46), 0.55)),
-			})
+			if entry.Rarity == "Secret" then
+				previewGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+					ColorSequenceKeypoint.new(1, rgb(206, 218, 236)),
+				})
+			else
+				previewGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, topCol:Lerp(rgb(56, 62, 80), 0.42)),
+					ColorSequenceKeypoint.new(1, botCol:Lerp(rgb(28, 32, 46), 0.55)),
+				})
+			end
 		else
 			previewGrad.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, rgb(134, 140, 152)),
@@ -1713,7 +1902,13 @@ function GobblerIndex.Init()
 		previewRarity.TextColor3 = rarityColor
 
 		local zoneInfo = GobblerIndexConfig.GetZone(entry.ZoneIndex)
-		previewSub.Text = if isUnlocked and zoneInfo then zoneInfo.Name else "???"
+		if isUnlocked and zoneInfo then
+			local typicalCps =
+				GooberConfig.CalculateCashPerSec(entry.ZoneIndex, entry.Rarity, ZoneConfig.NORMAL_SIZE, entry.Key)
+			previewSub.Text = zoneInfo.Name .. " • ~" .. GooberConfig.FormatCashPerSec(typicalCps)
+		else
+			previewSub.Text = "???"
+		end
 		previewSub.TextColor3 = if isUnlocked then rgb(118, 244, 156) else rgb(104, 255, 118)
 
 		cashRewardLabel.Text = "+$" .. GooberConfig.FormatNumber(entry.Reward.Cash)
@@ -1753,9 +1948,13 @@ function GobblerIndex.Init()
 		selectedKey = key
 		for k, ref in cardRefsByKey do
 			local isCosmic = ref.Entry.Rarity == "Cosmic"
+			local isSecret = ref.Entry.Rarity == "Secret"
 			if k == selectedKey then
-				ref.Stroke.Color = Color3.new(1, 1, 1)
-				ref.Stroke.Thickness = 4.0
+				ref.Stroke.Color = if isSecret then rgb(255, 224, 88) else Color3.new(1, 1, 1)
+				ref.Stroke.Thickness = 4.2
+			elseif isSecret then
+				ref.Stroke.Color = rgb(10, 12, 18)
+				ref.Stroke.Thickness = 3.8
 			elseif isCosmic then
 				ref.Stroke.Color = Color3.new(1, 1, 1)
 				ref.Stroke.Thickness = 3.4

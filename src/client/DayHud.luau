@@ -3,7 +3,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
+
+local UISounds = require(script.Parent.UISounds)
 
 local DayHud = {}
 
@@ -408,6 +412,191 @@ function DayHud.Init()
 			lastImpactSound = now
 			local pitch = 0.42 + math.random() * 0.14
 			playSafeSound(SOUND_IMPACT, 0.36, pitch, 1.2)
+		end)
+	end)
+
+	-- =========================================================================
+	-- GLOBAL SECRET SPAWN BANNER (same top-center candy style as New Day) + CHAT
+	-- =========================================================================
+	local secretHolder = Instance.new("Frame")
+	secretHolder.Name = "SecretSpawnBanner"
+	secretHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	secretHolder.Position = UDim2.new(0.5, 0, 0.15, 0)
+	secretHolder.Size = UDim2.new(0.9, 0, 0, 74)
+	secretHolder.BackgroundTransparency = 1
+	secretHolder.BorderSizePixel = 0
+	secretHolder.Visible = false
+	secretHolder.ZIndex = 12
+	secretHolder.Parent = gui
+
+	local secretScale = Instance.new("UIScale")
+	secretScale.Scale = 1
+	secretScale.Parent = secretHolder
+
+	local secretShadow = Instance.new("TextLabel")
+	secretShadow.Name = "SecretShadow"
+	secretShadow.Position = UDim2.fromOffset(0, 5)
+	secretShadow.Size = UDim2.fromScale(1, 1)
+	secretShadow.BackgroundTransparency = 1
+	secretShadow.BorderSizePixel = 0
+	secretShadow.Font = Enum.Font.FredokaOne
+	secretShadow.TextScaled = true
+	secretShadow.Text = ""
+	secretShadow.TextColor3 = Color3.fromRGB(10, 12, 18)
+	secretShadow.TextTransparency = 0.35
+	secretShadow.ZIndex = 12
+	secretShadow.Parent = secretHolder
+	local secretShadowStroke = addStroke(secretShadow, 5.5, Color3.fromRGB(0, 0, 0), 0.35)
+
+	local shadowMax = Instance.new("UITextSizeConstraint")
+	shadowMax.MaxTextSize = 44
+	shadowMax.MinTextSize = 18
+	shadowMax.Parent = secretShadow
+
+	local secretLabel = Instance.new("TextLabel")
+	secretLabel.Name = "SecretText"
+	secretLabel.Position = UDim2.fromOffset(0, 0)
+	secretLabel.Size = UDim2.fromScale(1, 1)
+	secretLabel.BackgroundTransparency = 1
+	secretLabel.BorderSizePixel = 0
+	secretLabel.Font = Enum.Font.FredokaOne
+	secretLabel.TextScaled = true
+	secretLabel.Text = ""
+	secretLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	secretLabel.ZIndex = 13
+	secretLabel.Parent = secretHolder
+	local secretStroke = addStroke(secretLabel, 5.5, Color3.fromRGB(12, 12, 18))
+
+	local secretMax = Instance.new("UITextSizeConstraint")
+	secretMax.MaxTextSize = 44
+	secretMax.MinTextSize = 18
+	secretMax.Parent = secretLabel
+
+	local secretGrad = Instance.new("UIGradient")
+	secretGrad.Rotation = 90
+	secretGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 244, 188)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 198, 92)),
+	})
+	secretGrad.Parent = secretLabel
+
+	local secretToken = 0
+	local secretTweens: { Tween } = {}
+
+	local function cancelSecretTweens()
+		for _, t in secretTweens do
+			t:Cancel()
+		end
+		table.clear(secretTweens)
+	end
+
+	local function postSecretChatMessage(gobblerName: string, zoneName: string)
+		local richMsg = string.format(
+			'<font color="#FFFFFF"><b>🌋🔥 [SECRET]</b></font> <font color="#FFD84D"><b>%s</b></font> <font color="#FF7838"><b>just spawned in %s! ✨🍬</b></font>',
+			gobblerName,
+			zoneName
+		)
+		local plainMsg = string.format("🌋🔥 [SECRET] %s just spawned in %s! ✨🍬", gobblerName, zoneName)
+
+		local sentModern = false
+		pcall(function()
+			local channels = TextChatService:FindFirstChild("TextChannels")
+			local sysChannel = channels and channels:FindFirstChild("RBXSystem")
+			if sysChannel and sysChannel:IsA("TextChannel") then
+				sysChannel:DisplaySystemMessage(richMsg)
+				sentModern = true
+			end
+		end)
+
+		if not sentModern then
+			pcall(function()
+				StarterGui:SetCore("ChatMakeSystemMessage", {
+					Text = plainMsg,
+					Color = Color3.fromRGB(255, 240, 170),
+					Font = Enum.Font.FredokaOne,
+					TextSize = 20,
+				})
+			end)
+		end
+	end
+
+	local function showSecretSpawnBanner(gobblerName: string, zoneName: string)
+		secretToken += 1
+		local mine = secretToken
+		cancelSecretTweens()
+
+		local text = string.format("🌋✨ SECRET %s spawned in %s! 🔥✨", gobblerName, zoneName)
+		secretLabel.Text = text
+		secretShadow.Text = text
+		secretLabel.TextTransparency = 0
+		secretStroke.Transparency = 0
+		secretShadow.TextTransparency = 0.35
+		secretShadowStroke.Transparency = 0.35
+		secretScale.Scale = 0.42
+		secretHolder.Position = UDim2.new(0.5, 0, 0.12, 0)
+		secretHolder.Visible = true
+
+		UISounds.PlaySecretSpawnAlert()
+
+		local popIn = TweenService:Create(
+			secretScale,
+			TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1.06 }
+		)
+		local dropIn = TweenService:Create(
+			secretHolder,
+			TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, 0, 0.15, 0) }
+		)
+		table.insert(secretTweens, popIn)
+		table.insert(secretTweens, dropIn)
+		popIn:Play()
+		dropIn:Play()
+
+		task.delay(0.32, function()
+			if mine ~= secretToken then
+				return
+			end
+			local settle = TweenService:Create(
+				secretScale,
+				TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Scale = 1.0 }
+			)
+			table.insert(secretTweens, settle)
+			settle:Play()
+		end)
+
+		task.delay(4.6, function()
+			if mine ~= secretToken then
+				return
+			end
+			local fadeInfo = TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			local t1 = TweenService:Create(secretLabel, fadeInfo, { TextTransparency = 1 })
+			local t2 = TweenService:Create(secretStroke, fadeInfo, { Transparency = 1 })
+			local t3 = TweenService:Create(secretShadow, fadeInfo, { TextTransparency = 1 })
+			local t4 = TweenService:Create(secretShadowStroke, fadeInfo, { Transparency = 1 })
+			local t5 = TweenService:Create(secretHolder, fadeInfo, { Position = UDim2.new(0.5, 0, 0.12, 0) })
+			for _, tw in { t1, t2, t3, t4, t5 } do
+				table.insert(secretTweens, tw)
+				tw:Play()
+			end
+			task.delay(0.4, function()
+				if mine == secretToken then
+					secretHolder.Visible = false
+				end
+			end)
+		end)
+	end
+
+	task.spawn(function()
+		local remotes = ReplicatedStorage:WaitForChild("Remotes")
+		local secretSpawnRemote = remotes:WaitForChild("SecretSpawned") :: RemoteEvent
+		secretSpawnRemote.OnClientEvent:Connect(function(rawName: any, rawZone: any)
+			local gobblerName = if type(rawName) == "string" and rawName ~= "" then rawName else "Volcano Dragon"
+			local zoneName = if type(rawZone) == "string" and rawZone ~= "" then rawZone else "Volcano"
+			showSecretSpawnBanner(gobblerName, zoneName)
+			postSecretChatMessage(gobblerName, zoneName)
 		end)
 	end)
 end
