@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local CandyNotify = require(script.Parent.CandyNotify)
+local UISounds = require(script.Parent.UISounds)
 
 local TrainingUpgrade = {}
 
@@ -202,43 +203,105 @@ local function spawnSmokePuffs(originCf: CFrame)
 	end)
 end
 
-local function emitFinishSparks(originCf: CFrame, sparkColor: Color3)
+local function emitFinishSparks(originCf: CFrame, sparkColor: Color3, isOwner: boolean)
+	local fxFolder = Instance.new("Folder")
+	fxFolder.Name = "UpgradeCelebrationFX"
+	fxFolder.Parent = workspace
+
+	local centerCf = originCf * CFrame.new(0, 2.4, -0.85)
+
+	-- Brief candy starburst flash sphere expanding & vanishing
+	local flashOrb = Instance.new("Part")
+	flashOrb.Name = "UpgradeFlashOrb"
+	flashOrb.Shape = Enum.PartType.Ball
+	flashOrb.Material = Enum.Material.Neon
+	flashOrb.Color = sparkColor:Lerp(Color3.new(1, 1, 1), 0.45)
+	flashOrb.Size = Vector3.new(1.4, 1.4, 1.4)
+	flashOrb.CFrame = centerCf
+	flashOrb.Anchored = true
+	flashOrb.CanCollide = false
+	flashOrb.CanQuery = false
+	flashOrb.CanTouch = false
+	flashOrb.CastShadow = false
+	flashOrb.Transparency = 0.25
+	flashOrb.Parent = fxFolder
+
+	TweenService:Create(
+		flashOrb,
+		TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(10.5, 10.5, 10.5), Transparency = 1 }
+	):Play()
+
 	local host = Instance.new("Part")
 	host.Name = "UpgradeFinishSparks"
-	host.Size = Vector3.new(4.2, 2.2, 5.6)
-	host.CFrame = originCf * CFrame.new(0, 2.2, 0)
+	host.Size = Vector3.new(4.2, 2.2, 4.2)
+	host.CFrame = centerCf
 	host.Anchored = true
 	host.CanCollide = false
 	host.CanQuery = false
 	host.CanTouch = false
 	host.Transparency = 1
-	host.Parent = workspace
+	host.Parent = fxFolder
 
+	-- Bright level-colored starburst sparkles
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Enabled = false
 	emitter.Lifetime = NumberRange.new(0.45, 0.9)
-	emitter.Speed = NumberRange.new(12, 24)
-	emitter.SpreadAngle = Vector2.new(160, 160)
+	emitter.Speed = NumberRange.new(13, 25)
+	emitter.SpreadAngle = Vector2.new(165, 165)
 	emitter.Drag = 2.2
-	emitter.Acceleration = Vector3.new(0, -22, 0)
+	emitter.Acceleration = Vector3.new(0, -20, 0)
 	emitter.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
 		ColorSequenceKeypoint.new(0.35, sparkColor),
 		ColorSequenceKeypoint.new(1, sparkColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)),
 	})
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.58),
-		NumberSequenceKeypoint.new(0.55, 0.32),
+		NumberSequenceKeypoint.new(0, 0.62),
+		NumberSequenceKeypoint.new(0.55, 0.34),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	emitter.LightEmission = 0.9
 	emitter.Parent = host
-
 	emitter:Emit(48)
 
-	task.delay(1.4, function()
-		if host.Parent then
-			host:Destroy()
+	-- Colorful candy confetti burst
+	local confettiColors = {
+		Color3.fromRGB(255, 88, 198),
+		Color3.fromRGB(255, 224, 68),
+		Color3.fromRGB(68, 240, 255),
+		Color3.fromRGB(92, 255, 134),
+		Color3.fromRGB(196, 102, 255),
+	}
+	for _, c in confettiColors do
+		local confetti = Instance.new("ParticleEmitter")
+		confetti.Enabled = false
+		confetti.Lifetime = NumberRange.new(0.7, 1.3)
+		confetti.Speed = NumberRange.new(11, 22)
+		confetti.SpreadAngle = Vector2.new(85, 85)
+		confetti.EmissionDirection = Enum.NormalId.Top
+		confetti.Drag = 2.6
+		confetti.Acceleration = Vector3.new(0, -18, 0)
+		confetti.RotSpeed = NumberRange.new(-320, 320)
+		confetti.Rotation = NumberRange.new(0, 360)
+		confetti.Color = ColorSequence.new(c)
+		confetti.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.36),
+			NumberSequenceKeypoint.new(0.75, 0.32),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		confetti.LightEmission = 0.25
+		confetti.Parent = host
+		confetti:Emit(10)
+	end
+
+	if isOwner then
+		UISounds.PlayUpgradeCelebration()
+	end
+
+	task.delay(1.6, function()
+		if fxFolder.Parent then
+			fxFolder:Destroy()
 		end
 	end)
 end
@@ -345,11 +408,11 @@ local function playBuildAnimation(station: Model, newLevel: number, isOwner: boo
 					pcall(function()
 						newModel:ScaleTo(1.0)
 					end)
-					emitFinishSparks(originCf, cfg.SparkColor)
+					emitFinishSparks(originCf, cfg.SparkColor, isOwner)
 					if isOwner then
 						CandyNotify.Show(
 							string.format(
-								'🏋️ Upgraded to <font color="#FFD43B">Level %d</font>! (<font color="#52FF7A">+%d Base Strength</font>) 🔥',
+								'⛏️ Upgraded to <font color="#FFD43B">Level %d</font>! (<font color="#52FF7A">+%d Base Strength</font>) 🔥',
 								cfg.Level,
 								cfg.BaseGain
 							)
@@ -359,11 +422,11 @@ local function playBuildAnimation(station: Model, newLevel: number, isOwner: boo
 			end)
 		else
 			-- Fallback if replication took too long
-			emitFinishSparks(originCf, cfg.SparkColor)
+			emitFinishSparks(originCf, cfg.SparkColor, isOwner)
 			if isOwner then
 				CandyNotify.Show(
 					string.format(
-						'🏋️ Upgraded to <font color="#FFD43B">Level %d</font>! (<font color="#52FF7A">+%d Base Strength</font>) 🔥',
+						'⛏️ Upgraded to <font color="#FFD43B">Level %d</font>! (<font color="#52FF7A">+%d Base Strength</font>) 🔥',
 						cfg.Level,
 						cfg.BaseGain
 					)

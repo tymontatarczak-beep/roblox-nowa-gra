@@ -8,6 +8,7 @@ local UISounds = {}
 local SOUND_SOFT_POP = "rbxassetid://6895079853"
 local SOUND_HATCH_CRACK = "rbxassetid://6895079853"
 local SOUND_PING = "rbxasset://sounds/electronicpingshort.wav"
+local SOUND_ROCK_THUD = "rbxasset://sounds/action_jump_land.mp3"
 
 local HOVER_COOLDOWN = 0.045
 local lastHoverAt = 0
@@ -95,6 +96,24 @@ end
 -- Light, non-fatiguing tick/pop for each Strength training rep (PlaybackSpeed 0.95–1.10)
 function UISounds.PlayTrainTick()
 	playOneShot(SOUND_SOFT_POP, 0.2, 1.025, 0.075, 0.45)
+end
+
+-- Crisp, short pickaxe-hitting-stone sound for the Training Rock
+function UISounds.PlayRockHit(isBoosted: boolean?)
+	local pitchBoost = if isBoosted then 0.18 else 0
+	playOneShot(SOUND_ROCK_THUD, 0.26, 1.65 + pitchBoost, 0.12, 0.45)
+	playOneShot(SOUND_SOFT_POP, 0.18, 1.28 + pitchBoost, 0.08, 0.4)
+end
+
+-- Short candy sparkle chime when upgrading the Training Rock
+function UISounds.PlayUpgradeCelebration()
+	playOneShot(SOUND_PING, 0.34, 1.22, 0.02, 0.75)
+	task.delay(0.07, function()
+		playOneShot(SOUND_PING, 0.32, 1.54, 0.02, 0.75)
+	end)
+	task.delay(0.14, function()
+		playOneShot(SOUND_PING, 0.28, 1.92, 0.02, 0.85)
+	end)
 end
 
 -- Subtle egg crack / pop during hatch shake & burst

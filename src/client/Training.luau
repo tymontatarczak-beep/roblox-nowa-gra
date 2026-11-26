@@ -7,8 +7,12 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local RigPoseController = require(script.Parent.RigPoseController)
 local UISounds = require(script.Parent.UISounds)
+
+local HUD_STRENGTH_COLOR = Color3.fromRGB(255, 55, 220)
 
 local Training = {}
 
@@ -158,37 +162,193 @@ local function triggerCameraMicroShake(isBoosted: boolean)
 	end)
 end
 
+type RockBodyCache = {
+	BaseCFrames: { [BasePart]: CFrame },
+	BaseSizes: { [BasePart]: Vector3 },
+	NeonBaseColors: { [BasePart]: Color3 },
+	BasePivot: Vector3,
+	AnimConn: RBXScriptConnection?,
+	NeonTweens: { Tween },
+}
+
+local rockBodyCaches: { [Model]: RockBodyCache } = {}
+
+local function getRockBodyCache(rockBody: Model, groundY: number, centerPos: Vector3): RockBodyCache
+	local cache = rockBodyCaches[rockBody]
+	if cache then
+		return cache
+	end
+
+	local baseCFrames: { [BasePart]: CFrame } = {}
+	local baseSizes: { [BasePart]: Vector3 } = {}
+	local neonBaseColors: { [BasePart]: Color3 } = {}
+
+	for _, desc in rockBody:GetDescendants() do
+		if desc:IsA("BasePart") then
+			baseCFrames[desc] = desc.CFrame
+			baseSizes[desc] = desc.Size
+			if desc.Material == Enum.Material.Neon then
+				neonBaseColors[desc] = desc.Color
+			end
+		end
+	end
+
+	cache = {
+		BaseCFrames = baseCFrames,
+		BaseSizes = baseSizes,
+		NeonBaseColors = neonBaseColors,
+		BasePivot = Vector3.new(centerPos.X, groundY, centerPos.Z),
+		AnimConn = nil,
+		NeonTweens = {},
+	}
+	rockBodyCaches[rockBody] = cache
+
+	rockBody.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			if cache.AnimConn then
+				cache.AnimConn:Disconnect()
+				cache.AnimConn = nil
+			end
+			for _, t in cache.NeonTweens do
+				t:Cancel()
+			end
+			rockBodyCaches[rockBody] = nil
+		end
+	end)
+
+	return cache
+end
+
 local function flashBoulder(station: Model, isBoosted: boolean)
 	local speedMul = if isBoosted then 2.0 else 1.0
 
-	-- Treadmill station feedback (sparks + subtle highlight pulse on console/belt)
+	-- Training Rock station feedback: squash & stretch + brief flash + level-matched sparks & rock chips
 	local treadmill = station:FindFirstChild("TreadmillModel")
 	if treadmill and treadmill:IsA("Model") then
+		local levelAttr = treadmill:GetAttribute("TrainingLevel") or station:GetAttribute("TrainingLevel")
+		local cfg = TrainingConfig.Get(if type(levelAttr) == "number" then levelAttr else 1)
+
 		local console = treadmill:FindFirstChild("Console")
 		local target: BasePart? = if console and console:IsA("BasePart")
 			then console
 			else (treadmill:FindFirstChild("Belt") :: BasePart?)
-		if target and target:IsA("BasePart") then
-			local emitterHost: Instance = target:FindFirstChild("ImpactPoint") or target
-			local sparks = emitterHost:FindFirstChild("TrainingSparks") or target:FindFirstChild("TrainingSparks")
-			if sparks and sparks:IsA("ParticleEmitter") then
-				sparks.Color = if isBoosted then BOOST_SPARK_COLORS else NORMAL_SPARK_COLORS
-				sparks.Speed = if isBoosted then NumberRange.new(14, 24) else NumberRange.new(8, 16)
-				sparks.Lifetime = if isBoosted then NumberRange.new(0.2, 0.38) else NumberRange.new(0.28, 0.55)
-				sparks:Emit(if isBoosted then 32 else 16)
+
+		local rockBody = treadmill:FindFirstChild("RockBody")
+		if rockBody and rockBody:IsA("Model") and target then
+			local pivotPart = treadmill:FindFirstChild("GroundPivot")
+			local groundY = if pivotPart and pivotPart:IsA("BasePart") then pivotPart.Position.Y else (target.Position.Y - 2.0)
+			local cache = getRockBodyCache(rockBody, groundY, target.Position)
+
+			-- Cancel previous hit animation and restore exact base transform/size before starting new impulse
+			if cache.AnimConn then
+				cache.AnimConn:Disconnect()
+				cache.AnimConn = nil
+			end
+			for part, origCf in cache.BaseCFrames do
+				if part.Parent then
+					part.CFrame = origCf
+					part.Size = cache.BaseSizes[part]
+				end
 			end
 
+			-- Juicy candy squash & stretch + slight jiggle around the rock's ground base
+			local duration = 0.24 / speedMul
+			local squashY = if isBoosted then 0.84 else 0.87
+			local bulgeXZ = if isBoosted then 1.11 else 1.08
+			local jitterAmp = if isBoosted then 0.14 else 0.09
+			local jitterDir = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
+			if jitterDir.Magnitude > 0.01 then
+				jitterDir = jitterDir.Unit
+			else
+				jitterDir = Vector3.new(1, 0, 0)
+			end
+			local elapsed = 0
+			local basePivot = cache.BasePivot
+
+			cache.AnimConn = RunService.RenderStepped:Connect(function(dt: number)
+				elapsed += dt
+				if elapsed >= duration or not rockBody.Parent then
+					if cache.AnimConn then
+						cache.AnimConn:Disconnect()
+						cache.AnimConn = nil
+					end
+					for part, origCf in cache.BaseCFrames do
+						if part.Parent then
+							part.CFrame = origCf
+							part.Size = cache.BaseSizes[part]
+						end
+					end
+					return
+				end
+
+				local alpha = elapsed / duration
+				local scaleY: number
+				local scaleXZ: number
+				if alpha < 0.25 then
+					-- Quick impact squash
+					local u = alpha / 0.25
+					local eased = 1 - (1 - u) * (1 - u)
+					scaleY = 1 + (squashY - 1) * eased
+					scaleXZ = 1 + (bulgeXZ - 1) * eased
+				elseif alpha < 0.65 then
+					-- Elastic rebound stretch overshoot
+					local u = (alpha - 0.25) / 0.40
+					local eased = 1 - (1 - u) * (1 - u)
+					scaleY = squashY + (1.055 - squashY) * eased
+					scaleXZ = bulgeXZ + (0.965 - bulgeXZ) * eased
+				else
+					-- Smooth settle back to 1.0
+					local u = (alpha - 0.65) / 0.35
+					local eased = u * u * (3 - 2 * u)
+					scaleY = 1.055 + (1.0 - 1.055) * eased
+					scaleXZ = 0.965 + (1.0 - 0.965) * eased
+				end
+
+				local decay = (1 - alpha) * (1 - alpha)
+				local jiggle = jitterDir * (math.sin(alpha * math.pi * 4) * jitterAmp * decay)
+
+				for part, origCf in cache.BaseCFrames do
+					if part.Parent then
+						local origSize = cache.BaseSizes[part]
+						local rel = origCf.Position - basePivot
+						local newPos = basePivot
+							+ Vector3.new(rel.X * scaleXZ, rel.Y * scaleY, rel.Z * scaleXZ)
+							+ jiggle
+						part.Size = Vector3.new(origSize.X * scaleXZ, origSize.Y * scaleY, origSize.Z * scaleXZ)
+						part.CFrame = CFrame.new(newPos) * origCf.Rotation
+					end
+				end
+			end)
+
+			-- Brief bright surge on Neon veins/crystals
+			for _, t in cache.NeonTweens do
+				t:Cancel()
+			end
+			table.clear(cache.NeonTweens)
+			local neonFlash = if isBoosted then Color3.fromRGB(255, 195, 255) else Color3.new(1, 1, 1)
+			local neonFadeInfo = TweenInfo.new(0.18 / speedMul, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			for neonPart, origColor in cache.NeonBaseColors do
+				if neonPart.Parent then
+					neonPart.Color = neonFlash
+					local nt = TweenService:Create(neonPart, neonFadeInfo, { Color = origColor })
+					table.insert(cache.NeonTweens, nt)
+					nt:Play()
+				end
+			end
+
+			-- Brief surface impact highlight flash across the entire rock
 			local hl = Instance.new("Highlight")
-			hl.FillColor = if isBoosted then Color3.fromRGB(215, 95, 255) else Color3.new(1, 1, 1)
-			hl.FillTransparency = 0.45
-			hl.OutlineTransparency = 1
+			hl.FillColor = if isBoosted then Color3.fromRGB(225, 110, 255) else Color3.new(1, 1, 1)
+			hl.FillTransparency = 0.32
+			hl.OutlineColor = cfg.SparkColor
+			hl.OutlineTransparency = 0.25
 			hl.DepthMode = Enum.HighlightDepthMode.Occluded
-			hl.Parent = target
+			hl.Parent = rockBody
 
 			local tween = TweenService:Create(
 				hl,
-				TweenInfo.new(0.16 / speedMul, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ FillTransparency = 1 }
+				TweenInfo.new(0.18 / speedMul, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ FillTransparency = 1, OutlineTransparency = 1 }
 			)
 			tween:Play()
 			tween.Completed:Once(function()
@@ -196,6 +356,38 @@ local function flashBoulder(station: Model, isBoosted: boolean)
 					hl:Destroy()
 				end
 			end)
+		end
+
+		if target and target:IsA("BasePart") then
+			local emitterHost: Instance = target:FindFirstChild("ImpactPoint") or target
+
+			local sparks = emitterHost:FindFirstChild("TrainingSparks") or target:FindFirstChild("TrainingSparks")
+			if sparks and sparks:IsA("ParticleEmitter") then
+				sparks.Color = if isBoosted
+					then BOOST_SPARK_COLORS
+					else ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+						ColorSequenceKeypoint.new(0.35, cfg.SparkColor),
+						ColorSequenceKeypoint.new(1, cfg.SecondaryColor),
+					})
+				sparks.Speed = if isBoosted then NumberRange.new(15, 26) else NumberRange.new(10, 19)
+				sparks.Lifetime = if isBoosted then NumberRange.new(0.2, 0.4) else NumberRange.new(0.28, 0.56)
+				sparks:Emit(if isBoosted then 36 else 20)
+			end
+
+			local debris = emitterHost:FindFirstChild("TrainingDebris") or target:FindFirstChild("TrainingDebris")
+			if debris and debris:IsA("ParticleEmitter") then
+				debris.Color = if isBoosted
+					then BOOST_DEBRIS_COLORS
+					else ColorSequence.new({
+						ColorSequenceKeypoint.new(0, cfg.DebrisColor),
+						ColorSequenceKeypoint.new(0.6, cfg.AccentColor),
+						ColorSequenceKeypoint.new(1, cfg.SecondaryColor),
+					})
+				debris.Speed = if isBoosted then NumberRange.new(12, 22) else NumberRange.new(8, 16)
+				debris.Lifetime = if isBoosted then NumberRange.new(0.26, 0.48) else NumberRange.new(0.35, 0.68)
+				debris:Emit(if isBoosted then 18 else 12)
+			end
 		end
 		return
 	end
@@ -310,18 +502,35 @@ local function flashBoulder(station: Model, isBoosted: boolean)
 	end)
 end
 
-local function spawnFloatingGain3D(trainingPlayer: Player, gain: number, isBoosted: boolean)
-	local character = trainingPlayer.Character
-	if not character then
-		return
+local function spawnFloatingGain3D(trainingPlayer: Player, gain: number, isBoosted: boolean, station: Model?)
+	local originPos: Vector3? = nil
+
+	-- Prefer spawning above the Training Rock itself
+	if station and station.Parent then
+		local treadmill = station:FindFirstChild("TreadmillModel")
+		local labelAnchor = treadmill and treadmill:FindFirstChild("LabelAnchor")
+		local console = treadmill and treadmill:FindFirstChild("Console")
+		if labelAnchor and labelAnchor:IsA("BasePart") then
+			originPos = labelAnchor.Position + Vector3.new(0, -0.35, 0)
+		elseif console and console:IsA("BasePart") then
+			originPos = console.Position + Vector3.new(0, 2.6, 0)
+		end
 	end
-	local anchorPart = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
-	if not (anchorPart and anchorPart:IsA("BasePart")) then
+
+	if not originPos then
+		local character = trainingPlayer.Character
+		local anchorPart = character and (character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart"))
+		if anchorPart and anchorPart:IsA("BasePart") then
+			originPos = anchorPart.Position + Vector3.new(0, 1.4, 0)
+		end
+	end
+
+	if not originPos then
 		return
 	end
 
-	local startPos = anchorPart.Position + Vector3.new(rng:NextNumber(-1.3, 1.3), 1.4, rng:NextNumber(-1.3, 1.3))
-	local endPos = startPos + Vector3.new(rng:NextNumber(-0.9, 0.9), 3.6, rng:NextNumber(-0.9, 0.9))
+	local startPos = originPos + Vector3.new(rng:NextNumber(-1.1, 1.1), rng:NextNumber(-0.15, 0.35), rng:NextNumber(-0.8, 0.8))
+	local endPos = startPos + Vector3.new(rng:NextNumber(-0.6, 0.6), 3.1, rng:NextNumber(-0.6, 0.6))
 
 	local holder = Instance.new("Part")
 	holder.Name = "StrengthPopup3D"
@@ -336,7 +545,7 @@ local function spawnFloatingGain3D(trainingPlayer: Player, gain: number, isBoost
 
 	local board = Instance.new("BillboardGui")
 	board.Adornee = holder
-	board.Size = UDim2.fromScale(4.6, 1.6)
+	board.Size = UDim2.fromScale(0.4, 0.15)
 	board.AlwaysOnTop = true
 	board.LightInfluence = 0
 	board.MaxDistance = 140
@@ -347,24 +556,33 @@ local function spawnFloatingGain3D(trainingPlayer: Player, gain: number, isBoost
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
-	label.Text = "💪 +" .. abbreviateNumber(gain)
-	label.TextColor3 = if isBoosted then Color3.fromRGB(220, 120, 255) else Color3.fromRGB(255, 110, 248)
+	label.Text = "+" .. abbreviateNumber(gain)
+	label.TextColor3 = if isBoosted then Color3.fromRGB(255, 110, 245) else HUD_STRENGTH_COLOR
 	label.Parent = board
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(14, 12, 22)
+	stroke.Color = Color3.fromRGB(0, 0, 0)
 	stroke.Thickness = 4.5
 	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Parent = label
 
-	local moveInfo = TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	local fadeInfo = TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	-- Snappy candy pop-in scale
+	TweenService:Create(board, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Size = UDim2.fromScale(3.6, 1.35),
+	}):Play()
+
+	local moveInfo = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local fadeInfo = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
 	TweenService:Create(holder, moveInfo, { Position = endPos }):Play()
-	TweenService:Create(label, fadeInfo, { TextTransparency = 1 }):Play()
-	TweenService:Create(stroke, fadeInfo, { Transparency = 1 }):Play()
+	task.delay(0.35, function()
+		if label.Parent then
+			TweenService:Create(label, fadeInfo, { TextTransparency = 1 }):Play()
+			TweenService:Create(stroke, fadeInfo, { Transparency = 1 }):Play()
+		end
+	end)
 
-	task.delay(1.0, function()
+	task.delay(0.95, function()
 		if holder.Parent then
 			holder:Destroy()
 		end
@@ -564,14 +782,15 @@ function Training.Init()
 		end
 		local boosted = isBoosted == true
 		RigPoseController.NotifyHit(trainingPlayer)
-		if station and station:IsA("Model") then
-			flashBoulder(station, boosted)
+		local stationModel: Model? = if station and station:IsA("Model") then station else nil
+		if stationModel then
+			flashBoulder(stationModel, boosted)
 		end
 		if trainingPlayer == localPlayer then
 			triggerCameraMicroShake(boosted)
-			UISounds.PlayTrainTick()
+			UISounds.PlayRockHit(boosted)
 		end
-		spawnFloatingGain3D(trainingPlayer, gain, boosted)
+		spawnFloatingGain3D(trainingPlayer, gain, boosted, stationModel)
 	end)
 end
 
