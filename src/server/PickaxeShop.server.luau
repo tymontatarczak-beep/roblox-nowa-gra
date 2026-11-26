@@ -4,6 +4,7 @@
 -- handles Walk Speed upgrades via BuySpeedUpgradeRequest, syncs attributes & WalkSpeed on respawn.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
@@ -44,11 +45,23 @@ local function applyPickaxeAttributes(player: Player, pickaxeId: string)
 	player:SetAttribute("PickaxeStrengthMult", cfg.StrengthMult)
 end
 
+local function syncOwnedPickaxesAttribute(player: Player, owned: { [string]: boolean })
+	local list: { string } = {}
+	for id, isOwned in owned do
+		if isOwned then
+			table.insert(list, id)
+		end
+	end
+	table.sort(list)
+	player:SetAttribute("OwnedPickaxesCsv", table.concat(list, ","))
+end
+
 local function pushState(player: Player)
 	local data = playerData[player]
 	if not data then
 		return
 	end
+	syncOwnedPickaxesAttribute(player, data.OwnedPickaxes)
 	pickaxeDataUpdatedRemote:FireClient(player, cloneOwned(data.OwnedPickaxes), data.EquippedPickaxeId)
 end
 
@@ -287,3 +300,38 @@ buySpeedRemote.OnServerEvent:Connect(function(player: Player)
 		)
 	)
 end)
+
+-- Server-only BindableFunction to restore persisted Pickaxes & SpeedLevel on join
+local restorePickaxeShopFn = Instance.new("BindableFunction")
+restorePickaxeShopFn.Name = "RestorePickaxeShopData"
+restorePickaxeShopFn.OnInvoke = function(player: Player, ownedIds: any, equippedId: any, speedLevel: any)
+	if not player.Parent then
+		return false
+	end
+	local data = getOrInitData(player)
+
+	if type(ownedIds) == "table" then
+		for _, id in ownedIds do
+			if type(id) == "string" and PickaxeConfig.ById[id] ~= nil then
+				data.OwnedPickaxes[id] = true
+			end
+		end
+	end
+	data.OwnedPickaxes[PickaxeConfig.DefaultId] = true
+
+	if type(equippedId) == "string" and data.OwnedPickaxes[equippedId] and PickaxeConfig.ById[equippedId] ~= nil then
+		data.EquippedPickaxeId = equippedId
+	end
+
+	if type(speedLevel) == "number" then
+		data.SpeedLevel = math.max(data.SpeedLevel, SpeedConfig.ClampLevel(speedLevel))
+	end
+
+	applyPickaxeAttributes(player, data.EquippedPickaxeId)
+	applySpeedAttribute(player, data.SpeedLevel)
+	applyWalkSpeedToCharacter(player, player.Character, false)
+	PickaxeTool.SwapPickaxe(player, false)
+	pushState(player)
+	return true
+end
+restorePickaxeShopFn.Parent = ServerStorage

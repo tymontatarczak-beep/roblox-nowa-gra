@@ -47,6 +47,8 @@ type ActiveOrbState = {
 local Incubator = {}
 
 local activeOrbs: { [Model]: ActiveOrbState } = {}
+local lastIncubatingByUserId: { [number]: { CoreInventory.CoreItem } } = {}
+local leavingByUserId: { [number]: boolean } = {}
 local lastNoticeByPlayer: { [Player]: number } = {}
 local nextPlacementToken = 0
 local initialized = false
@@ -535,6 +537,59 @@ local function handleHatchOrbRequest(player: Player, orbInst: any, noticeRemote:
 	executeHatch(player, anchor, orb, plot, noticeRemote, hatchAnimRemote)
 end
 
+local function collectIncubatingCoresForUserId(userId: number): { CoreInventory.CoreItem }
+	local cores: { CoreInventory.CoreItem } = {}
+	local plotsFolder = workspace:FindFirstChild("PlotSpawns")
+	if not plotsFolder then
+		return cores
+	end
+	for _, plot in plotsFolder:GetChildren() do
+		if plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == userId then
+			local orbsFolder = plot:FindFirstChild("IncubatingOrbs")
+			if orbsFolder then
+				for _, orb in orbsFolder:GetChildren() do
+					if orb:IsA("Model") and orb:GetAttribute("OwnerUserId") == userId then
+						local zoneIndex = orb:GetAttribute("CoreZone")
+						local meteorId = orb:GetAttribute("CoreMeteorId")
+						local coreType = orb:GetAttribute("CoreType")
+						local rarity = orb:GetAttribute("CoreRarity")
+						local sizeLevel = orb:GetAttribute("CoreSizeLevel")
+						if
+							type(zoneIndex) == "number"
+							and type(meteorId) == "number"
+							and type(coreType) == "string"
+							and type(rarity) == "string"
+							and type(sizeLevel) == "number"
+						then
+							table.insert(cores, {
+								Id = "",
+								ItemKind = "Core",
+								ZoneIndex = zoneIndex,
+								MeteorId = meteorId,
+								MeteorType = coreType,
+								Rarity = rarity :: MeteorConfig.Rarity,
+								SizeLevel = sizeLevel,
+								Name = if coreType == "MagicOrb" then "Magic Orb" else nil,
+								CashPerSec = nil,
+							})
+						end
+					end
+				end
+			end
+		end
+	end
+	return cores
+end
+
+-- Race-safe snapshot of currently incubating Orbs (returned as CoreItems so leaving mid-incubation never loses Orbs).
+function Incubator.GetIncubatingCoresForSave(player: Player): { CoreInventory.CoreItem }
+	local uid = player.UserId
+	if leavingByUserId[uid] then
+		return lastIncubatingByUserId[uid] or {}
+	end
+	return collectIncubatingCoresForUserId(uid)
+end
+
 local function applyFasterOrbsToActive(player: Player)
 	if player:GetAttribute("OwnsFasterOrbs") ~= true then
 		return
@@ -576,6 +631,8 @@ function Incubator.Init()
 	end)
 
 	local function hookPlayerFasterOrbs(player: Player)
+		leavingByUserId[player.UserId] = nil
+		lastIncubatingByUserId[player.UserId] = nil
 		player:GetAttributeChangedSignal("OwnsFasterOrbs"):Connect(function()
 			applyFasterOrbsToActive(player)
 		end)
@@ -586,6 +643,16 @@ function Incubator.Init()
 	end
 
 	Players.PlayerRemoving:Connect(function(player: Player)
+		local uid = player.UserId
+		leavingByUserId[uid] = true
+		lastIncubatingByUserId[uid] = collectIncubatingCoresForUserId(uid)
+		task.delay(15, function()
+			if not Players:GetPlayerByUserId(uid) then
+				lastIncubatingByUserId[uid] = nil
+				leavingByUserId[uid] = nil
+			end
+		end)
+
 		lastNoticeByPlayer[player] = nil
 
 		local plotsFolder = workspace:FindFirstChild("PlotSpawns")

@@ -382,6 +382,44 @@ local function initPlayer(player: Player)
 	player:SetAttribute("MaxGobblers", cfg.MaxGobblers)
 end
 
+function BaseUpgrade.GetLevel(player: Player): number
+	local cached = baseLevels[player]
+	if type(cached) == "number" and cached >= 1 then
+		return math.clamp(math.floor(cached), 1, BaseUpgradeConfig.MAX_LEVEL)
+	end
+	local attr = player:GetAttribute("BaseLevel")
+	if type(attr) == "number" and attr >= 1 then
+		return math.clamp(math.floor(attr), 1, BaseUpgradeConfig.MAX_LEVEL)
+	end
+	return 1
+end
+
+function BaseUpgrade.RestoreLevel(player: Player, savedLevel: number)
+	initPlayer(player)
+	local clamped = math.clamp(math.floor(savedLevel), 1, BaseUpgradeConfig.MAX_LEVEL)
+	if clamped <= (baseLevels[player] or 1) then
+		return
+	end
+	baseLevels[player] = clamped
+	local cfg = BaseUpgradeConfig.Get(clamped)
+	player:SetAttribute("BaseLevel", cfg.Level)
+	player:SetAttribute("MaxGobblers", cfg.MaxGobblers)
+
+	task.spawn(function()
+		for _ = 1, 30 do
+			if not player.Parent then
+				return
+			end
+			local plot = findOwnedPlot(player)
+			if plot and plot.Parent then
+				BaseUpgrade.ApplyLevelToPlot(plot, clamped, false)
+				return
+			end
+			task.wait(0.2)
+		end
+	end)
+end
+
 local function handleUpgradeRequest(player: Player, explicitPlot: Model?)
 	initPlayer(player)
 

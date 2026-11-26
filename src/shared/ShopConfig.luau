@@ -18,7 +18,7 @@ ShopConfig.TEST_FREE_PURCHASES = true
 -- Temporary test toggle: when true (in Roblox Studio), resets all test shop purchases
 -- (2x Cash, 2x Faster Orbs, Double Your Strength, Upgraded Training Rock) on every rejoin
 -- so you can test buying from scratch each session. Set to `false` before release!
-ShopConfig.RESET_SHOP_ON_REJOIN = true
+ShopConfig.RESET_SHOP_ON_REJOIN = false
 
 -- ============================================================================
 -- DEVELOPER PRODUCT IDS (Paste your real IDs from Roblox Creator Hub here!)

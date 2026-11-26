@@ -9,7 +9,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CodesConfig = require(Shared:WaitForChild("CodesConfig"))
 local Remotes = require(script.Parent.Remotes)
 
-local DATASTORE_NAME = "PlayerSettingsAndCodes_v1"
+local DATASTORE_NAME = "PlayerSettingsAndCodes_ReleaseTest1"
+local AUTO_SAVE_INTERVAL = 75
 local SAVE_DEBOUNCE_SEC = 2.0
 local REDEEM_COOLDOWN_SEC = 0.6
 
@@ -212,11 +213,33 @@ function SettingsService.Init()
 		saveScheduledByUserId[userId] = nil
 	end)
 
-	game:BindToClose(function()
-		for _, player in Players:GetPlayers() do
-			if dirtyByUserId[player.UserId] then
-				saveUserIdNow(player.UserId)
+	task.spawn(function()
+		while true do
+			task.wait(AUTO_SAVE_INTERVAL)
+			for _, player in Players:GetPlayers() do
+				local uid = player.UserId
+				if dirtyByUserId[uid] then
+					task.spawn(saveUserIdNow, uid)
+				end
 			end
+		end
+	end)
+
+	game:BindToClose(function()
+		local remaining = 0
+		for _, player in Players:GetPlayers() do
+			local uid = player.UserId
+			if dirtyByUserId[uid] then
+				remaining += 1
+				task.spawn(function()
+					saveUserIdNow(uid)
+					remaining -= 1
+				end)
+			end
+		end
+		local deadline = os.clock() + 5.0
+		while remaining > 0 and os.clock() < deadline do
+			task.wait(0.1)
 		end
 	end)
 

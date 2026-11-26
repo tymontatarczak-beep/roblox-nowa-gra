@@ -10,7 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GroupRewardConfig = require(Shared:WaitForChild("GroupRewardConfig"))
 local Remotes = require(script.Parent.Remotes)
 
-local DATASTORE_NAME = "GroupRewardClaimed_v1"
+local DATASTORE_NAME = "GroupRewardClaimed_ReleaseTest1"
 
 local claimRemote = Remotes.Get("ClaimGroupReward")
 local resultRemote = Remotes.Get("GroupRewardResult")
@@ -28,6 +28,7 @@ end
 
 local claimedByUserId: { [number]: boolean } = {}
 local loadedByUserId: { [number]: boolean } = {}
+local pendingClaimSave: { [number]: boolean } = {}
 local claimInProgress: { [Player]: boolean } = {}
 
 local function getStoreKey(userId: number): string
@@ -65,12 +66,16 @@ end
 
 local function saveClaimState(userId: number)
 	if userId <= 0 or not claimStore then
+		pendingClaimSave[userId] = nil
 		return
 	end
 	local store = claimStore :: DataStore
-	pcall(function()
+	local ok = pcall(function()
 		store:SetAsync(getStoreKey(userId), true)
 	end)
+	if ok then
+		pendingClaimSave[userId] = nil
+	end
 end
 
 local function grantStrength(player: Player, amount: number): boolean
@@ -96,7 +101,34 @@ for _, player in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player: Player)
+	local uid = player.UserId
+	if pendingClaimSave[uid] then
+		saveClaimState(uid)
+	end
 	claimInProgress[player] = nil
+end)
+
+game:BindToClose(function()
+	local userIds: { number } = {}
+	for uid, needsSave in pendingClaimSave do
+		if needsSave then
+			table.insert(userIds, uid)
+		end
+	end
+	if #userIds == 0 then
+		return
+	end
+	local remaining = #userIds
+	for _, uid in userIds do
+		task.spawn(function()
+			saveClaimState(uid)
+			remaining -= 1
+		end)
+	end
+	local deadline = os.clock() + 5.0
+	while remaining > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
 end)
 
 claimRemote.OnServerEvent:Connect(function(player: Player)
@@ -154,6 +186,7 @@ claimRemote.OnServerEvent:Connect(function(player: Player)
 	end
 
 	claimedByUserId[userId] = true
+	pendingClaimSave[userId] = true
 	player:SetAttribute("GroupRewardClaimed", true)
 	task.spawn(saveClaimState, userId)
 

@@ -8,12 +8,12 @@ local TutorialConfig = {}
 -- ============================================================================
 -- STUDIO TEST OVERRIDE (ONLY works inside Roblox Studio, never on live servers)
 -- ============================================================================
-TutorialConfig.FORCE_TUTORIAL_IN_STUDIO = true
+TutorialConfig.FORCE_TUTORIAL_IN_STUDIO = false
 
 -- ============================================================================
 -- PERSISTENCE & STEP CONSTANTS
 -- ============================================================================
-TutorialConfig.DATASTORE_NAME = "PlayerTutorial_v1"
+TutorialConfig.DATASTORE_NAME = "PlayerTutorial_ReleaseTest1"
 
 TutorialConfig.STEP_NONE = 0
 TutorialConfig.STEP_TRAIN = 1

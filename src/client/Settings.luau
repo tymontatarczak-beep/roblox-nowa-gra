@@ -15,6 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local BackgroundMusic = require(script.Parent.BackgroundMusic)
 local BaseGoobersVisuals = require(script.Parent.BaseGoobersVisuals)
+local CandyNotify = require(script.Parent.CandyNotify)
 local UISounds = require(script.Parent.UISounds)
 
 local Settings = {}
@@ -814,7 +815,7 @@ function Settings.Init()
 	-- =========================================================================
 	-- ROW 5: REDEEM CODES
 	-- =========================================================================
-	local codesTile = createTile(scroll, "RedeemCodesTile", 122, 5)
+	local codesTile = createTile(scroll, "RedeemCodesTile", 132, 5)
 
 	local codesTitle = Instance.new("TextLabel")
 	codesTitle.Name = "Title"
@@ -886,17 +887,19 @@ function Settings.Init()
 	local feedbackLabel = Instance.new("TextLabel")
 	feedbackLabel.Name = "FeedbackLabel"
 	feedbackLabel.Position = UDim2.fromOffset(16, 88)
-	feedbackLabel.Size = UDim2.new(1, -32, 0, 26)
+	feedbackLabel.Size = UDim2.new(1, -32, 0, 34)
 	feedbackLabel.BackgroundTransparency = 1
 	feedbackLabel.Font = Enum.Font.FredokaOne
 	feedbackLabel.Text = ""
-	feedbackLabel.TextSize = 18
+	feedbackLabel.TextSize = 20
+	feedbackLabel.TextWrapped = true
 	feedbackLabel.TextColor3 = Color3.fromRGB(96, 255, 118)
 	feedbackLabel.TextXAlignment = Enum.TextXAlignment.Left
-	feedbackLabel.ZIndex = 4
+	feedbackLabel.ZIndex = 6
 	feedbackLabel.Parent = codesTile
-	addTextStroke(feedbackLabel, 2.6)
+	addTextStroke(feedbackLabel, 2.8)
 
+	local CODE_NOTIFY_DURATION = 3.8
 	local feedbackToken = 0
 	local function showFeedback(text: string, color: Color3)
 		feedbackToken += 1
@@ -904,7 +907,7 @@ function Settings.Init()
 		feedbackLabel.Text = text
 		feedbackLabel.TextColor3 = color
 		feedbackLabel.TextTransparency = 0
-		task.delay(4.0, function()
+		task.delay(CODE_NOTIFY_DURATION, function()
 			if feedbackToken == token and feedbackLabel.Parent then
 				feedbackLabel.Text = ""
 			end
@@ -917,6 +920,7 @@ function Settings.Init()
 		if trimmed == "" then
 			UISounds.PlayError()
 			showFeedback("Code Invalid or Expired!", Color3.fromRGB(255, 78, 78))
+			CandyNotify.Show('❌ <font color="#FF5454">Code Invalid or Expired!</font>', CODE_NOTIFY_DURATION)
 			return
 		end
 		UISounds.PlayClick()
@@ -938,13 +942,27 @@ function Settings.Init()
 		if status == "Success" then
 			inputBox.Text = ""
 			UISounds.PlayUpgradeCelebration()
-			showFeedback("Code Redeemed!", Color3.fromRGB(92, 255, 112))
+			local rewardParts: { string } = {}
+			if type(result.Cash) == "number" and result.Cash > 0 then
+				table.insert(rewardParts, "+$" .. tostring(math.floor(result.Cash)))
+			end
+			if type(result.Strength) == "number" and result.Strength > 0 then
+				table.insert(rewardParts, "+" .. tostring(math.floor(result.Strength)) .. " Strength")
+			end
+			local rewardSuffix = if #rewardParts > 0 then " (" .. table.concat(rewardParts, ", ") .. ")" else ""
+			showFeedback("Code Redeemed!" .. rewardSuffix, Color3.fromRGB(92, 255, 112))
+			CandyNotify.Show(
+				'🎉 <font color="#52FF7A">Code Redeemed!</font>' .. rewardSuffix,
+				CODE_NOTIFY_DURATION
+			)
 		elseif status == "AlreadyRedeemed" then
 			UISounds.PlayError()
 			showFeedback("Code Already Redeemed!", Color3.fromRGB(255, 146, 54))
+			CandyNotify.Show('⚠️ <font color="#FFAE42">Code Already Redeemed!</font>', CODE_NOTIFY_DURATION)
 		else
 			UISounds.PlayError()
 			showFeedback("Code Invalid or Expired!", Color3.fromRGB(255, 74, 74))
+			CandyNotify.Show('❌ <font color="#FF5454">Code Invalid or Expired!</font>', CODE_NOTIFY_DURATION)
 		end
 	end)
 

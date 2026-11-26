@@ -48,8 +48,9 @@ local function ensureGui(): ScreenGui
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CandyNotifyGui"
 	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.DisplayOrder = 22
+	gui.DisplayOrder = 80
 	gui.Parent = playerGui
 	screenGui = gui
 	return gui
@@ -106,7 +107,7 @@ local function shiftExistingEntries()
 	end
 end
 
-function CandyNotify.Show(richText: string)
+function CandyNotify.Show(richText: string, holdDuration: number?)
 	if type(richText) ~= "string" or richText == "" then
 		return
 	end
@@ -218,7 +219,8 @@ function CandyNotify.Show(richText: string)
 		{ Rotation = 0 }
 	):Play()
 
-	task.delay(HOLD_DURATION, function()
+	local duration = if type(holdDuration) == "number" and holdDuration > 0 then holdDuration else HOLD_DURATION
+	task.delay(duration, function()
 		dismissEntry(entry)
 	end)
 end

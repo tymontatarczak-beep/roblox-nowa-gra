@@ -21,7 +21,8 @@ type PlayerIndexData = {
 	Dirty: boolean,
 }
 
-local DATASTORE_NAME = "GobblerIndex_v1"
+local DATASTORE_NAME = "GobblerIndex_ReleaseTest1"
+local AUTO_SAVE_INTERVAL = 75
 
 local GobblerIndex = {}
 
@@ -477,9 +478,33 @@ function GobblerIndex.Init()
 		saveScheduled[player] = nil
 	end)
 
+	task.spawn(function()
+		while true do
+			task.wait(AUTO_SAVE_INTERVAL)
+			for _, player in Players:GetPlayers() do
+				local data = dataByPlayer[player]
+				if data and data.Loaded and data.Dirty then
+					task.spawn(savePlayerDataNow, player)
+				end
+			end
+		end
+	end)
+
 	game:BindToClose(function()
+		local remaining = 0
 		for _, player in Players:GetPlayers() do
-			savePlayerDataNow(player)
+			local data = dataByPlayer[player]
+			if data and data.Loaded and data.Dirty then
+				remaining += 1
+				task.spawn(function()
+					savePlayerDataNow(player)
+					remaining -= 1
+				end)
+			end
+		end
+		local deadline = os.clock() + 5.0
+		while remaining > 0 and os.clock() < deadline do
+			task.wait(0.1)
 		end
 	end)
 end

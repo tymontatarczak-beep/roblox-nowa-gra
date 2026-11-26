@@ -227,6 +227,21 @@ function UISounds.PlayBuy()
 	end)
 end
 
+-- Juicy celebratory cash-cascade chime when collecting Offline Cash mountain
+function UISounds.PlayCashCollect()
+	playOneShot(SOUND_SOFT_POP, 0.38, 1.45, 0.02, 0.5)
+	playOneShot(SOUND_PING, 0.40, 1.18, 0.02, 0.85)
+	task.delay(0.065, function()
+		playOneShot(SOUND_PING, 0.38, 1.48, 0.02, 0.85)
+	end)
+	task.delay(0.13, function()
+		playOneShot(SOUND_PING, 0.36, 1.82, 0.02, 0.9)
+	end)
+	task.delay(0.20, function()
+		playOneShot(SOUND_PING, 0.32, 2.24, 0.02, 1.0)
+	end)
+end
+
 -- Short low buzz when player cannot afford an item or action is rejected
 function UISounds.PlayError()
 	playOneShot(SOUND_PING, 0.30, 0.52, 0.03, 0.6)

@@ -47,6 +47,7 @@ local SAFE_ZONE_POLL_INTERVAL = 0.2
 local CoreInventory = {}
 
 local inventories: { [Player]: { CoreItem } } = {}
+local lastSnapshotByUserId: { [number]: { CoreItem } } = {}
 local lastFullNotice: { [Player]: number } = {}
 local nextItemSeq = 0
 local initialized = false
@@ -122,6 +123,53 @@ end
 
 function CoreInventory.GetAll(player: Player): { CoreItem }
 	return cloneList(getOrCreateList(player))
+end
+
+-- Race-safe snapshot for DataStore persistence (works even if PlayerRemoving already ran here first).
+function CoreInventory.GetAllForSave(player: Player): { CoreItem }
+	local live = inventories[player]
+	if live then
+		return cloneList(live)
+	end
+	local cached = lastSnapshotByUserId[player.UserId]
+	if cached then
+		return cloneList(cached)
+	end
+	return {}
+end
+
+-- Restores persisted Cores and Goobers into the player's inventory on join.
+function CoreInventory.RestoreLoadedItems(player: Player, items: { CoreItem })
+	if not player.Parent then
+		return
+	end
+	local list = getOrCreateList(player)
+	local existingIds: { [string]: boolean } = {}
+	for _, existing in list do
+		existingIds[existing.Id] = true
+	end
+
+	for _, raw in items do
+		local id = raw.Id
+		if type(id) ~= "string" or id == "" or existingIds[id] then
+			nextItemSeq += 1
+			id = (if raw.ItemKind == "Goober" then "goober_" else "core_") .. tostring(nextItemSeq)
+		end
+		existingIds[id] = true
+		table.insert(list, {
+			Id = id,
+			ItemKind = raw.ItemKind,
+			ZoneIndex = raw.ZoneIndex,
+			MeteorId = raw.MeteorId,
+			MeteorType = raw.MeteorType,
+			Rarity = raw.Rarity,
+			SizeLevel = ZoneConfig.ClampSize(raw.SizeLevel),
+			Name = raw.Name,
+			CashPerSec = raw.CashPerSec,
+		})
+	end
+
+	CoreInventory.Sync(player)
 end
 
 function CoreInventory.GetCount(player: Player): number
@@ -418,11 +466,22 @@ function CoreInventory.Init()
 	local requestInventoryRemote = Remotes.Get("RequestInventory")
 
 	Players.PlayerAdded:Connect(function(player: Player)
+		lastSnapshotByUserId[player.UserId] = nil
 		getOrCreateList(player)
 		CoreInventory.Sync(player)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
+		local uid = player.UserId
+		local live = inventories[player]
+		if live then
+			lastSnapshotByUserId[uid] = cloneList(live)
+			task.delay(15, function()
+				if not Players:GetPlayerByUserId(uid) then
+					lastSnapshotByUserId[uid] = nil
+				end
+			end)
+		end
 		inventories[player] = nil
 		lastFullNotice[player] = nil
 	end)

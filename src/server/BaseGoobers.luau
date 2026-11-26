@@ -67,6 +67,8 @@ local BaseGoobers = {}
 local rng = Random.new()
 local plotBoundsByModel: { [Model]: PlotBounds } = {}
 local activeEntries: { [Model]: ActiveGooberEntry } = {}
+local lastActiveByUserId: { [number]: { CoreInventory.CoreItem } } = {}
+local leavingByUserId: { [number]: boolean } = {}
 local lastNoticeByPlayer: { [Player]: number } = {}
 local lastEquipBestByPlayer: { [Player]: number } = {}
 local cashRemainderByPlayer: { [Player]: number } = {}
@@ -760,6 +762,82 @@ local function handleEquipBest(player: Player)
 	end
 end
 
+local function collectActiveItemsForUserId(userId: number): { CoreInventory.CoreItem }
+	local items: { CoreInventory.CoreItem } = {}
+	for model, entry in activeEntries do
+		if entry.OwnerUserId == userId and model.Parent then
+			table.insert(items, {
+				Id = entry.Item.Id,
+				ItemKind = "Goober",
+				ZoneIndex = entry.Item.ZoneIndex,
+				MeteorId = entry.Item.MeteorId,
+				MeteorType = entry.Item.MeteorType,
+				Rarity = entry.Item.Rarity,
+				SizeLevel = entry.Item.SizeLevel,
+				Name = entry.Item.Name,
+				CashPerSec = entry.Item.CashPerSec,
+			})
+		end
+	end
+	return items
+end
+
+-- Race-safe snapshot of active Gobblers for DataStore persistence.
+function BaseGoobers.GetActiveItemsForSave(player: Player): { CoreInventory.CoreItem }
+	local uid = player.UserId
+	if leavingByUserId[uid] then
+		return lastActiveByUserId[uid] or {}
+	end
+	return collectActiveItemsForUserId(uid)
+end
+
+-- Restores saved active Gobblers onto the player's plot on join (overflow falls back to inventory).
+function BaseGoobers.RestoreActiveItems(player: Player, items: { CoreInventory.CoreItem })
+	if #items == 0 or not player.Parent then
+		return
+	end
+	task.spawn(function()
+		local deadline = os.clock() + 15
+		while player.Parent and not leavingByUserId[player.UserId] and os.clock() < deadline do
+			local plot = getPlayerPlot(player)
+			local bounds = plot and computePlotBounds(plot, true)
+			if plot and bounds then
+				local rawBaseLevel = player:GetAttribute("BaseLevel")
+				local baseLevel = if type(rawBaseLevel) == "number" then rawBaseLevel else 1
+				local maxGobblers = BaseUpgradeConfig.GetMaxGobblers(baseLevel)
+
+				local activeFolder = getOrCreateActiveFolder(plot)
+				local currentCount = 0
+				for _, child in activeFolder:GetChildren() do
+					if child:IsA("Model") then
+						currentCount += 1
+					end
+				end
+
+				for _, item in items do
+					if not player.Parent or leavingByUserId[player.UserId] then
+						return
+					end
+					if currentCount < maxGobblers then
+						local spawned = spawnGooberInPlot(player, plot, bounds, item, nil, nil)
+						if spawned then
+							currentCount += 1
+						else
+							CoreInventory.RestoreLoadedItems(player, { item })
+						end
+					else
+						CoreInventory.RestoreLoadedItems(player, { item })
+					end
+				end
+
+				recalculatePlayerCashPerSec(player)
+				return
+			end
+			task.wait(0.15)
+		end
+	end)
+end
+
 -- Switches all Goobers currently standing in the given plot into "Celebrate" state.
 function BaseGoobers.CelebratePlot(plot: Model?, padPos: Vector3, durationOverride: number?)
 	if not plot then
@@ -870,15 +948,28 @@ function BaseGoobers.Init()
 	equipBestRemote.OnServerEvent:Connect(handleEquipBest)
 
 	Players.PlayerAdded:Connect(function(player: Player)
+		leavingByUserId[player.UserId] = nil
+		lastActiveByUserId[player.UserId] = nil
 		player:SetAttribute("CashPerSec", 0)
 	end)
 	for _, player in Players:GetPlayers() do
+		leavingByUserId[player.UserId] = nil
 		if player:GetAttribute("CashPerSec") == nil then
 			player:SetAttribute("CashPerSec", 0)
 		end
 	end
 
 	Players.PlayerRemoving:Connect(function(player: Player)
+		local uid = player.UserId
+		leavingByUserId[uid] = true
+		lastActiveByUserId[uid] = collectActiveItemsForUserId(uid)
+		task.delay(15, function()
+			if not Players:GetPlayerByUserId(uid) then
+				lastActiveByUserId[uid] = nil
+				leavingByUserId[uid] = nil
+			end
+		end)
+
 		lastNoticeByPlayer[player] = nil
 		lastEquipBestByPlayer[player] = nil
 		cashRemainderByPlayer[player] = nil

@@ -51,6 +51,7 @@ do
 end
 
 local states: { [Player]: PlayerTutorialState } = {}
+local pendingCompletionSave: { [number]: boolean } = {}
 local initialized = false
 
 local stateSyncRemote: RemoteEvent? = nil
@@ -518,16 +519,25 @@ local function handleMineStart(player: Player)
 	end)
 end
 
-local function saveCompletion(player: Player)
-	if not tutorialStore then
+local function saveCompletionByUserId(userId: number)
+	if userId <= 0 or not tutorialStore then
+		pendingCompletionSave[userId] = nil
 		return
 	end
-	pcall(function()
-		(tutorialStore :: DataStore):SetAsync(getStoreKey(player.UserId), {
+	local ok = pcall(function()
+		(tutorialStore :: DataStore):SetAsync(getStoreKey(userId), {
 			Completed = true,
 			CompletedAt = os.time(),
 		})
 	end)
+	if ok then
+		pendingCompletionSave[userId] = nil
+	end
+end
+
+local function saveCompletion(player: Player)
+	pendingCompletionSave[player.UserId] = true
+	saveCompletionByUserId(player.UserId)
 end
 
 -- Called by Incubator when a player hatches any Orb
@@ -690,7 +700,37 @@ function TutorialService.Init()
 		task.spawn(setupPlayer, player)
 	end
 
-	Players.PlayerRemoving:Connect(cleanupPlayer)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		local uid = player.UserId
+		local st = states[player]
+		if st and st.Completed and pendingCompletionSave[uid] then
+			saveCompletionByUserId(uid)
+		end
+		cleanupPlayer(player)
+	end)
+
+	game:BindToClose(function()
+		local userIds: { number } = {}
+		for uid, needsSave in pendingCompletionSave do
+			if needsSave then
+				table.insert(userIds, uid)
+			end
+		end
+		if #userIds == 0 then
+			return
+		end
+		local remaining = #userIds
+		for _, uid in userIds do
+			task.spawn(function()
+				saveCompletionByUserId(uid)
+				remaining -= 1
+			end)
+		end
+		local deadline = os.clock() + 5.0
+		while remaining > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
 end
 
 return TutorialService

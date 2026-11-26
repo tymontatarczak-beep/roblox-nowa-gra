@@ -20,7 +20,8 @@ local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local Remotes = require(script.Parent.Remotes)
 
-local DATASTORE_NAME = "RobuxShop_v1"
+local DATASTORE_NAME = "RobuxShop_ReleaseTest1"
+local AUTO_SAVE_INTERVAL = 75
 local MAX_SAVED_RECEIPTS = 100
 
 type PlayerShopData = {
@@ -585,9 +586,34 @@ function ShopService.Init()
 		saveScheduled[player] = nil
 	end)
 
+	task.spawn(function()
+		while true do
+			task.wait(AUTO_SAVE_INTERVAL)
+			for _, player in Players:GetPlayers() do
+				local data = dataByPlayer[player]
+				if data and data.Loaded and data.Dirty then
+					task.spawn(savePlayerData, player)
+				end
+			end
+		end
+	end)
+
 	game:BindToClose(function()
-		for _, player in Players:GetPlayers() do
-			savePlayerData(player)
+		local players = Players:GetPlayers()
+		local remaining = 0
+		for _, player in players do
+			local data = dataByPlayer[player]
+			if data and data.Loaded and data.Dirty then
+				remaining += 1
+				task.spawn(function()
+					savePlayerData(player)
+					remaining -= 1
+				end)
+			end
+		end
+		local deadline = os.clock() + 5.0
+		while remaining > 0 and os.clock() < deadline do
+			task.wait(0.1)
 		end
 	end)
 end
