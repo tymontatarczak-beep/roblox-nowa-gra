@@ -51,10 +51,15 @@ local function addStroke(parent: Instance, thickness: number, color: Color3?, tr
 end
 
 local function playSafeSound(soundId: string, volume: number, speed: number, maxDuration: number?)
+	local UISounds = require(script.Parent.UISounds)
+	local scale = UISounds.GetVolumeScale()
+	if scale <= 0.001 then
+		return
+	end
 	pcall(function()
 		local sound = Instance.new("Sound")
 		sound.SoundId = soundId
-		sound.Volume = volume
+		sound.Volume = volume * scale
 		sound.PlaybackSpeed = speed
 		sound.Parent = SoundService
 		sound:Play()

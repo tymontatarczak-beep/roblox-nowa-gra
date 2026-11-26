@@ -12,8 +12,20 @@ local SOUND_ROCK_THUD = "rbxasset://sounds/action_jump_land.mp3"
 
 local HOVER_COOLDOWN = 0.045
 local lastHoverAt = 0
+local sfxVolumeScale = 1.0
 
 local soundFolder: Folder? = nil
+
+function UISounds.SetVolumeScale(scale: number)
+	if type(scale) ~= "number" or scale ~= scale then
+		return
+	end
+	sfxVolumeScale = math.clamp(scale, 0, 1)
+end
+
+function UISounds.GetVolumeScale(): number
+	return sfxVolumeScale
+end
 
 local function getSoundFolder(): Folder
 	if soundFolder and soundFolder.Parent then
@@ -39,10 +51,13 @@ local function jitter(basePitch: number, spread: number): number
 end
 
 local function playOneShot(soundId: string, volume: number, basePitch: number, pitchSpread: number?, maxLifetime: number?)
+	if sfxVolumeScale <= 0.001 then
+		return
+	end
 	pcall(function()
 		local sound = Instance.new("Sound")
 		sound.SoundId = soundId
-		sound.Volume = volume
+		sound.Volume = volume * sfxVolumeScale
 		sound.PlaybackSpeed = jitter(basePitch, pitchSpread or 0.04)
 		sound.Parent = getSoundFolder()
 		sound:Play()

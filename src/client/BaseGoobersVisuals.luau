@@ -83,6 +83,10 @@ type GooberVisual = {
 	BeetleHorn: LocalPartAnim?,
 	VolcanoTail: LocalPartAnim?,
 	MagmaPulseParts: { { Part: BasePart, BaseColor: Color3 } },
+	IsHidden: boolean,
+	SavedPartShadows: { [BasePart]: boolean },
+	SavedDecalTransp: { [Decal]: number },
+	SavedEnabled: { [Instance]: boolean },
 	Connections: { RBXScriptConnection },
 }
 
@@ -92,6 +96,92 @@ local visuals: { [Model]: GooberVisual } = {}
 local watchedPlots: { [Model]: boolean } = {}
 local fxFolder: Folder
 local initialized = false
+local viewOthersGobblers = true
+local viewOwnGobblers = true
+
+local function setGooberLocalVisibility(vis: GooberVisual, visible: boolean)
+	local shouldHide = not visible
+	if vis.IsHidden == shouldHide then
+		return
+	end
+	vis.IsHidden = shouldHide
+
+	if shouldHide then
+		table.clear(vis.SavedPartShadows)
+		table.clear(vis.SavedDecalTransp)
+		table.clear(vis.SavedEnabled)
+
+		for _, desc in vis.Model:GetDescendants() do
+			if desc:IsA("BasePart") then
+				desc.LocalTransparencyModifier = 1
+				vis.SavedPartShadows[desc] = desc.CastShadow
+				desc.CastShadow = false
+			elseif desc:IsA("Decal") or desc:IsA("Texture") then
+				vis.SavedDecalTransp[desc :: Decal] = desc.Transparency
+				desc.Transparency = 1
+			elseif
+				desc:IsA("BillboardGui")
+				or desc:IsA("SurfaceGui")
+				or desc:IsA("ParticleEmitter")
+				or desc:IsA("Beam")
+				or desc:IsA("Trail")
+				or desc:IsA("Light")
+				or desc:IsA("Highlight")
+			then
+				local anyDesc = desc :: any
+				vis.SavedEnabled[desc] = anyDesc.Enabled
+				anyDesc.Enabled = false
+			end
+		end
+	else
+		for _, desc in vis.Model:GetDescendants() do
+			if desc:IsA("BasePart") then
+				desc.LocalTransparencyModifier = 0
+				local savedShadow = vis.SavedPartShadows[desc]
+				if savedShadow ~= nil then
+					desc.CastShadow = savedShadow
+				end
+			elseif desc:IsA("Decal") or desc:IsA("Texture") then
+				local savedT = vis.SavedDecalTransp[desc :: Decal]
+				if savedT ~= nil then
+					desc.Transparency = savedT
+				end
+			elseif
+				desc:IsA("BillboardGui")
+				or desc:IsA("SurfaceGui")
+				or desc:IsA("ParticleEmitter")
+				or desc:IsA("Beam")
+				or desc:IsA("Trail")
+				or desc:IsA("Light")
+				or desc:IsA("Highlight")
+			then
+				local savedE = vis.SavedEnabled[desc]
+				if savedE ~= nil then
+					(desc :: any).Enabled = savedE
+				end
+			end
+		end
+		table.clear(vis.SavedPartShadows)
+		table.clear(vis.SavedDecalTransp)
+		table.clear(vis.SavedEnabled)
+	end
+end
+
+local function refreshGooberVisibility(vis: GooberVisual)
+	local isMine = vis.OwnerUserId == localPlayer.UserId
+	local shouldShow = if isMine then viewOwnGobblers else viewOthersGobblers
+	setGooberLocalVisibility(vis, shouldShow)
+end
+
+function BaseGoobersVisuals.SetVisibility(viewOthers: boolean, viewYours: boolean)
+	viewOthersGobblers = viewOthers
+	viewOwnGobblers = viewYours
+	for _, vis in visuals do
+		if vis.Model.Parent then
+			refreshGooberVisibility(vis)
+		end
+	end
+end
 
 local function yawToward(dx: number, dz: number, fallback: number): number
 	if dx * dx + dz * dz < 1e-6 then
@@ -231,8 +321,11 @@ local function createCelebrateSparks(primary: BasePart): ParticleEmitter
 end
 
 local function triggerCelebrateFX(vis: GooberVisual)
+	if vis.IsHidden then
+		return
+	end
 	local function popOnce()
-		if not vis.Model.Parent or not vis.Primary.Parent then
+		if vis.IsHidden or not vis.Model.Parent or not vis.Primary.Parent then
 			return
 		end
 		if vis.SparkEmitter and vis.SparkEmitter.Parent then
@@ -489,6 +582,10 @@ local function registerGoober(model: Instance)
 		BeetleHorn = beetleHorn,
 		VolcanoTail = volcanoTail,
 		MagmaPulseParts = magmaPulseParts,
+		IsHidden = false,
+		SavedPartShadows = {},
+		SavedDecalTransp = {},
+		SavedEnabled = {},
 		Connections = conns,
 	}
 
@@ -497,6 +594,7 @@ local function registerGoober(model: Instance)
 		model:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
 			local v = model:GetAttribute("OwnerUserId")
 			vis.OwnerUserId = if type(v) == "number" then v else 0
+			refreshGooberVisibility(vis)
 		end)
 	)
 	table.insert(
@@ -516,6 +614,7 @@ local function registerGoober(model: Instance)
 	)
 
 	visuals[model] = vis
+	refreshGooberVisibility(vis)
 end
 
 local function watchActiveFolder(folder: Instance)
@@ -785,6 +884,10 @@ function BaseGoobersVisuals.Init()
 		for model, vis in visuals do
 			if not model.Parent or not vis.Primary.Parent then
 				unregisterGoober(model)
+				continue
+			end
+
+			if vis.IsHidden then
 				continue
 			end
 
