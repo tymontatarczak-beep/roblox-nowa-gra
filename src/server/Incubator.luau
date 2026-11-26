@@ -17,10 +17,13 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
+local ShopConfig = require(Shared:WaitForChild("ShopConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local HeldItem = require(script.Parent.HeldItem)
 local BaseGoobers = require(script.Parent.BaseGoobers)
 local Remotes = require(script.Parent.Remotes)
+
+local magicRng = Random.new()
 
 local MAX_INCUBATING_ORBS = MeteorConfig.MAX_INCUBATING_ORBS or 15
 local PLOT_EDGE_MARGIN = 2.2
@@ -231,15 +234,19 @@ local function createOrbInstance(
 	anchor.CastShadow = false
 	anchor.Parent = orbModel
 
+	local isInstant = duration <= 0
+	local isMagicOrb = core.MeteorType == "MagicOrb"
+
 	local hatchPrompt = Instance.new("ProximityPrompt")
 	hatchPrompt.Name = "HatchPrompt"
-	hatchPrompt.ActionText = "Hatch"
-	hatchPrompt.ObjectText = core.Rarity .. " Orb"
+	hatchPrompt.ActionText = "Hatch!"
+	hatchPrompt.ObjectText = if isMagicOrb then "Magic Orb" else (core.Rarity .. " Orb")
+	hatchPrompt.Style = Enum.ProximityPromptStyle.Custom
 	hatchPrompt.KeyboardKeyCode = Enum.KeyCode.E
 	hatchPrompt.HoldDuration = 0
 	hatchPrompt.MaxActivationDistance = 10
 	hatchPrompt.RequiresLineOfSight = false
-	hatchPrompt.Enabled = false
+	hatchPrompt.Enabled = isInstant
 	hatchPrompt.Parent = anchor
 
 	orbModel.PrimaryPart = anchor
@@ -252,10 +259,10 @@ local function createOrbInstance(
 	orbModel:SetAttribute("CoreSizeLevel", core.SizeLevel)
 	orbModel:SetAttribute("StartTime", startTime)
 	orbModel:SetAttribute("Duration", duration)
-	orbModel:SetAttribute("RemainingTime", duration)
+	orbModel:SetAttribute("RemainingTime", if isInstant then 0 else duration)
 	orbModel:SetAttribute("IncubationToken", token)
 	orbModel:SetAttribute("FloorTopY", floorTopY)
-	orbModel:SetAttribute("State", "Incubating")
+	orbModel:SetAttribute("State", if isInstant then "Ready" else "Incubating")
 
 	orbModel.Parent = orbsFolder
 	return orbModel, anchor
@@ -333,7 +340,16 @@ local function handlePlaceOrb(player: Player, orbId: any, worldPos: any, noticeR
 	HeldItem.ClearIfHolding(player, orbId)
 
 	local floorTopY = base.Position.Y + base.Size.Y * 0.5
-	local duration = MeteorConfig.CalculateIncubationTime(chosenCore.ZoneIndex, chosenCore.Rarity, chosenCore.SizeLevel)
+	local isMagicOrb = chosenCore.MeteorType == "MagicOrb"
+	-- Magic Orb has 0s cooldown: immediately ready to hatch upon placement!
+	-- Regular Orbs hatch 2x faster for owners of the "2x Faster Orbs" Gamepass.
+	local baseDuration = if isMagicOrb
+		then 0
+		else MeteorConfig.CalculateIncubationTime(chosenCore.ZoneIndex, chosenCore.Rarity, chosenCore.SizeLevel)
+	local ownsFasterOrbs = player:GetAttribute("OwnsFasterOrbs") == true
+	local duration = if baseDuration > 0 and ownsFasterOrbs
+		then math.max(1, math.ceil(baseDuration * 0.5))
+		else baseDuration
 	local startTime = workspace:GetServerTimeNow()
 	nextPlacementToken += 1
 
@@ -348,14 +364,19 @@ local function handlePlaceOrb(player: Player, orbId: any, worldPos: any, noticeR
 		startTime,
 		nextPlacementToken
 	)
+	if ownsFasterOrbs and baseDuration > 0 then
+		orbModel:SetAttribute("FasterOrbsApplied", true)
+	end
 
-	activeOrbs[orbModel] = {
-		Orb = orbModel,
-		Anchor = anchor,
-		Remaining = duration,
-		Duration = duration,
-		LastSyncTime = os.clock(),
-	}
+	if duration > 0 then
+		activeOrbs[orbModel] = {
+			Orb = orbModel,
+			Anchor = anchor,
+			Remaining = duration,
+			Duration = duration,
+			LastSyncTime = os.clock(),
+		}
+	end
 end
 
 local function validateHatchPrompt(prompt: ProximityPrompt, player: Player): (BasePart?, Model?, Model?)
@@ -394,12 +415,14 @@ local function validateHatchPrompt(prompt: ProximityPrompt, player: Player): (Ba
 	return anchor, orb, plot
 end
 
-local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, noticeRemote: RemoteEvent, hatchAnimRemote: RemoteEvent)
-	local anchor, orb, plot = validateHatchPrompt(prompt, player)
-	if not (anchor and orb and plot) then
-		return
-	end
-
+local function executeHatch(
+	player: Player,
+	anchor: BasePart,
+	orb: Model,
+	plot: Model,
+	noticeRemote: RemoteEvent,
+	hatchAnimRemote: RemoteEvent
+)
 	if orb:GetAttribute("State") ~= "Ready" then
 		return
 	end
@@ -418,6 +441,18 @@ local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, not
 	local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 	local orbPos = anchor.Position
 	local floorTopY = if type(rawFloorTopY) == "number" then rawFloorTopY else orbPos.Y
+
+	local orbVisualType: string? = nil
+	if meteorType == "MagicOrb" then
+		-- Roll one of the 6 exclusive Magic Orb Gobblers on hatch
+		local rolledPet = ShopConfig.RollMagicOrbPet(magicRng)
+		zoneIndex = rolledPet.ZoneIndex
+		meteorId = rolledPet.MeteorId
+		meteorType = rolledPet.Key
+		rarity = rolledPet.Rarity
+		sizeLevel = math.max(ShopConfig.MagicOrb.MinSizeRoll, sizeLevel)
+		orbVisualType = "MagicOrb"
+	end
 
 	local addedGoober, err = CoreInventory.AddGoober(player, zoneIndex, meteorId, sizeLevel, meteorType, rarity, true)
 	if not addedGoober then
@@ -444,8 +479,68 @@ local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, not
 		addedGoober.Name or "Goober",
 		addedGoober.CashPerSec or 1,
 		sizeLevel,
-		addedGoober.Id
+		addedGoober.Id,
+		orbVisualType
 	)
+end
+
+local function handleHatchTriggered(prompt: ProximityPrompt, player: Player, noticeRemote: RemoteEvent, hatchAnimRemote: RemoteEvent)
+	local anchor, orb, plot = validateHatchPrompt(prompt, player)
+	if not (anchor and orb and plot) then
+		return
+	end
+	executeHatch(player, anchor, orb, plot, noticeRemote, hatchAnimRemote)
+end
+
+local function handleHatchOrbRequest(player: Player, orbInst: any, noticeRemote: RemoteEvent, hatchAnimRemote: RemoteEvent)
+	if typeof(orbInst) ~= "Instance" or not orbInst:IsA("Model") then
+		return
+	end
+	local orb = orbInst :: Model
+	local orbsFolder = orb.Parent
+	local plot = orbsFolder and orbsFolder.Parent
+	local anchor = orb.PrimaryPart or orb:FindFirstChild("OrbAnchor")
+	if not (
+		anchor
+		and anchor:IsA("BasePart")
+		and orbsFolder
+		and orbsFolder.Name == "IncubatingOrbs"
+		and plot
+		and plot:IsA("Model")
+	) then
+		return
+	end
+
+	if plot:GetAttribute("OwnerUserId") ~= player.UserId or orb:GetAttribute("OwnerUserId") ~= player.UserId then
+		return
+	end
+
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (hrp and hrp:IsA("BasePart") and humanoid and humanoid.Health > 0) then
+		return
+	end
+	if (hrp.Position - anchor.Position).Magnitude > MAX_HATCH_DIST then
+		return
+	end
+
+	executeHatch(player, anchor, orb, plot, noticeRemote, hatchAnimRemote)
+end
+
+local function applyFasterOrbsToActive(player: Player)
+	if player:GetAttribute("OwnsFasterOrbs") ~= true then
+		return
+	end
+	for orb, state in activeOrbs do
+		if orb.Parent and orb:GetAttribute("OwnerUserId") == player.UserId and orb:GetAttribute("FasterOrbsApplied") ~= true then
+			orb:SetAttribute("FasterOrbsApplied", true)
+			state.Duration = math.max(1, math.ceil(state.Duration * 0.5))
+			state.Remaining = math.max(0, state.Remaining * 0.5)
+			orb:SetAttribute("Duration", state.Duration)
+			orb:SetAttribute("RemainingTime", state.Remaining)
+		end
+	end
 end
 
 function Incubator.Init()
@@ -455,6 +550,7 @@ function Incubator.Init()
 	initialized = true
 
 	local placeOrbRemote = Remotes.Get("PlaceOrb")
+	local hatchOrbRemote = Remotes.Get("HatchOrb")
 	local noticeRemote = Remotes.Get("Notice")
 	local hatchAnimRemote = Remotes.Get("PlayHatchAnimation")
 
@@ -462,11 +558,25 @@ function Incubator.Init()
 		handlePlaceOrb(player, orbId, worldPos, noticeRemote)
 	end)
 
+	hatchOrbRemote.OnServerEvent:Connect(function(player: Player, orbInst: any)
+		handleHatchOrbRequest(player, orbInst, noticeRemote, hatchAnimRemote)
+	end)
+
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
 		if prompt.Name == "HatchPrompt" then
 			handleHatchTriggered(prompt, player, noticeRemote, hatchAnimRemote)
 		end
 	end)
+
+	local function hookPlayerFasterOrbs(player: Player)
+		player:GetAttributeChangedSignal("OwnsFasterOrbs"):Connect(function()
+			applyFasterOrbsToActive(player)
+		end)
+	end
+	Players.PlayerAdded:Connect(hookPlayerFasterOrbs)
+	for _, player in Players:GetPlayers() do
+		hookPlayerFasterOrbs(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastNoticeByPlayer[player] = nil

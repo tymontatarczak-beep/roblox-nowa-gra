@@ -103,6 +103,27 @@ local DEFINITIONS: { [string]: GooberDef } = {
 	GalaxyGolem = { MeteorType = "GalaxyGolem", DisplayName = "Galaxy Golem", Rarity = "Cosmic", CashMult = 1.0 },
 	SupernovaPhoenix = { MeteorType = "SupernovaPhoenix", DisplayName = "Supernova Phoenix", Rarity = "Secret", CashMult = 1.0 },
 	CelestialDragon = { MeteorType = "CelestialDragon", DisplayName = "Celestial Dragon", Rarity = "Eternal", CashMult = 1.0 },
+
+	-- Exclusive Robux Shop: Magic Orb Gobblers (Princess / Fantasy theme, balanced around Zone 3 $/s)
+	MagicFairy = { MeteorType = "MagicFairy", DisplayName = "Magic Fairy", Rarity = "Rare", CashMult = 1.0 },
+	MagicPixie = { MeteorType = "MagicPixie", DisplayName = "Magic Pixie", Rarity = "Rare", CashMult = 1.35 },
+	MagicUnicorn = { MeteorType = "MagicUnicorn", DisplayName = "Magic Unicorn", Rarity = "Epic", CashMult = 1.0 },
+	MagicWizard = { MeteorType = "MagicWizard", DisplayName = "Magic Wizard", Rarity = "Epic", CashMult = 1.35 },
+	MagicPrincess = { MeteorType = "MagicPrincess", DisplayName = "Magic Princess", Rarity = "Legendary", CashMult = 1.15 },
+	MagicQueen = { MeteorType = "MagicQueen", DisplayName = "Magic Queen", Rarity = "Mythic", CashMult = 1.30 },
+
+	-- Legacy Magic/Royal* aliases (backward compatibility)
+	MagicJester = { MeteorType = "MagicFairy", DisplayName = "Magic Fairy", Rarity = "Rare", CashMult = 1.0 },
+	MagicKnight = { MeteorType = "MagicPixie", DisplayName = "Magic Pixie", Rarity = "Rare", CashMult = 1.35 },
+	MagicPaladin = { MeteorType = "MagicUnicorn", DisplayName = "Magic Unicorn", Rarity = "Epic", CashMult = 1.0 },
+	MagicEmpress = { MeteorType = "MagicPrincess", DisplayName = "Magic Princess", Rarity = "Legendary", CashMult = 1.15 },
+	MagicLion = { MeteorType = "MagicQueen", DisplayName = "Magic Queen", Rarity = "Mythic", CashMult = 1.30 },
+	RoyalJester = { MeteorType = "MagicFairy", DisplayName = "Magic Fairy", Rarity = "Rare", CashMult = 1.0 },
+	RoyalKnight = { MeteorType = "MagicPixie", DisplayName = "Magic Pixie", Rarity = "Rare", CashMult = 1.35 },
+	RoyalPaladin = { MeteorType = "MagicUnicorn", DisplayName = "Magic Unicorn", Rarity = "Epic", CashMult = 1.0 },
+	RoyalWizard = { MeteorType = "MagicWizard", DisplayName = "Magic Wizard", Rarity = "Epic", CashMult = 1.35 },
+	RoyalEmpress = { MeteorType = "MagicPrincess", DisplayName = "Magic Princess", Rarity = "Legendary", CashMult = 1.15 },
+	RoyalLion = { MeteorType = "MagicQueen", DisplayName = "Magic Queen", Rarity = "Mythic", CashMult = 1.30 },
 }
 
 -- Extra per-Gobbler multipliers for legacy/future zones not in DEFINITIONS (e.g. Zone 5 Void)
@@ -3234,6 +3255,341 @@ gooberBuilders.CelestialDragon = function(model, s, withEffects)
 	end
 	return body
 end
+
+-- ============================================================================
+-- 6 EXCLUSIVE MAGIC ORB GOOBER BUILDERS (Princess / Fantasy Theme)
+-- ============================================================================
+
+-- 1. MagicFairy (Rare, 40%): cute pastel fairy with glowing neon wings & starry magic wand
+gooberBuilders.MagicFairy = function(model, s, withEffects)
+	local bodyPink = rgb(255, 198, 232)
+	local dressLav = rgb(214, 148, 255)
+	local wingGlow = rgb(148, 242, 255)
+	local wingPink = rgb(255, 138, 224)
+	local wandGold = rgb(255, 224, 72)
+
+	local body = makePart(model, BALL, Vector3.new(1.36 * s, 1.3 * s, 1.3 * s), CFrame.new(0, 0.04 * s, 0), bodyPink, M.SmoothPlastic)
+	-- Cute petal skirt
+	makePart(model, CYL, Vector3.new(0.28 * s, 1.48 * s, 1.48 * s), CFrame.new(0, -0.28 * s, 0) * A(0, 0, math.pi * 0.5), dressLav, M.SmoothPlastic)
+	addLittleFeet(model, s, dressLav, -0.58, 0.32)
+	addCuteFace(model, s, -0.63, 0.12, 0.26, rgb(255, 118, 186))
+
+	-- Little pastel flower crown on head
+	for i = -1, 1 do
+		local col = if i == 0 then wandGold else wingPink
+		makePart(model, BALL, Vector3.one * (0.24 * s), CFrame.new(i * 0.24 * s, 0.68 * s, -0.22 * s), col, M.Neon)
+	end
+
+	-- Glowing butterfly fairy wings (Wing_L / Wing_R so they flutter smoothly in BaseGoobersVisuals)
+	for _, side in { -1, 1 } do
+		local wingModel = Instance.new("Model")
+		wingModel.Name = if side < 0 then "Wing_L" else "Wing_R"
+		local wingBase = CFrame.new(side * 0.56 * s, 0.16 * s, 0.32 * s)
+		wingModel.Parent = model
+		local wPivot = makePart(wingModel, BALL, Vector3.one * (0.1 * s), wingBase, wingGlow, M.Neon, 1)
+		wPivot.Name = "WingPivot"
+		wingModel.PrimaryPart = wPivot
+
+		-- Upper glowing fairy wing lobe
+		makePart(wingModel, BALL, Vector3.new(0.76 * s, 0.54 * s, 0.1 * s), wingBase * CFrame.new(side * 0.44 * s, 0.26 * s, 0.14 * s) * A(0, -side * 0.32, side * 0.28), wingGlow, M.Neon, 0.22)
+		-- Lower pastel pink wing lobe
+		makePart(wingModel, BALL, Vector3.new(0.54 * s, 0.4 * s, 0.09 * s), wingBase * CFrame.new(side * 0.34 * s, -0.18 * s, 0.14 * s) * A(0, -side * 0.28, -side * 0.22), wingPink, M.Neon, 0.24)
+	end
+
+	-- Magic star wand held on the right side
+	local wandCf = CFrame.new(0.84 * s, 0.16 * s, -0.24 * s) * A(math.rad(-14), 0, math.rad(-18))
+	makePart(model, CYL, Vector3.new(0.86 * s, 0.09 * s, 0.09 * s), wandCf * A(0, 0, math.pi * 0.5), wandGold, M.SmoothPlastic)
+	makePart(model, BLOCK, Vector3.one * (0.28 * s), wandCf * CFrame.new(0, 0.48 * s, 0) * A(math.rad(45), 0, math.rad(45)), wandGold, M.Neon)
+	makePart(model, BALL, Vector3.one * (0.22 * s), wandCf * CFrame.new(0, 0.48 * s, 0), Color3.new(1, 1, 1), M.Neon)
+
+	if withEffects then
+		addLight(body, wingGlow, 8.5 * s, 1.15)
+		addMinimalistAura(body, "FairyDust", ColorSequence.new(wingGlow, wingPink), 7, true)
+	end
+	return body
+end
+
+-- 2. MagicPixie (Rare, 26%): mischievous forest sprite with neon pointed ears & leafy fairy cap
+gooberBuilders.MagicPixie = function(model, s, withEffects)
+	local mintBody = rgb(126, 242, 168)
+	local forestTunic = rgb(44, 178, 98)
+	local neonEar = rgb(138, 255, 112)
+	local berryGlow = rgb(255, 112, 214)
+
+	local body = makePart(model, BALL, Vector3.new(1.38 * s, 1.32 * s, 1.32 * s), CFrame.new(0, 0.04 * s, 0), mintBody, M.SmoothPlastic)
+	-- Forest tunic belt
+	makePart(model, CYL, Vector3.new(0.32 * s, 1.46 * s, 1.46 * s), CFrame.new(0, -0.26 * s, 0) * A(0, 0, math.pi * 0.5), forestTunic, M.SmoothPlastic)
+	addLittleFeet(model, s, forestTunic, -0.58, 0.34)
+	addCuteFace(model, s, -0.64, 0.12, 0.27, rgb(255, 152, 198))
+
+	-- Prominent glowing neon pointed pixie ears
+	for _, side in { -1, 1 } do
+		makeWedge(
+			model,
+			Vector3.new(0.22 * s, 0.24 * s, 0.68 * s),
+			CFrame.new(side * 0.78 * s, 0.26 * s, -0.06 * s) * A(math.rad(14), side * math.rad(72), -side * math.rad(18)),
+			neonEar,
+			M.Neon
+		)
+	end
+
+	-- Playful crooked pointed pixie cap + glowing neon berry tip
+	makePart(model, CYL, Vector3.new(0.14 * s, 1.24 * s, 1.24 * s), CFrame.new(0, 0.64 * s, 0) * A(math.rad(-10), 0, math.pi * 0.5 + math.rad(8)), forestTunic, M.SmoothPlastic)
+	makeWedge(model, Vector3.new(0.66 * s, 0.66 * s, 0.96 * s), CFrame.new(0.1 * s, 1.06 * s, 0.14 * s) * A(math.rad(62), 0, math.rad(-14)), forestTunic, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.one * (0.28 * s), CFrame.new(0.26 * s, 1.44 * s, 0.42 * s), berryGlow, M.Neon)
+
+	if withEffects then
+		addLight(body, neonEar, 9 * s, 1.2)
+		addMinimalistAura(body, "PixieSpores", ColorSequence.new(neonEar, berryGlow), 8, true)
+	end
+	return body
+end
+
+-- 3. MagicUnicorn (Epic, 18%): candy marshmallow unicorn with golden Neon horn & rainbow mane
+gooberBuilders.MagicUnicorn = function(model, s, withEffects)
+	local bodyWhite = rgb(252, 246, 255)
+	local bellyBlush = rgb(255, 224, 244)
+	local goldHorn = rgb(255, 218, 56)
+	local hoofGold = rgb(255, 206, 84)
+	local manePalette = {
+		rgb(255, 108, 198),
+		rgb(196, 118, 255),
+		rgb(102, 218, 255),
+		rgb(122, 255, 178),
+		rgb(255, 226, 92),
+	}
+
+	local body = makePart(model, BALL, Vector3.new(1.44 * s, 1.38 * s, 1.44 * s), CFrame.new(0, 0.05 * s, 0), bodyWhite, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.84 * s, 0.58 * s, 0.34 * s), CFrame.new(0, -0.18 * s, -0.58 * s), bellyBlush, M.SmoothPlastic)
+	addLittleFeet(model, s, hoofGold, -0.58, 0.35)
+	addCuteFace(model, s, -0.69, 0.12, 0.28, rgb(255, 148, 206))
+
+	-- Cute pastel unicorn ears
+	for _, side in { -1, 1 } do
+		makeWedge(model, Vector3.new(0.24 * s, 0.34 * s, 0.36 * s), CFrame.new(side * 0.46 * s, 0.68 * s, -0.12 * s) * A(math.rad(76), 0, -side * math.rad(24)), bodyWhite, M.SmoothPlastic)
+		makeWedge(model, Vector3.new(0.14 * s, 0.22 * s, 0.24 * s), CFrame.new(side * 0.46 * s, 0.66 * s, -0.16 * s) * A(math.rad(76), 0, -side * math.rad(24)), rgb(255, 158, 214), M.SmoothPlastic)
+	end
+
+	-- Prominent glowing golden Neon unicorn horn
+	makeWedge(model, Vector3.new(0.22 * s, 0.24 * s, 0.78 * s), CFrame.new(0, 0.88 * s, -0.44 * s) * A(math.rad(58), 0, 0), goldHorn, M.Neon)
+	makePart(model, BALL, Vector3.one * (0.16 * s), CFrame.new(0, 1.18 * s, -0.62 * s), Color3.new(1, 1, 1), M.Neon)
+
+	-- Colorful candy rainbow mane along crest & back
+	for i, col in manePalette do
+		local t = (i - 1) / (#manePalette - 1)
+		local my = 0.72 * s - t * 0.54 * s
+		local mz = -0.14 * s + t * 0.86 * s
+		makePart(model, BALL, Vector3.new(0.42 * s, 0.38 * s, 0.38 * s), CFrame.new(0, my, mz), col, if i % 2 == 1 then M.Neon else M.SmoothPlastic)
+	end
+	-- Rainbow tail puff
+	makePart(model, BALL, Vector3.new(0.42 * s, 0.46 * s, 0.46 * s), CFrame.new(0, -0.1 * s, 0.82 * s), manePalette[1], M.SmoothPlastic)
+	makePart(model, BALL, Vector3.new(0.32 * s, 0.36 * s, 0.36 * s), CFrame.new(0, -0.22 * s, 0.98 * s), manePalette[3], M.Neon)
+
+	if withEffects then
+		addLight(body, goldHorn, 10.5 * s, 1.4)
+		addMinimalistAura(
+			body,
+			"UnicornRainbow",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, manePalette[1]),
+				ColorSequenceKeypoint.new(0.5, goldHorn),
+				ColorSequenceKeypoint.new(1, manePalette[3]),
+			}),
+			9,
+			true
+		)
+	end
+	return body
+end
+
+-- 4. MagicWizard (Epic, 11%): arcane sorcerer in starry pointed hat with glowing magic staff
+gooberBuilders.MagicWizard = function(model, s, withEffects)
+	local robePurple = rgb(94, 42, 186)
+	local furCream = rgb(246, 206, 128)
+	local hatViolet = rgb(66, 28, 148)
+	local magicCyan = rgb(104, 232, 255)
+	local magicPink = rgb(255, 112, 248)
+	local goldStar = rgb(255, 224, 68)
+	local staffWood = rgb(138, 78, 42)
+
+	local body = makePart(model, BALL, Vector3.new(1.42 * s, 1.36 * s, 1.36 * s), CFrame.new(0, 0.04 * s, 0), furCream, M.SmoothPlastic)
+	-- Starry wizard robe collar
+	makePart(model, CYL, Vector3.new(0.46 * s, 1.54 * s, 1.54 * s), CFrame.new(0, -0.26 * s, 0) * A(0, 0, math.pi * 0.5), robePurple, M.SmoothPlastic)
+	addLittleFeet(model, s, robePurple, -0.58, 0.34)
+	addCuteFace(model, s, -0.66, 0.14, 0.27, rgb(255, 156, 224))
+
+	-- Pointed starry wizard hat with glowing gold band & stars
+	makePart(model, CYL, Vector3.new(0.14 * s, 1.82 * s, 1.82 * s), CFrame.new(0, 0.66 * s, 0) * A(math.rad(-8), 0, math.pi * 0.5), hatViolet, M.SmoothPlastic)
+	makePart(model, CYL, Vector3.new(0.16 * s, 1.08 * s, 1.08 * s), CFrame.new(0, 0.78 * s, 0) * A(math.rad(-8), 0, math.pi * 0.5), goldStar, M.Neon)
+	makeWedge(model, Vector3.new(0.84 * s, 0.84 * s, 1.18 * s), CFrame.new(0, 1.26 * s, 0.08 * s) * A(math.rad(78), 0, 0), hatViolet, M.SmoothPlastic)
+	-- Glowing stars on hat
+	makePart(model, BLOCK, Vector3.one * (0.16 * s), CFrame.new(-0.22 * s, 1.12 * s, -0.28 * s) * A(0, 0, math.rad(45)), goldStar, M.Neon)
+	makePart(model, BLOCK, Vector3.one * (0.14 * s), CFrame.new(0.2 * s, 1.34 * s, -0.14 * s) * A(0, 0, math.rad(45)), goldStar, M.Neon)
+
+	-- Tall glowing wizard staff beside the body
+	local staffX = 0.88 * s
+	local staffZ = -0.22 * s
+	makePart(model, CYL, Vector3.new(1.58 * s, 0.12 * s, 0.12 * s), CFrame.new(staffX, 0.14 * s, staffZ) * A(0, 0, math.pi * 0.5), staffWood, M.SmoothPlastic)
+	makePart(model, CYL, Vector3.new(0.14 * s, 0.26 * s, 0.26 * s), CFrame.new(staffX, 0.86 * s, staffZ) * A(0, 0, math.pi * 0.5), goldStar, M.Neon)
+	makePart(model, BALL, Vector3.one * (0.38 * s), CFrame.new(staffX, 1.08 * s, staffZ), magicCyan, M.Neon)
+	makePart(model, BALL, Vector3.one * (0.22 * s), CFrame.new(staffX, 1.08 * s, staffZ), magicPink, M.Neon)
+
+	if withEffects then
+		addLight(body, magicPink, 11 * s, 1.45)
+		addMinimalistAura(body, "WizardArcane", ColorSequence.new(magicCyan, goldStar), 10, true)
+	end
+	return body
+end
+
+-- 5. MagicPrincess (Legendary, 4.5%): royal princess in golden crown, crystal gown & soft pink-gold glow
+gooberBuilders.MagicPrincess = function(model, s, withEffects)
+	local pearlSkin = rgb(255, 240, 248)
+	local gownPink = rgb(255, 134, 206)
+	local gownDeep = rgb(236, 86, 174)
+	local goldCrown = rgb(255, 214, 64)
+	local crystalGlow = rgb(255, 224, 248)
+
+	local body = makePart(model, BALL, Vector3.new(1.44 * s, 1.38 * s, 1.38 * s), CFrame.new(0, 0.06 * s, 0), pearlSkin, M.SmoothPlastic)
+	-- Layered royal ballgown skirt
+	makePart(model, CYL, Vector3.new(0.42 * s, 1.66 * s, 1.66 * s), CFrame.new(0, -0.32 * s, 0) * A(0, 0, math.pi * 0.5), gownPink, M.SmoothPlastic)
+	makePart(model, CYL, Vector3.new(0.16 * s, 1.76 * s, 1.76 * s), CFrame.new(0, -0.48 * s, 0) * A(0, 0, math.pi * 0.5), gownDeep, M.SmoothPlastic)
+	-- Sparkling Neon crystals around the dress
+	for i = 0, 5 do
+		local ang = i * (math.pi * 2 / 6)
+		local cx = math.cos(ang) * 0.84 * s
+		local cz = math.sin(ang) * 0.84 * s
+		makePart(model, BLOCK, Vector3.one * (0.18 * s), CFrame.new(cx, -0.32 * s, cz) * A(math.rad(45), -ang, math.rad(45)), if i % 2 == 0 then crystalGlow else goldCrown, M.Neon)
+	end
+	-- Puffed princess sleeves
+	makePart(model, BALL, Vector3.one * (0.4 * s), CFrame.new(-0.74 * s, -0.02 * s, -0.04 * s), gownPink, M.SmoothPlastic)
+	makePart(model, BALL, Vector3.one * (0.4 * s), CFrame.new(0.74 * s, -0.02 * s, -0.04 * s), gownPink, M.SmoothPlastic)
+
+	addLittleFeet(model, s, goldCrown, -0.6, 0.34)
+	addGlowingEyesFace(model, s, -0.66, 0.14, 0.27, gownPink, Color3.new(1, 1, 1), rgb(255, 168, 224), true)
+
+	-- Golden princess crown with pink & gold gems
+	makePart(model, CYL, Vector3.new(0.24 * s, 0.84 * s, 0.84 * s), CFrame.new(0, 0.78 * s, 0) * A(0, 0, math.pi * 0.5), goldCrown, M.SmoothPlastic, 0, 0.22)
+	makeWedge(model, Vector3.new(0.22 * s, 0.24 * s, 0.52 * s), CFrame.new(0, 1.04 * s, -0.26 * s) * A(math.rad(84), 0, 0), goldCrown, M.Neon)
+	makeWedge(model, Vector3.new(0.18 * s, 0.2 * s, 0.38 * s), CFrame.new(-0.28 * s, 0.96 * s, -0.14 * s) * A(math.rad(78), 0, math.rad(22)), goldCrown, M.Neon)
+	makeWedge(model, Vector3.new(0.18 * s, 0.2 * s, 0.38 * s), CFrame.new(0.28 * s, 0.96 * s, -0.14 * s) * A(math.rad(78), 0, math.rad(-22)), goldCrown, M.Neon)
+	makePart(model, BALL, Vector3.one * (0.2 * s), CFrame.new(0, 0.86 * s, -0.44 * s), gownDeep, M.Neon)
+
+	if withEffects then
+		addLight(body, rgb(255, 198, 220), 12.5 * s, 1.65)
+		addMinimalistAura(
+			body,
+			"PrincessGlow",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(0.45, gownPink),
+				ColorSequenceKeypoint.new(1, goldCrown),
+			}),
+			12,
+			true
+		)
+	end
+	return body
+end
+
+-- 6. MagicQueen (Mythic, 0.5% Top Pet): majestic Queen of Magic with diamond crown, royal cloak & constant shimmering aura
+gooberBuilders.MagicQueen = function(model, s, withEffects)
+	local pearlWhite = rgb(250, 246, 255)
+	local royalViolet = rgb(142, 48, 224)
+	local royalMagenta = rgb(228, 72, 206)
+	local diamondCyan = rgb(156, 248, 255)
+	local pureWhite = Color3.new(1, 1, 1)
+	local crownGold = rgb(255, 224, 72)
+
+	local body = makePart(model, BALL, Vector3.new(1.52 * s, 1.46 * s, 1.48 * s), CFrame.new(0, 0.06 * s, 0), pearlWhite, M.SmoothPlastic)
+	-- Majestic royal dress & velvet cloak
+	makePart(model, CYL, Vector3.new(0.46 * s, 1.72 * s, 1.72 * s), CFrame.new(0, -0.32 * s, 0) * A(0, 0, math.pi * 0.5), royalViolet, M.SmoothPlastic)
+	makePart(model, CYL, Vector3.new(0.14 * s, 1.8 * s, 1.8 * s), CFrame.new(0, -0.5 * s, 0) * A(0, 0, math.pi * 0.5), crownGold, M.Neon)
+	-- Flowing royal cape behind the Queen with ermine collar
+	makePart(model, BLOCK, Vector3.new(1.48 * s, 1.18 * s, 0.24 * s), CFrame.new(0, -0.02 * s, 0.72 * s) * A(math.rad(16), 0, 0), royalMagenta, M.SmoothPlastic)
+	makePart(model, BLOCK, Vector3.new(1.56 * s, 0.2 * s, 0.3 * s), CFrame.new(0, 0.44 * s, 0.56 * s), pureWhite, M.SmoothPlastic)
+	-- Chest diamond brooch
+	makePart(model, BLOCK, Vector3.one * (0.28 * s), CFrame.new(0, -0.22 * s, -0.74 * s) * A(math.rad(45), 0, math.rad(45)), diamondCyan, M.Neon)
+
+	addLittleFeet(model, s, crownGold, -0.62, 0.38)
+	addGlowingEyesFace(model, s, -0.72, 0.14, 0.28, diamondCyan, pureWhite, rgb(255, 162, 232), true)
+
+	-- Majestic multi-spire diamond crown
+	makePart(model, CYL, Vector3.new(0.3 * s, 1.0 * s, 1.0 * s), CFrame.new(0, 0.86 * s, -0.02 * s) * A(0, 0, math.pi * 0.5), crownGold, M.SmoothPlastic, 0, 0.25)
+	for i = -2, 2 do
+		local height = if i == 0 then 0.64 else (if math.abs(i) == 1 then 0.48 else 0.36)
+		local col = if i == 0 then pureWhite else diamondCyan
+		makeWedge(
+			model,
+			Vector3.new(0.2 * s, 0.22 * s, height * s),
+			CFrame.new(i * 0.22 * s, (1.06 + height * 0.22) * s, (-0.34 + math.abs(i) * 0.08) * s) * A(math.rad(84), 0, math.rad(-i * 12)),
+			col,
+			M.Neon
+		)
+	end
+	makePart(model, BLOCK, Vector3.one * (0.24 * s), CFrame.new(0, 0.96 * s, -0.52 * s) * A(math.rad(45), 0, math.rad(45)), diamondCyan, M.Neon)
+
+	if withEffects then
+		addLight(body, diamondCyan, 16 * s, 2.0)
+		addMinimalistAura(
+			body,
+			"MagicQueenAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.35, diamondCyan),
+				ColorSequenceKeypoint.new(0.7, royalMagenta),
+				ColorSequenceKeypoint.new(1, crownGold),
+			}),
+			16,
+			true
+		)
+		-- Constant shimmering diamond-star aura around the Magic Queen
+		local queenAura = Instance.new("ParticleEmitter")
+		queenAura.Name = "MagicQueenShimmer"
+		queenAura.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, pureWhite),
+			ColorSequenceKeypoint.new(0.4, diamondCyan),
+			ColorSequenceKeypoint.new(0.75, royalMagenta),
+			ColorSequenceKeypoint.new(1, crownGold),
+		})
+		queenAura.LightEmission = 1
+		queenAura.LightInfluence = 0
+		queenAura.Rate = 22
+		queenAura.Lifetime = NumberRange.new(0.9, 1.7)
+		queenAura.Speed = NumberRange.new(1.2, 2.8)
+		queenAura.SpreadAngle = Vector2.new(180, 180)
+		queenAura.Drag = 1.6
+		queenAura.Acceleration = Vector3.new(0, 1.5, 0)
+		queenAura.RotSpeed = NumberRange.new(-140, 140)
+		queenAura.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.24 * s),
+			NumberSequenceKeypoint.new(0.55, 0.14 * s),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		queenAura.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.08),
+			NumberSequenceKeypoint.new(0.7, 0.35),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		queenAura.Shape = Enum.ParticleEmitterShape.Sphere
+		queenAura.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+		queenAura.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		queenAura.Parent = body
+	end
+	return body
+end
+
+-- Legacy aliases for backward compatibility
+gooberBuilders.MagicJester = gooberBuilders.MagicFairy
+gooberBuilders.MagicKnight = gooberBuilders.MagicPixie
+gooberBuilders.MagicPaladin = gooberBuilders.MagicUnicorn
+gooberBuilders.MagicEmpress = gooberBuilders.MagicPrincess
+gooberBuilders.MagicLion = gooberBuilders.MagicQueen
+gooberBuilders.RoyalJester = gooberBuilders.MagicFairy
+gooberBuilders.RoyalKnight = gooberBuilders.MagicPixie
+gooberBuilders.RoyalPaladin = gooberBuilders.MagicUnicorn
+gooberBuilders.RoyalWizard = gooberBuilders.MagicWizard
+gooberBuilders.RoyalEmpress = gooberBuilders.MagicPrincess
+gooberBuilders.RoyalLion = gooberBuilders.MagicQueen
 
 -- ============================================================================
 -- FALLBACK BUILDER FOR ZONES 2..5 (based on meteor & rarity colors)

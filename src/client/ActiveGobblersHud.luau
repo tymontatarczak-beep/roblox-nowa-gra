@@ -142,7 +142,7 @@ local function buildGooberViewport(
 	return vp
 end
 
-local function buildOrbViewport(parent: Instance, zoneIndex: number, meteorId: number): ViewportFrame
+local function buildOrbViewport(parent: Instance, zoneIndex: number, meteorId: number, coreType: string?): ViewportFrame
 	local vp = Instance.new("ViewportFrame")
 	vp.Name = "OrbViewport"
 	vp.Size = UDim2.fromScale(1, 1)
@@ -160,7 +160,7 @@ local function buildOrbViewport(parent: Instance, zoneIndex: number, meteorId: n
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 
-	local model = CoreVisuals.BuildCore(zoneIndex, meteorId, 1, false)
+	local model = CoreVisuals.BuildCore(zoneIndex, meteorId, 1, false, coreType)
 	if model then
 		model.Parent = vp
 		local bbCFrame, bbSize = model:GetBoundingBox()
@@ -1565,7 +1565,7 @@ function ActiveGobblersHud.Init()
 		addCorner(iconBox, 8)
 		addStroke(iconBox, 1.8, rarityColor:Lerp(rgb(28, 32, 46), 0.25), true)
 
-		buildOrbViewport(iconBox, data.ZoneIndex, data.MeteorId)
+		buildOrbViewport(iconBox, data.ZoneIndex, data.MeteorId, data.Orb:GetAttribute("CoreType") :: string?)
 
 		-- Center: Orb Name (rarity color) + sleek candy Progress Bar
 		local infoCol = Instance.new("Frame")
@@ -1577,13 +1577,14 @@ function ActiveGobblersHud.Init()
 		infoCol.ZIndex = 8
 		infoCol.Parent = row
 
+		local isMagicOrb = data.Orb:GetAttribute("CoreType") == "MagicOrb"
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Name = "OrbNameLabel"
 		nameLbl.Position = UDim2.fromScale(0, 0)
 		nameLbl.Size = UDim2.fromScale(1, 0.54)
 		nameLbl.BackgroundTransparency = 1
 		nameLbl.Font = Enum.Font.FredokaOne
-		nameLbl.Text = data.Rarity .. " Orb"
+		nameLbl.Text = if isMagicOrb then "✨ Magic Orb" else (data.Rarity .. " Orb")
 		nameLbl.TextColor3 = rarityColor:Lerp(Color3.new(1, 1, 1), 0.18)
 		nameLbl.TextScaled = true
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left

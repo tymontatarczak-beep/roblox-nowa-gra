@@ -7,7 +7,7 @@
 --    - 0.35s springy Back-ease placement pop-in (0.2x -> 1.0x) with hop + ground spark ring burst.
 --    - Gentle alive breathing & side-to-side rocking (livelier in final 10s).
 --    - x30 Meteor Shower boost: bright electric yellow/orange sparks & "⚡x30" badge beside timer.
---    - Ready (0s): energetic hopping, brighter glow, rarity sparkles, pulsing "✨ READY! (E) ✨" & owner-only HatchPrompt.
+--    - Ready (0s): energetic hopping, brighter glow, rarity sparkles, pulsing "✨ Hatch! ✨" & click-to-hatch.
 -- 4) Clean backgroundless 3D BillboardGui (MaxDistance = 42, FredokaOne + crisp black UIStroke).
 -- ZERO external rbxassetid:// assets.
 local Players = game:GetService("Players")
@@ -44,7 +44,7 @@ type OrbLabelRig = {
 	Anchor: Part,
 	Billboard: BillboardGui,
 	RarityLabel: TextLabel,
-	StatusLabel: TextLabel,
+	StatusLabel: TextButton,
 	StatusScale: UIScale,
 }
 
@@ -92,6 +92,7 @@ local watchedPlots: { [Model]: boolean } = {}
 local activeVisuals: { [Model]: OrbVisual } = {}
 local currentPhase = "Active"
 local fxFolder: Folder
+local hatchOrbRemoteRef: RemoteEvent? = nil
 local initialized = false
 
 local function getPlayerMaxOrbs(): number
@@ -385,6 +386,7 @@ local function createLabelRig(orb: Model, pos: Vector3, rarity: MeteorConfig.Rar
 	bb.StudsOffset = Vector3.zero
 	bb.StudsOffsetWorldSpace = Vector3.zero
 	bb.AlwaysOnTop = true
+	bb.Active = true
 	bb.MaxDistance = 42
 	bb.ResetOnSpawn = false
 	bb.Parent = anchor
@@ -404,13 +406,15 @@ local function createLabelRig(orb: Model, pos: Vector3, rarity: MeteorConfig.Rar
 	rarityLabel.Parent = bb
 	addStroke(rarityLabel, 3.4, Color3.fromRGB(10, 12, 18))
 
-	local statusLabel = Instance.new("TextLabel")
+	local statusLabel = Instance.new("TextButton")
 	statusLabel.Name = "StatusText"
 	statusLabel.AnchorPoint = Vector2.new(0.5, 0)
 	statusLabel.Position = UDim2.new(0.5, 0, 0, 24)
 	statusLabel.Size = UDim2.new(1, 0, 0, 30)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.BorderSizePixel = 0
+	statusLabel.AutoButtonColor = false
+	statusLabel.Active = false
 	statusLabel.Font = Enum.Font.FredokaOne
 	statusLabel.RichText = true
 	statusLabel.Text = "00:00"
@@ -419,6 +423,21 @@ local function createLabelRig(orb: Model, pos: Vector3, rarity: MeteorConfig.Rar
 	statusLabel.ZIndex = 3
 	statusLabel.Parent = bb
 	addStroke(statusLabel, 3.8, Color3.fromRGB(10, 12, 18))
+
+	statusLabel.Activated:Connect(function()
+		if orb:GetAttribute("State") ~= "Ready" then
+			return
+		end
+		if orb:GetAttribute("OwnerUserId") ~= localPlayer.UserId then
+			return
+		end
+		if localPlayer:GetAttribute("CarriedRockZone") ~= nil or localPlayer:GetAttribute("CarriedRockId") ~= nil then
+			return
+		end
+		if hatchOrbRemoteRef then
+			hatchOrbRemoteRef:FireServer(orb)
+		end
+	end)
 
 	local statusScale = Instance.new("UIScale")
 	statusScale.Scale = 1
@@ -498,6 +517,7 @@ local function registerOrb(plot: Model, orb: Instance)
 
 	local rawZone = orb:GetAttribute("CoreZone")
 	local rawMeteorId = orb:GetAttribute("CoreMeteorId")
+	local rawCoreType = orb:GetAttribute("CoreType")
 	local rawRarity = orb:GetAttribute("CoreRarity")
 	local rawSizeLevel = orb:GetAttribute("CoreSizeLevel")
 	local rawDuration = orb:GetAttribute("Duration")
@@ -511,16 +531,21 @@ local function registerOrb(plot: Model, orb: Instance)
 		return
 	end
 
+	local coreType = if type(rawCoreType) == "string" then rawCoreType else nil
+	local isMagicOrb = coreType == "MagicOrb"
 	local rarity: MeteorConfig.Rarity = if type(rawRarity) == "string" then (rawRarity :: any) else "Common"
-	local rarityColor = MeteorConfig.GetRarityColor(rarity)
+	local rarityColor = if isMagicOrb then Color3.fromRGB(224, 96, 255) else MeteorConfig.GetRarityColor(rarity)
 	local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
-	local state = if type(rawState) == "string" then rawState else "Incubating"
+	local state = if type(rawState) == "string" then rawState else (if rawDuration <= 0 then "Ready" else "Incubating")
 	local duration = math.max(1, rawDuration)
-	local remaining = if type(rawRemaining) == "number" then math.clamp(rawRemaining, 0, duration) else duration
+	local remaining = if state == "Ready" or rawDuration <= 0
+		then 0
+		elseif type(rawRemaining) == "number" then math.clamp(rawRemaining, 0, duration)
+		else duration
 	local token = if type(rawToken) == "number" then rawToken else 0
 	local floorTopY = if type(rawFloorTopY) == "number" then rawFloorTopY else anchor.Position.Y
 
-	local coreModel = CoreVisuals.BuildCore(rawZone, rawMeteorId, 1.0, true)
+	local coreModel = CoreVisuals.BuildCore(rawZone, rawMeteorId, 1.0, true, coreType)
 	if not coreModel then
 		return
 	end
@@ -596,6 +621,9 @@ local function registerOrb(plot: Model, orb: Instance)
 
 	local labelPos = Vector3.new(anchor.Position.X, initialCoreY + baseHalfHeight * initialScale + 1.45, anchor.Position.Z)
 	local labelRig = createLabelRig(orb, labelPos, rarity, rarityColor)
+	if isMagicOrb then
+		labelRig.RarityLabel.Text = "✨ Magic Orb"
+	end
 
 	local phaseOffset = (token % 37) * 1.17
 	local conns: { RBXScriptConnection } = {}
@@ -653,6 +681,15 @@ local function registerOrb(plot: Model, orb: Instance)
 			if type(r) == "number" then
 				vis.LastServerRemaining = math.clamp(r, 0, vis.Duration)
 				vis.LastServerSyncClock = os.clock()
+			end
+		end)
+	)
+	table.insert(
+		conns,
+		orb:GetAttributeChangedSignal("Duration"):Connect(function()
+			local d = orb:GetAttribute("Duration")
+			if type(d) == "number" and d > 0 then
+				vis.Duration = math.max(1, d)
 			end
 		end)
 	)
@@ -868,6 +905,8 @@ function IncubatorVisuals.Init()
 
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local placeOrbRemote = remotes:WaitForChild("PlaceOrb") :: RemoteEvent
+	local hatchOrbRemote = remotes:WaitForChild("HatchOrb") :: RemoteEvent
+	hatchOrbRemoteRef = hatchOrbRemote
 	local playerGui = localPlayer:WaitForChild("PlayerGui")
 
 	-- Clean capsule pill at bottom of screen showing "Orbs on Plot: X / 15" when holding an Orb
@@ -944,7 +983,7 @@ function IncubatorVisuals.Init()
 		end
 	end)
 
-	-- Left click / Tap to immediately place held Orb under the player's feet
+	-- Left click / Tap: place held Orb under feet, OR click directly on a Ready Orb to hatch it
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if gameProcessed then
 			return
@@ -954,24 +993,56 @@ function IncubatorVisuals.Init()
 		end
 
 		local holding, item = isHoldingOrb()
-		if not (holding and item) then
+		if holding and item then
+			local now = os.clock()
+			if now - lastPlaceClick < 0.22 then
+				return
+			end
+
+			local _plot, base = getOwnPlotAndBase()
+			local floorTopY = if base then (base.Position.Y + base.Size.Y * 0.5) else 0.3
+			local footPos = getPlayerFootPosition(floorTopY)
+			if not footPos then
+				return
+			end
+
+			lastPlaceClick = now
+			placeOrbRemote:FireServer(item.Id, footPos)
 			return
 		end
 
-		local now = os.clock()
-		if now - lastPlaceClick < 0.22 then
+		-- Not holding an Orb: check if player clicked/tapped a Ready Orb on their own plot
+		if localPlayer:GetAttribute("CarriedRockZone") ~= nil or localPlayer:GetAttribute("CarriedRockId") ~= nil then
+			return
+		end
+		local camera = workspace.CurrentCamera
+		local character = localPlayer.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if not (camera and hrp and hrp:IsA("BasePart")) then
 			return
 		end
 
-		local _plot, base = getOwnPlotAndBase()
-		local floorTopY = if base then (base.Position.Y + base.Size.Y * 0.5) else 0.3
-		local footPos = getPlayerFootPosition(floorTopY)
-		if not footPos then
-			return
+		local bestOrb: Model? = nil
+		local bestScreenDist = 64
+		for orb, vis in activeVisuals do
+			if orb.Parent and vis.State == "Ready" and orb:GetAttribute("OwnerUserId") == localPlayer.UserId then
+				local worldCenter = vis.CoreModel:GetPivot().Position
+				if (hrp.Position - vis.Anchor.Position).Magnitude <= 18 then
+					local screenPt, onScreen = camera:WorldToViewportPoint(worldCenter)
+					if onScreen and screenPt.Z > 0 then
+						local d = (Vector2.new(screenPt.X, screenPt.Y) - Vector2.new(input.Position.X, input.Position.Y)).Magnitude
+						if d < bestScreenDist then
+							bestScreenDist = d
+							bestOrb = orb
+						end
+					end
+				end
+			end
 		end
 
-		lastPlaceClick = now
-		placeOrbRemote:FireServer(item.Id, footPos)
+		if bestOrb then
+			hatchOrbRemote:FireServer(bestOrb)
+		end
 	end)
 
 	-- Unified 60 FPS RenderStepped loop for placement preview + all incubating orb animations
@@ -1096,15 +1167,17 @@ function IncubatorVisuals.Init()
 				animScaleMult = 1 + (parabola - 0.35) * 0.08
 				tiltZ = math.sin(hopCycle * math.pi) * math.rad(10)
 
-				local readyText = "✨ READY! (E) ✨"
+				local readyText = "✨ Hatch! ✨"
 				if vis.LastStatusText ~= readyText then
 					vis.LastStatusText = readyText
 					rig.StatusLabel.Text = readyText
 				end
+				rig.StatusLabel.Active = (orb:GetAttribute("OwnerUserId") == localPlayer.UserId)
 				local pulse01 = 0.5 + 0.5 * math.sin(animClock * 6.5 + vis.PhaseOffset)
 				rig.StatusLabel.TextColor3 = READY_GREEN:Lerp(READY_GOLD, pulse01)
 				rig.StatusScale.Scale = 0.96 + 0.08 * pulse01
 			else
+				rig.StatusLabel.Active = false
 				baseScale = vis.StartScale + (vis.EndScale - vis.StartScale) * progress
 
 				if isShower then

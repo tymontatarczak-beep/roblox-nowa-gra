@@ -329,7 +329,7 @@ local function buildCoreViewport(parent: Instance, item: InventoryItem)
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 
-	local model = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1, false)
+	local model = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1, false, item.MeteorType)
 	if model then
 		model.Parent = viewport
 		local bbCFrame, bbSize = model:GetBoundingBox()

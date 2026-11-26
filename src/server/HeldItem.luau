@@ -62,7 +62,7 @@ local function buildHeldModel(item: CoreInventory.CoreItem): (Model?, BasePart?,
 		targetExtent = TARGET_GOOBER_SIZE * handScale
 	else
 		local handScale = ZoneConfig.GetHandVisualScale(item.SizeLevel, nil)
-		rawModel = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1.0, true)
+		rawModel = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1.0, true, item.MeteorType)
 		targetExtent = TARGET_ORB_SIZE * handScale
 	end
 

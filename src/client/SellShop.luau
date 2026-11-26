@@ -151,7 +151,7 @@ local function buildItemViewport(parent: Instance, item: SellInventoryItem): (Mo
 	if item.ItemKind == "Goober" then
 		model = GooberConfig.BuildGoober(item.ZoneIndex, item.MeteorId, 1, false, item.MeteorType)
 	else
-		model = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1, false)
+		model = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1, false, item.MeteorType)
 	end
 
 	if not model then

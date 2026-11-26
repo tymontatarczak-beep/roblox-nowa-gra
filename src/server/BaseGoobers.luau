@@ -1,11 +1,10 @@
 --!strict
 -- Server-authoritative system for Goobers living & walking inside each player's base (Plot_1..Plot_6/ActiveGoobers):
--- 1) Placing a held Goober into the player's own base (PlaceGoober RemoteEvent) & picking it back up (ProximityPrompt E).
+-- 1) Placing a held Goober into the player's own base (PlaceGoober RemoteEvent) & unequipping exclusively via GUI (UnequipGobblerRequest).
 -- 2) Safe interior bounds AI (Idle -> Walk -> Idle) strictly inside the fences, plus Celebrate state on egg hatch.
--- 3) Player CashPerSec attribute & exact 1.0s passive Cash payout loop.
+-- 3) Player CashPerSec attribute & exact 1.0s passive Cash payout loop (with Index & 2x Cash Gamepass multipliers).
 -- 4) Full cleanup on PlayerRemoving or plot release.
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -468,17 +467,6 @@ local function spawnGooberInPlot(
 
 	addInfoBillboard(primary, displayName, item.Rarity, weightKg, cashPerSec, pivotToTop)
 
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "PickUpGooberPrompt"
-	prompt.ActionText = "Pick Up"
-	prompt.ObjectText = displayName
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = math.max(9, 7 + math.max(bbSize.X, bbSize.Z) * 0.65)
-	prompt.RequiresLineOfSight = false
-	prompt.Enabled = true
-	prompt.Parent = primary
-
 	model.Parent = activeFolder
 
 	local entry: ActiveGooberEntry = {
@@ -569,7 +557,7 @@ local function handlePlaceGoober(player: Player, gooberId: any, desiredWorldPos:
 			sendNoticeThrottled(
 				player,
 				string.format(
-					'⚠️ Pen full! (<font color="#FFD43B">%d/%d Gobblers</font>) Pick up a Gobbler first!',
+					'⚠️ Pen full! (<font color="#FFD43B">%d/%d Gobblers</font>) Unequip a Gobbler in Active Gobblers first!',
 					currentCount,
 					maxGobblers
 				)
@@ -772,50 +760,6 @@ local function handleEquipBest(player: Player)
 	end
 end
 
-local function handlePickUpPrompt(prompt: ProximityPrompt, player: Player)
-	local primary = prompt.Parent
-	local model = primary and primary.Parent
-	local folder = model and model.Parent
-	local plot = folder and folder.Parent
-	if not (primary and primary:IsA("BasePart") and model and model:IsA("Model") and folder and folder.Name == "ActiveGoobers" and plot and plot:IsA("Model")) then
-		return
-	end
-
-	-- Owner-only validation
-	if model:GetAttribute("OwnerUserId") ~= player.UserId or plot:GetAttribute("OwnerUserId") ~= player.UserId then
-		return
-	end
-
-	local character = player.Character
-	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not (hrp and hrp:IsA("BasePart") and humanoid and humanoid.Health > 0) then
-		return
-	end
-
-	local entry = activeEntries[model]
-	local refPos = if entry then entry.AnchorPos else primary.Position
-	if (hrp.Position - refPos).Magnitude > MAX_PICKUP_DIST then
-		return
-	end
-
-	if not entry then
-		return
-	end
-
-	local restored, err = CoreInventory.RestoreGoober(player, entry.Item)
-	if not restored then
-		if err == "InventoryFull" then
-			sendNoticeThrottled(player, '🎒 Bag Full! <font color="#FF6B6B">Make room in your bag</font> first! ✨')
-		end
-		return
-	end
-
-	activeEntries[model] = nil
-	model:Destroy()
-	recalculatePlayerCashPerSec(player)
-end
-
 -- Switches all Goobers currently standing in the given plot into "Celebrate" state.
 function BaseGoobers.CelebratePlot(plot: Model?, padPos: Vector3, durationOverride: number?)
 	if not plot then
@@ -925,12 +869,6 @@ function BaseGoobers.Init()
 	unequipGobblerRemote.OnServerEvent:Connect(handleUnequipGobbler)
 	equipBestRemote.OnServerEvent:Connect(handleEquipBest)
 
-	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
-		if prompt.Name == "PickUpGooberPrompt" then
-			handlePickUpPrompt(prompt, player)
-		end
-	end)
-
 	Players.PlayerAdded:Connect(function(player: Player)
 		player:SetAttribute("CashPerSec", 0)
 	end)
@@ -1007,7 +945,8 @@ function BaseGoobers.Init()
 					if cash and cash:IsA("NumberValue") then
 						local multAttr = player:GetAttribute("IndexCashMult")
 						local cashMult = if type(multAttr) == "number" and multAttr >= 1 then multAttr else 1
-						local exactGain = cps * cashMult + (cashRemainderByPlayer[player] or 0)
+						local gpCashMult = if player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
+						local exactGain = cps * cashMult * gpCashMult + (cashRemainderByPlayer[player] or 0)
 						local wholeGain = math.floor(exactGain)
 						cashRemainderByPlayer[player] = exactGain - wholeGain
 						if wholeGain > 0 then

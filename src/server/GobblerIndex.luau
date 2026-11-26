@@ -272,7 +272,8 @@ local function grantLeaderstatsReward(player: Player, cashAmount: number, streng
 	end
 
 	if cashAmount > 0 then
-		cashVal.Value += cashAmount
+		local gpCashMult = if player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
+		cashVal.Value += math.round(cashAmount * gpCashMult)
 	end
 	if strengthAmount > 0 then
 		strengthVal.Value += strengthAmount

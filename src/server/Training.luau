@@ -269,7 +269,9 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 				local rawLevel = player:GetAttribute("TrainingLevel")
 				local level = if type(rawLevel) == "number" then rawLevel else 1
 				local baseGain = TrainingConfig.Get(level).BaseGain
-				local gain = math.floor(baseGain * mult + 0.5)
+				local rawShopMult = player:GetAttribute("ShopStrengthMult")
+				local shopMult = if type(rawShopMult) == "number" and rawShopMult >= 1 then rawShopMult else 1
+				local gain = math.floor(baseGain * mult * shopMult + 0.5)
 
 				if strength and strength:IsA("NumberValue") and gain > 0 then
 					strength.Value += gain

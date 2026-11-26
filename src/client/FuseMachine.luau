@@ -180,7 +180,7 @@ local function populateViewport(
 	if isGoober then
 		model = GooberConfig.BuildGoober(zoneIndex, meteorId, 1, false, meteorType)
 	else
-		model = CoreVisuals.BuildCore(zoneIndex, meteorId, 1, false)
+		model = CoreVisuals.BuildCore(zoneIndex, meteorId, 1, false, meteorType)
 	end
 
 	if not model then

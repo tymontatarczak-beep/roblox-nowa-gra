@@ -116,6 +116,19 @@ function UISounds.PlayUpgradeCelebration()
 	end)
 end
 
+-- Short escalating tension/shake sound for each right-left jerk during Orb hatching
+function UISounds.PlayHatchShake(pitch: number?)
+	local p = pitch or 1.0
+	playOneShot(SOUND_SOFT_POP, 0.28, p, 0, 0.35)
+	playOneShot(SOUND_ROCK_THUD, 0.14, p * 1.15, 0, 0.3)
+end
+
+-- Juicy celebratory pop right as the Orb bursts open
+function UISounds.PlayHatchPop()
+	playOneShot(SOUND_SOFT_POP, 0.42, 1.55, 0.02, 0.5)
+	playOneShot(SOUND_PING, 0.36, 1.72, 0.02, 0.65)
+end
+
 -- Subtle egg crack / pop during hatch shake & burst
 function UISounds.PlayHatchCrack(pitch: number?)
 	playOneShot(SOUND_HATCH_CRACK, 0.22, pitch or 1.25, 0.04, 0.5)

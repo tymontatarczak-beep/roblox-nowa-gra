@@ -504,15 +504,16 @@ local function playHatchSequence(
 	gooberName: string,
 	cashPerSec: number,
 	sizeLevel: number,
-	itemId: string
+	itemId: string,
+	orbVisualType: string?
 )
 	local rarityColor = MeteorConfig.GetRarityColor(rarity)
 	local endScale = computeEndScale(sizeLevel)
 
 	-- =========================================================================
-	-- PHASE 1: SHAKE & CRACK (~0.85s)
+	-- PHASE 1: JUICY RIGHT-LEFT SHAKE & SWELL (~1.2–1.5s via TweenService)
 	-- =========================================================================
-	local coreModel = CoreVisuals.BuildCore(zoneIndex, meteorId, 1.0, true)
+	local coreModel = CoreVisuals.BuildCore(zoneIndex, meteorId, 1.0, true, orbVisualType)
 	local coreBaseHalfH = 0.7
 	if coreModel then
 		coreModel.Name = "HatchingCoreFX"
@@ -522,6 +523,18 @@ local function playHatchSequence(
 	end
 
 	local coreCenter = Vector3.new(padPos.X, deckTopY + 0.24 + coreBaseHalfH * endScale, padPos.Z)
+
+	-- Face the shaking Orb toward the owner player so the right-left rock reads clearly
+	local faceYaw = 0
+	local ownerCharPre = targetPlayer.Character
+	local ownerHrpPre = ownerCharPre and ownerCharPre:FindFirstChild("HumanoidRootPart")
+	if ownerHrpPre and ownerHrpPre:IsA("BasePart") then
+		local toPlayerPre = Vector3.new(ownerHrpPre.Position.X - coreCenter.X, 0, ownerHrpPre.Position.Z - coreCenter.Z)
+		if toPlayerPre.Magnitude > 0.1 then
+			local _, yawPre, _ = CFrame.lookAt(Vector3.zero, toPlayerPre):ToEulerAnglesYXZ()
+			faceYaw = yawPre
+		end
+	end
 
 	local highlight: Highlight? = nil
 	local coreLight: PointLight? = nil
@@ -551,12 +564,12 @@ local function playHatchSequence(
 			ColorSequenceKeypoint.new(1, rarityColor:Lerp(Color3.new(1, 1, 1), 0.3)),
 		})
 		sparks.LightEmission = 1
-		sparks.Rate = 20
+		sparks.Rate = 22
 		sparks.Lifetime = NumberRange.new(0.28, 0.55)
 		sparks.Speed = NumberRange.new(6, 14)
 		sparks.SpreadAngle = Vector2.new(180, 180)
 		sparks.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.32),
+			NumberSequenceKeypoint.new(0, 0.34),
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		sparks.Parent = coreModel.PrimaryPart
@@ -567,58 +580,92 @@ local function playHatchSequence(
 	local isEternalHatch = rarity == "Eternal"
 	local isSecretHatch = rarity == "Secret"
 	local isCosmicHatch = rarity == "Cosmic"
-	local phase1Dur = if isEternalHatch then PHASE1_DURATION * 1.85 elseif isSecretHatch then PHASE1_DURATION * 1.65 elseif isCosmicHatch then PHASE1_DURATION * 1.45 else PHASE1_DURATION
-	local crackStep = 0
-	local elapsed = 0
-	local spinAngle = 0
-	while elapsed < phase1Dur do
-		local dt = RunService.RenderStepped:Wait()
-		elapsed += math.min(dt, 0.05)
-		local alpha = math.clamp(elapsed / phase1Dur, 0, 1)
+	local isHighRarity = isEternalHatch or isSecretHatch or isCosmicHatch or rarity == "Mythic" or rarity == "Legendary" or orbVisualType == "MagicOrb"
 
-		if isLocalOwner then
-			if crackStep == 0 and alpha >= 0.14 then
-				crackStep = 1
-				UISounds.PlayHatchCrack(1.18)
-			elseif crackStep == 1 and alpha >= 0.48 then
-				crackStep = 2
-				UISounds.PlayHatchCrack(1.32)
-			elseif crackStep == 2 and alpha >= 0.78 then
-				crackStep = 3
-				UISounds.PlayHatchCrack(1.48)
-			end
-		end
+	-- TweenService-driven rotation (right-left rock) & scale (swell) drivers
+	local tiltDriver = Instance.new("NumberValue")
+	tiltDriver.Value = 0
+	local scaleDriver = Instance.new("NumberValue")
+	scaleDriver.Value = 1.0
+	local hopDriver = Instance.new("NumberValue")
+	hopDriver.Value = 0
 
-		if coreModel and coreModel.Parent then
-			-- Escalating frequency & amplitude shake + lively elastic swell
-			local freq = 26 + alpha * 44
-			local amp = 0.06 + (alpha ^ 1.6) * 0.38
-			local shakeOffset = Vector3.new(
-				math.sin(elapsed * freq) * amp,
-				math.cos(elapsed * freq * 1.3) * amp * 0.55,
-				math.sin(elapsed * freq * 0.87 + 1.4) * amp
-			)
-			local tiltX = math.sin(elapsed * freq * 1.1) * (0.08 + alpha * 0.22)
-			local tiltZ = math.cos(elapsed * freq * 0.95) * (0.08 + alpha * 0.22)
-			spinAngle += dt * (1.2 + alpha * 4.5)
-
-			-- Squash-and-stretch swell right before bursting
-			local swell = 1 + math.sin(elapsed * (18 + alpha * 22)) * (0.04 + alpha * 0.11) + (alpha ^ 3) * 0.18
-			coreModel:ScaleTo(math.max(0.1, endScale * swell))
-			coreModel:PivotTo(CFrame.new(coreCenter + shakeOffset) * CFrame.Angles(tiltX, spinAngle, tiltZ))
-
-			if highlight then
-				highlight.FillTransparency = math.clamp(0.92 - (alpha ^ 1.4) * 0.82, 0.08, 0.95)
-			end
-			if coreLight then
-				coreLight.Brightness = 1.5 + (alpha ^ 1.5) * 4.2
-				coreLight.Range = 12 + alpha * 10
-			end
-			if crackSparks then
-				crackSparks.Rate = 20 + alpha * 75
-			end
-		end
+	local baseSteps: { { dur: number, deg: number, swell: number, pitch: number, hop: number } } = {
+		{ dur = 0.21, deg = 16, swell = 1.06, pitch = 0.90, hop = 0.14 },
+		{ dur = 0.19, deg = -20, swell = 1.11, pitch = 1.02, hop = 0.18 },
+		{ dur = 0.16, deg = 24, swell = 1.16, pitch = 1.14, hop = 0.22 },
+		{ dur = 0.14, deg = -28, swell = 1.22, pitch = 1.28, hop = 0.28 },
+		{ dur = 0.12, deg = 32, swell = 1.28, pitch = 1.42, hop = 0.34 },
+		{ dur = 0.105, deg = -35, swell = 1.34, pitch = 1.56, hop = 0.40 },
+		{ dur = 0.09, deg = 38, swell = 1.40, pitch = 1.72, hop = 0.46 },
+	}
+	if isHighRarity then
+		table.insert(baseSteps, { dur = 0.08, deg = -40, swell = 1.45, pitch = 1.88, hop = 0.54 })
+		table.insert(baseSteps, { dur = 0.075, deg = 42, swell = 1.50, pitch = 2.04, hop = 0.62 })
 	end
+
+	local shakeActive = true
+	local shakeProgress = 0
+	local updateConn = RunService.RenderStepped:Connect(function()
+		if not shakeActive or not (coreModel and coreModel.Parent) then
+			return
+		end
+		local curScale = math.max(0.1, endScale * scaleDriver.Value)
+		local tiltRad = math.rad(tiltDriver.Value)
+		local sideShift = math.sin(tiltRad) * 0.28
+		local curPos = coreCenter + Vector3.new(sideShift, hopDriver.Value, 0)
+		coreModel:ScaleTo(curScale)
+		coreModel:PivotTo(CFrame.new(curPos) * CFrame.Angles(0, faceYaw, 0) * CFrame.Angles(0, 0, tiltRad))
+
+		if highlight then
+			highlight.FillTransparency = math.clamp(0.92 - (shakeProgress ^ 1.3) * 0.84, 0.06, 0.95)
+		end
+		if coreLight then
+			coreLight.Brightness = 1.5 + (shakeProgress ^ 1.4) * 4.5
+			coreLight.Range = 12 + shakeProgress * 11
+		end
+		if crackSparks then
+			crackSparks.Rate = 22 + shakeProgress * 85
+		end
+	end)
+
+	local totalSteps = #baseSteps
+	for idx, step in baseSteps do
+		shakeProgress = idx / (totalSteps + 1)
+		if isLocalOwner then
+			UISounds.PlayHatchShake(step.pitch)
+		end
+		if crackSparks and crackSparks.Parent then
+			crackSparks:Emit(5 + idx * 2)
+		end
+
+		local twInfo = TweenInfo.new(step.dur, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		local twTilt = TweenService:Create(tiltDriver, twInfo, { Value = step.deg })
+		local twScale = TweenService:Create(scaleDriver, TweenInfo.new(step.dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = step.swell })
+		local twHop = TweenService:Create(hopDriver, TweenInfo.new(step.dur * 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true), { Value = step.hop })
+		twTilt:Play()
+		twScale:Play()
+		twHop:Play()
+		twTilt.Completed:Wait()
+	end
+
+	-- Final quick anticipation swell to center right before popping!
+	shakeProgress = 1
+	if isLocalOwner then
+		UISounds.PlayHatchCrack(1.85)
+	end
+	local finalDur = 0.13
+	local finalTilt = TweenService:Create(tiltDriver, TweenInfo.new(finalDur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = 0 })
+	local finalScale = TweenService:Create(scaleDriver, TweenInfo.new(finalDur, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Value = if isHighRarity then 1.62 else 1.52 })
+	finalTilt:Play()
+	finalScale:Play()
+	finalScale.Completed:Wait()
+
+	shakeActive = false
+	updateConn:Disconnect()
+	tiltDriver:Destroy()
+	scaleDriver:Destroy()
+	hopDriver:Destroy()
 
 	if coreModel and coreModel.Parent then
 		coreModel:Destroy()
@@ -628,7 +675,7 @@ local function playHatchSequence(
 	-- PHASE 2: HATCH & REVEAL (~0.95s)
 	-- =========================================================================
 	if isLocalOwner then
-		UISounds.PlayHatchCrack(1.6)
+		UISounds.PlayHatchPop()
 		UISounds.PlayHatchReveal(rarity)
 		if isEternalHatch then
 			playCosmicUiFlash("Eternal")
@@ -706,7 +753,7 @@ local function playHatchSequence(
 	local cashStroke = addStroke(cashLabel, 4.0, Color3.fromRGB(10, 18, 12))
 
 	local hoverPos = coreCenter + Vector3.new(0, 1.75, 0)
-	elapsed = 0
+	local elapsed = 0
 	while elapsed < PHASE2_DURATION do
 		local dt = RunService.RenderStepped:Wait()
 		elapsed += math.min(dt, 0.05)
@@ -920,7 +967,8 @@ function HatchAnimation.Init()
 		gooberName: string,
 		cashPerSec: number,
 		sizeLevel: number,
-		itemId: string
+		itemId: string,
+		orbVisualType: any
 	)
 		if not (typeof(targetPlayer) == "Instance" and targetPlayer:IsA("Player")) then
 			return
@@ -937,6 +985,7 @@ function HatchAnimation.Init()
 		local safeCash = if type(cashPerSec) == "number" then cashPerSec else 1
 		local safeSize = if type(sizeLevel) == "number" then sizeLevel else 1
 		local safeItemId = if type(itemId) == "string" then itemId else ""
+		local safeOrbVisualType: string? = if type(orbVisualType) == "string" and orbVisualType ~= "" then orbVisualType else nil
 
 		if targetPlayer == Players.LocalPlayer and safeItemId ~= "" then
 			PickaxeBar.HidePendingItem(safeItemId)
@@ -954,7 +1003,8 @@ function HatchAnimation.Init()
 				safeName,
 				safeCash,
 				safeSize,
-				safeItemId
+				safeItemId,
+				safeOrbVisualType
 			)
 		end)
 	end)

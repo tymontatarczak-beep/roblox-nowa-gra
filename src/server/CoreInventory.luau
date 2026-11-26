@@ -188,6 +188,31 @@ function CoreInventory.Add(player: Player, zoneIndex: number, meteorId: number, 
 	return item, nil
 end
 
+-- Adds a special Robux Shop Magic Orb directly into the player's Orb inventory (0s hatch cooldown).
+function CoreInventory.AddMagicOrb(player: Player, sizeLevel: number, allowOverflow: boolean?): (CoreItem?, string?)
+	local list = getOrCreateList(player)
+	if not allowOverflow and CoreInventory.IsFull(player, "Core") then
+		return nil, "InventoryFull"
+	end
+
+	nextItemSeq += 1
+	local item: CoreItem = {
+		Id = "core_" .. tostring(nextItemSeq),
+		ItemKind = "Core",
+		ZoneIndex = 2,
+		MeteorId = 8,
+		MeteorType = "MagicOrb",
+		Rarity = "Cosmic",
+		SizeLevel = ZoneConfig.ClampSize(sizeLevel),
+		Name = "Magic Orb",
+		CashPerSec = nil,
+	}
+
+	table.insert(list, item)
+	CoreInventory.Sync(player)
+	return item, nil
+end
+
 function CoreInventory.AddGoober(
 	player: Player,
 	zoneIndex: number,
@@ -195,10 +220,11 @@ function CoreInventory.AddGoober(
 	sizeLevel: number,
 	meteorTypeOverride: string?,
 	rarityOverride: MeteorConfig.Rarity?,
-	deferReveal: boolean?
+	deferReveal: boolean?,
+	allowOverflow: boolean?
 ): (CoreItem?, string?)
 	local list = getOrCreateList(player)
-	if CoreInventory.IsFull(player, "Goober") then
+	if not allowOverflow and CoreInventory.IsFull(player, "Goober") then
 		return nil, "InventoryFull"
 	end
 

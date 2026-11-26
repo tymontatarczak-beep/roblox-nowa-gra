@@ -2,7 +2,7 @@
 -- Client-side Base Goobers visuals, controls, and 60 FPS animations:
 -- 1) Candy green "🐾 Place in Base" button above the hotbar when holding a Goober inside own base,
 --    plus direct click/tap on base grass to place (with outside-base & base-full notices).
--- 2) Owner-only ProximityPrompt ("Pick Up") visibility enforcement.
+-- 2) Gobblers are unequipped exclusively via the Active Gobblers GUI (no world Pick Up prompt).
 -- 3) Smooth 60 FPS walking hop, gentle idle breathing, and joyful hatch celebration jumps + sparks + 3D emojis.
 -- 4) Staggered floating "+$X" 3D candy popups above the owner's active Goobers every 2.5-3.5s.
 -- ZERO external rbxassetid:// assets.
@@ -64,7 +64,6 @@ type GooberVisual = {
 	CelebrateStartClock: number,
 	NextCashPopTime: number,
 	SparkEmitter: ParticleEmitter?,
-	Prompt: ProximityPrompt?,
 	SolarHalo: Model?,
 	SolarHaloLocalPos: Vector3,
 	SolarHaloSpeed: number,
@@ -258,22 +257,6 @@ local function triggerCelebrateFX(vis: GooberVisual)
 	end)
 end
 
-local function refreshPromptVisibility(vis: GooberVisual)
-	local prompt = vis.Prompt
-	if not (prompt and prompt.Parent) then
-		local found = vis.Primary:FindFirstChild("PickUpGooberPrompt")
-		if found and found:IsA("ProximityPrompt") then
-			prompt = found
-			vis.Prompt = found
-		end
-	end
-	if prompt then
-		local isOwner = vis.OwnerUserId == localPlayer.UserId
-		local carrying = localPlayer:GetAttribute("CarriedRockZone") ~= nil or localPlayer:GetAttribute("CarriedRockId") ~= nil
-		prompt.Enabled = isOwner and not carrying
-	end
-end
-
 local function unregisterGoober(model: Model)
 	local vis = visuals[model]
 	if not vis then
@@ -322,9 +305,6 @@ local function registerGoober(model: Instance)
 	local initialState = if type(rawState) == "string" then rawState else "Idle"
 	local rawCelId = model:GetAttribute("CelebrateId")
 	local initialCelId = if type(rawCelId) == "number" then rawCelId else 0
-
-	local promptInst = primary:FindFirstChild("PickUpGooberPrompt")
-	local prompt = if promptInst and promptInst:IsA("ProximityPrompt") then promptInst else nil
 
 	-- Cache optional Zone 2 animated sub-parts (SolarHalo, ScorpionTail, PlanetRing_1..2, CosmicMoon_1..3)
 	-- Relative to primary.CFrame at spawn so PivotTo updates stay 100% drift-free at 60 FPS
@@ -490,7 +470,6 @@ local function registerGoober(model: Instance)
 		CelebrateStartClock = now,
 		NextCashPopTime = now + rng:NextNumber(0.8, 3.2),
 		SparkEmitter = createCelebrateSparks(primary),
-		Prompt = prompt,
 		SolarHalo = solarHalo,
 		SolarHaloLocalPos = solarHaloLocalPos,
 		SolarHaloSpeed = solarHaloSpeed,
@@ -518,7 +497,6 @@ local function registerGoober(model: Instance)
 		model:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
 			local v = model:GetAttribute("OwnerUserId")
 			vis.OwnerUserId = if type(v) == "number" then v else 0
-			refreshPromptVisibility(vis)
 		end)
 	)
 	table.insert(
@@ -526,15 +504,6 @@ local function registerGoober(model: Instance)
 		model:GetAttributeChangedSignal("CashPerSec"):Connect(function()
 			local v = model:GetAttribute("CashPerSec")
 			vis.CashPerSec = if type(v) == "number" then v else 1
-		end)
-	)
-	table.insert(
-		conns,
-		primary.ChildAdded:Connect(function(child)
-			if child.Name == "PickUpGooberPrompt" and child:IsA("ProximityPrompt") then
-				vis.Prompt = child
-				refreshPromptVisibility(vis)
-			end
 		end)
 	)
 	table.insert(
@@ -547,7 +516,6 @@ local function registerGoober(model: Instance)
 	)
 
 	visuals[model] = vis
-	refreshPromptVisibility(vis)
 end
 
 local function watchActiveFolder(folder: Instance)
@@ -783,15 +751,6 @@ function BaseGoobersVisuals.Init()
 		lastPlaceClick = now
 		placeGooberRemote:FireServer(gooberId, result.Position)
 	end)
-
-	-- Keep PickUp prompts hidden during Carry Mode
-	local function refreshAllPrompts()
-		for _, vis in visuals do
-			refreshPromptVisibility(vis)
-		end
-	end
-	localPlayer:GetAttributeChangedSignal("CarriedRockId"):Connect(refreshAllPrompts)
-	localPlayer:GetAttributeChangedSignal("CarriedRockZone"):Connect(refreshAllPrompts)
 
 	-- Watch PlotSpawns
 	task.spawn(function()

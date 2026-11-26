@@ -1125,8 +1125,117 @@ coreBuilders.CelestialDragon = function(coreModel, r, withEffects)
 	return main
 end
 
--- Builds ONLY the dedicated Core model for any zone/meteorId.
-function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffects: boolean): Model?
+-- ============================================================================
+-- EXCLUSIVE ROBUX SHOP: MAGIC ORB (0s Instant-Hatch Candy Crystal Orb)
+-- ============================================================================
+coreBuilders.MagicOrb = function(coreModel, r, withEffects)
+	local crystalShell = rgb(164, 58, 255)
+	local innerMagenta = rgb(255, 76, 214)
+	local arcaneCyan = rgb(72, 244, 255)
+	local starGold = rgb(255, 226, 74)
+	local pureWhite = rgb(255, 252, 255)
+
+	-- Radiant pulsing arcane inner core
+	local baseSize = Vector3.one * (0.86 * r)
+	local main = makePart(coreModel, BALL, baseSize, CFrame.new(), innerMagenta, M.Neon, 0.04)
+	main.Name = "PulseCorePart"
+	main:SetAttribute("BaseSize", baseSize)
+
+	-- Brilliant white-cyan heart inside the core
+	makePart(coreModel, BALL, Vector3.one * (0.50 * r), CFrame.new(), pureWhite, M.Neon, 0.06)
+
+	-- Glossy translucent candy-crystal outer sphere
+	makePart(coreModel, BALL, Vector3.one * (1.28 * r), CFrame.new(), crystalShell, M.Glass, 0.42, 0.28)
+
+	-- Floating 3D star diamonds suspended inside the crystal sphere
+	local innerStars = {
+		{ Vector3.new(0.32, 0.30, -0.22), arcaneCyan },
+		{ Vector3.new(-0.34, 0.20, 0.26), starGold },
+		{ Vector3.new(0.22, -0.34, 0.26), pureWhite },
+		{ Vector3.new(-0.26, -0.28, -0.30), arcaneCyan },
+		{ Vector3.new(0.0, 0.46, 0.14), starGold },
+	}
+	for i, sp in innerStars do
+		makePart(
+			coreModel,
+			BLOCK,
+			Vector3.one * (0.16 * r),
+			CFrame.new((sp[1] :: Vector3) * r) * A(0.78 * i, 0.78 * i, 0.4 * i),
+			sp[2] :: Color3,
+			M.Neon
+		)
+	end
+
+	-- Crown crystal star spire hovering just atop the Magic Orb
+	makePart(
+		coreModel,
+		BLOCK,
+		Vector3.one * (0.28 * r),
+		CFrame.new(0, 0.86 * r, 0) * A(math.rad(45), math.rad(45), 0),
+		starGold,
+		M.Neon
+	)
+
+	-- Dual crossed glowing arcane neon rings (cyan & magenta-gold)
+	local ringConfigs = {
+		{ tilt = A(math.rad(28), 0, math.rad(-20)), radius = 1.02 * r, col = arcaneCyan },
+		{ tilt = A(math.rad(-26), 0, math.rad(24)), radius = 1.12 * r, col = innerMagenta },
+	}
+	for _, rc in ringConfigs do
+		local segCount = 10
+		local segLen = (2 * math.pi * rc.radius / segCount) * 1.12
+		for i = 0, segCount - 1 do
+			local ang = i * (math.pi * 2 / segCount)
+			local localCf = rc.tilt * CFrame.new(math.cos(ang) * rc.radius, 0, math.sin(ang) * rc.radius) * A(0, -ang, 0)
+			makePart(coreModel, BLOCK, Vector3.new(0.095 * r, 0.095 * r, segLen), localCf, rc.col, M.Neon, 0.04)
+		end
+	end
+
+	-- 6 Orbiting glowing crystal sparkles around the orb (crisp even in ViewportFrames!)
+	local sparkleOrbit = {
+		{ Vector3.new(1.18, 0.34, 0.18), starGold, 0.20 },
+		{ Vector3.new(-1.14, -0.26, 0.32), arcaneCyan, 0.18 },
+		{ Vector3.new(0.28, 0.56, -1.08), pureWhite, 0.17 },
+		{ Vector3.new(-0.42, 0.62, -0.96), innerMagenta, 0.19 },
+		{ Vector3.new(0.74, -0.52, 0.86), arcaneCyan, 0.17 },
+		{ Vector3.new(-0.78, 0.44, 0.82), starGold, 0.18 },
+	}
+	for i, sp in sparkleOrbit do
+		local pos = (sp[1] :: Vector3) * r
+		local col = sp[2] :: Color3
+		local sz = (sp[3] :: number) * r
+		makePart(coreModel, BLOCK, Vector3.one * sz, CFrame.new(pos) * A(0.78, 0.78 + i * 0.5, 0.4), col, M.Neon)
+	end
+
+	if withEffects then
+		addLight(main, innerMagenta, 17 * r, 2.1)
+		addMinimalistAura(
+			main,
+			"MagicOrbSparkles",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.3, arcaneCyan),
+				ColorSequenceKeypoint.new(0.65, innerMagenta),
+				ColorSequenceKeypoint.new(1, starGold),
+			}),
+			14,
+			true
+		)
+	end
+	return main
+end
+
+-- Builds ONLY the dedicated Core model for any zone/meteorId (or an explicit visualKeyOverride like "MagicOrb").
+function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffects: boolean, visualKeyOverride: string?): Model?
+	if visualKeyOverride and coreBuilders[visualKeyOverride] then
+		local coreModel = Instance.new("Model")
+		coreModel.Name = visualKeyOverride
+		local r = BASE_RADIUS * scale
+		local primary = coreBuilders[visualKeyOverride](coreModel, r, withEffects)
+		coreModel.PrimaryPart = primary
+		return coreModel
+	end
+
 	local cfg = MeteorConfig.Get(zone, id)
 	if not cfg then
 		return nil
@@ -1169,6 +1278,13 @@ function CoreVisuals.BuildCore(zone: number, id: number, scale: number, withEffe
 	end
 	coreModel.PrimaryPart = primary
 	return coreModel
+end
+
+-- Convenience builder for the Shop Magic Orb (used in Shop ViewportFrame, Backpack, Plot, and Hatch FX).
+function CoreVisuals.BuildMagicOrb(scale: number, withEffects: boolean?): Model
+	local model = CoreVisuals.BuildCore(2, 8, scale, withEffects == true, "MagicOrb")
+	assert(model ~= nil, "MagicOrb builder must exist")
+	return model
 end
 
 return CoreVisuals

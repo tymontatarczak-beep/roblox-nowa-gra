@@ -165,7 +165,7 @@ local function buildCoreViewport(parent: Instance, item: BagItem)
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 
-	local model = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1, false)
+	local model = CoreVisuals.BuildCore(item.ZoneIndex, item.MeteorId, 1, false, item.MeteorType)
 	if model then
 		model.Parent = viewport
 		local bbCFrame, bbSize = model:GetBoundingBox()
@@ -210,6 +210,9 @@ local function itemName(item: BagItem): string
 	local base = item.Name or GooberConfig.GetDisplayName(item.ZoneIndex, item.MeteorId, item.MeteorType)
 	if item.ItemKind == "Goober" then
 		return (base:gsub("Goober", "Gobbler"))
+	end
+	if string.find(base, "Orb", 1, true) then
+		return base
 	end
 	local orbName, n = base:gsub("Gobbler", "Orb")
 	if n == 0 then

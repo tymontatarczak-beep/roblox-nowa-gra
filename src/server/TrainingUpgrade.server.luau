@@ -5,6 +5,7 @@
 -- swaps TreadmillModel mid-smoke at 1.35s, and notifies clients via "TrainingUpgraded".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
@@ -170,3 +171,89 @@ end
 upgradeTrainingRemote.OnServerEvent:Connect(function(player: Player)
 	handleUpgradeRequest(player, nil)
 end)
+
+-- Server-only BindableFunction for Robux Shop instant Training Rock upgrades (skips Cash check, plays full animation)
+local function executeFreeUpgrade(player: Player): (boolean, number, string?)
+	initPlayer(player)
+
+	local currentLevel = trainingLevels[player] or 1
+	if currentLevel >= TrainingConfig.MAX_LEVEL then
+		return false, currentLevel, "AlreadyMaxed"
+	end
+
+	local station = findOwnedStation(player)
+	if not station then
+		-- Still level up the player's TrainingLevel even if station isn't spawned yet
+		local newLevel = currentLevel + 1
+		trainingLevels[player] = newLevel
+		player:SetAttribute("TrainingLevel", newLevel)
+		return true, newLevel, nil
+	end
+
+	Training.Stop(player)
+
+	local now = os.clock()
+	local newLevel = currentLevel + 1
+	trainingLevels[player] = newLevel
+	upgradingUntil[player] = now + UPGRADE_LOCK_DURATION
+
+	player:SetAttribute("TrainingLevel", newLevel)
+	station:SetAttribute("TrainingLevel", newLevel)
+	station:SetAttribute("IsUpgrading", true)
+
+	trainingUpgradedRemote:FireAllClients(player, station, currentLevel, newLevel)
+
+	local ownerUserId = player.UserId
+	task.spawn(function()
+		task.wait(SWAP_DELAY)
+		if not station.Parent or station:GetAttribute("OwnerUserId") ~= ownerUserId then
+			return
+		end
+
+		local newModel = swapTreadmillModel(station, newLevel, 0.15)
+
+		task.wait(FINALIZE_DELAY)
+		if newModel and newModel.Parent == station then
+			newModel:ScaleTo(1.0)
+		end
+		if station.Parent and station:GetAttribute("OwnerUserId") == ownerUserId then
+			station:SetAttribute("IsUpgrading", false)
+		end
+	end)
+
+	return true, newLevel, nil
+end
+
+local forceUpgradeFn = Instance.new("BindableFunction")
+forceUpgradeFn.Name = "ForceUpgradeTrainingRock"
+forceUpgradeFn.OnInvoke = function(player: Player)
+	return executeFreeUpgrade(player)
+end
+forceUpgradeFn.Parent = ServerStorage
+
+-- Server-only BindableFunction to restore persisted Training Rock level on join
+local restoreLevelFn = Instance.new("BindableFunction")
+restoreLevelFn.Name = "RestoreTrainingRockLevel"
+restoreLevelFn.OnInvoke = function(player: Player, savedLevel: number)
+	initPlayer(player)
+	local clamped = math.clamp(math.floor(savedLevel), 1, TrainingConfig.MAX_LEVEL)
+	if clamped <= (trainingLevels[player] or 1) then
+		return trainingLevels[player] or 1
+	end
+	trainingLevels[player] = clamped
+	player:SetAttribute("TrainingLevel", clamped)
+
+	task.spawn(function()
+		for _ = 1, 20 do
+			local station = findOwnedStation(player)
+			if station and station.Parent then
+				station:SetAttribute("TrainingLevel", clamped)
+				swapTreadmillModel(station, clamped, 1.0)
+				break
+			end
+			task.wait(0.25)
+		end
+	end)
+	return clamped
+end
+restoreLevelFn.Parent = ServerStorage
