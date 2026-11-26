@@ -32,6 +32,7 @@ local KEEP_WORKSPACE_NAMES: { [string]: boolean } = {
 	ClientMeteorDebris = true,
 	ClientHatchFX = true,
 	ClientIncubatorFX = true,
+	ClientTutorialFX = true,
 }
 
 local function isPlayerCharacter(inst: Instance): boolean

@@ -1,9 +1,9 @@
 --!strict
 -- 10-level Walk Speed upgrade configuration for the Upgrade Shop.
--- Base WalkSpeed = 16 (100%). Each level adds +10% of base speed (+1.6 WalkSpeed),
--- reaching 32 WalkSpeed (200%) at Level 10.
+-- Base WalkSpeed = 24 (100%, +50% over Roblox default 16). Each level adds +10% of base speed (+2.4 WalkSpeed),
+-- reaching 48 WalkSpeed (200%) at Level 10.
 
-local BASE_WALK_SPEED = 16
+local BASE_WALK_SPEED = 24
 local MAX_LEVEL = 10
 local PERCENT_PER_LEVEL = 10
 

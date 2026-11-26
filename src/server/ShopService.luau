@@ -120,7 +120,14 @@ local function syncPlayerState(player: Player)
 	})
 end
 
+local function isResetShopOnRejoin(): boolean
+	return RunService:IsStudio() and ShopConfig.RESET_SHOP_ON_REJOIN == true
+end
+
 local function savePlayerData(player: Player): boolean
+	if isResetShopOnRejoin() then
+		return true
+	end
 	local data = dataByPlayer[player]
 	if not data or not data.Dirty or not shopStore then
 		return true
@@ -463,6 +470,21 @@ end
 local function loadPlayerData(player: Player)
 	local data = getOrCreateData(player)
 	applyPlayerAttributes(player, data)
+
+	-- Temporary Studio test mode: reset all shop test purchases cleanly on every rejoin
+	if isResetShopOnRejoin() then
+		data.StrengthDoubles = 0
+		data.SavedTrainingLevel = 1
+		table.clear(data.ProcessedReceipts)
+		table.clear(data.ReceiptSet)
+		table.clear(data.OwnedGamepasses)
+		data.Loaded = true
+		data.Dirty = false
+		player:SetAttribute("TrainingLevel", 1)
+		applyPlayerAttributes(player, data)
+		syncPlayerState(player)
+		return
+	end
 
 	if shopStore then
 		local ok, saved = pcall(function()

@@ -930,7 +930,7 @@ local MeteorConfig = {
 	PromptRange = 14,
 	StopMineRange = 18,
 
-	NormalWalkSpeed = 16,
+	NormalWalkSpeed = 24,
 	CarryWalkSpeed = 12,
 	HandsFullMessage = "Hands full!",
 }

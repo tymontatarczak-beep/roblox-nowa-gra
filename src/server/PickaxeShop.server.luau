@@ -60,26 +60,46 @@ local function applyWalkSpeedToCharacter(player: Player, character: Model?, forc
 	if not character then
 		return
 	end
-	local data = playerData[player]
-	local level = if data then data.SpeedLevel else SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
-	local targetSpeed = SpeedConfig.GetWalkSpeed(level)
 
 	if not forceOnSpawn then
-		if player:GetAttribute("IsTraining") == true or player:GetAttribute("CarriedRockZone") ~= nil then
+		if
+			player:GetAttribute("IsTraining") == true
+			or player:GetAttribute("CarriedRockZone") ~= nil
+			or player:GetAttribute("TutorialFrozen") == true
+		then
 			return
 		end
 	end
 
+	local function applyToHum(hum: Humanoid)
+		if
+			player:GetAttribute("IsTraining") == true
+			or player:GetAttribute("CarriedRockZone") ~= nil
+			or player:GetAttribute("TutorialFrozen") == true
+		then
+			return
+		end
+		local latest = playerData[player]
+		local latestLevel = if latest then latest.SpeedLevel else SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
+		hum.WalkSpeed = SpeedConfig.GetWalkSpeed(latestLevel)
+	end
+
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		humanoid.WalkSpeed = targetSpeed
+		applyToHum(humanoid)
+		if forceOnSpawn then
+			-- Guard against any engine/default reset right after CharacterAdded
+			task.defer(function()
+				if humanoid.Parent and character.Parent then
+					applyToHum(humanoid)
+				end
+			end)
+		end
 	elseif forceOnSpawn then
 		task.spawn(function()
 			local hum = character:WaitForChild("Humanoid", 5)
 			if hum and hum:IsA("Humanoid") and character.Parent then
-				local latest = playerData[player]
-				local latestLevel = if latest then latest.SpeedLevel else SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
-				hum.WalkSpeed = SpeedConfig.GetWalkSpeed(latestLevel)
+				applyToHum(hum)
 			end
 		end)
 	end

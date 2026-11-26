@@ -18,7 +18,7 @@ local BOOST_INTERVAL = 0.5
 local BOOST_DURATION = 1.0
 local BOOST_COOLDOWN = 5.0
 
-local DEFAULT_WALK_SPEED = 16
+local DEFAULT_WALK_SPEED = SpeedConfig.BASE_WALK_SPEED
 local DEFAULT_JUMP_POWER = 50
 local DEFAULT_JUMP_HEIGHT = 7.2
 local MAX_PROMPT_DIST = 18
@@ -88,7 +88,10 @@ local function applyBoostHighlight(session: Session)
 	session.Highlight = hl
 end
 
-function Training.Stop(player: Player)
+function Training.Stop(player: Player, force: boolean?)
+	if not force and player:GetAttribute("TutorialFrozen") == true then
+		return
+	end
 	local session = sessions[player]
 	if not session then
 		return
@@ -227,13 +230,13 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 	sessions[player] = session
 
 	session.DiedConn = humanoid.Died:Connect(function()
-		Training.Stop(player)
+		Training.Stop(player, true)
 	end)
 
 	-- Server-side fallback: if Humanoid.Jump flips true (e.g. mobile TouchJump), immediately exit treadmill
 	session.JumpConn = humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
 		if humanoid.Jump and sessions[player] == session then
-			Training.Stop(player)
+			Training.Stop(player, false)
 		end
 	end)
 
@@ -244,11 +247,17 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 				break
 			end
 			if not character.Parent or not hrp.Parent or humanoid.Health <= 0 or not station.Parent then
-				Training.Stop(player)
+				Training.Stop(player, true)
 				break
 			end
 
 			local t = os.clock()
+
+			-- Pause training auto-hits while the tutorial freeze prompt is waiting for the player's click
+			if player:GetAttribute("TutorialFrozen") == true then
+				session.NextHitAt = t + 0.35
+				continue
+			end
 
 			if session.BoostEndsAt > 0 and t >= session.BoostEndsAt then
 				session.BoostEndsAt = 0
@@ -282,6 +291,20 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 			end
 		end
 	end)
+end
+
+-- Allows the Tutorial to grant the exact same 2x purple boost without cooldown restriction
+function Training.TriggerTutorialBoost(player: Player)
+	local session = sessions[player]
+	if not session then
+		return
+	end
+	local now = os.clock()
+	session.LastBoostAt = now
+	session.BoostEndsAt = now + BOOST_DURATION * 2.0
+	session.NextHitAt = math.min(session.NextHitAt, now + 0.15)
+	player:SetAttribute("TrainingBoosted", true)
+	applyBoostHighlight(session)
 end
 
 function Training.Init()
@@ -321,12 +344,12 @@ function Training.Init()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
-		Training.Stop(player)
+		Training.Stop(player, true)
 	end)
 
 	local function hookCharacterRemoving(player: Player)
 		player.CharacterRemoving:Connect(function()
-			Training.Stop(player)
+			Training.Stop(player, true)
 		end)
 	end
 

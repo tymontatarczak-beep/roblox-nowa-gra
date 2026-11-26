@@ -619,6 +619,10 @@ function Training.Init()
 		if token ~= sessionToken or not isLocalTraining then
 			return
 		end
+		-- Suppress random boost buttons during Tutorial Step 1 (tutorial spawns the highlighted one at 5 Strength)
+		if localPlayer:GetAttribute("TutorialStep") == 1 then
+			return
+		end
 		clearBoostButton()
 
 		local btn = Instance.new("TextButton")
@@ -730,6 +734,9 @@ function Training.Init()
 	-- Exit training on JumpRequest (mobile jump button / gamepad / PC), SPACE, or Humanoid.Jump state
 	local function requestStop()
 		if not isLocalTraining then
+			return
+		end
+		if localPlayer:GetAttribute("TutorialFrozen") == true then
 			return
 		end
 		RigPoseController.RestorePlayer(localPlayer)

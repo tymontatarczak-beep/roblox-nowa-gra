@@ -18,10 +18,12 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local ShopConfig = require(Shared:WaitForChild("ShopConfig"))
+local TutorialConfig = require(Shared:WaitForChild("TutorialConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
 local HeldItem = require(script.Parent.HeldItem)
 local BaseGoobers = require(script.Parent.BaseGoobers)
 local Remotes = require(script.Parent.Remotes)
+local TutorialService = require(script.Parent.TutorialService)
 
 local magicRng = Random.new()
 
@@ -350,6 +352,10 @@ local function handlePlaceOrb(player: Player, orbId: any, worldPos: any, noticeR
 	local duration = if baseDuration > 0 and ownsFasterOrbs
 		then math.max(1, math.ceil(baseDuration * 0.5))
 		else baseDuration
+	-- Snappy tutorial Orb hatch time so new players don't wait 45s during Step 3
+	if player:GetAttribute("TutorialStep") == TutorialConfig.STEP_HATCH and duration > TutorialConfig.TUTORIAL_ORB_INCUBATION_SECONDS then
+		duration = TutorialConfig.TUTORIAL_ORB_INCUBATION_SECONDS
+	end
 	local startTime = workspace:GetServerTimeNow()
 	nextPlacementToken += 1
 
@@ -467,6 +473,7 @@ local function executeHatch(
 	orb:Destroy()
 
 	BaseGoobers.CelebratePlot(plot, orbPos)
+	TutorialService.NotifyOrbHatched(player)
 
 	hatchAnimRemote:FireAllClients(
 		player,
