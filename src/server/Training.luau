@@ -119,7 +119,7 @@ function Training.Stop(player: Player, force: boolean?)
 	end
 
 	if session.Humanoid.Parent then
-		session.Humanoid.WalkSpeed = SpeedConfig.GetWalkSpeed(player:GetAttribute("SpeedLevel"))
+		session.Humanoid.WalkSpeed = SpeedConfig.GetEffectiveWalkSpeed(player)
 		session.Humanoid.JumpPower = DEFAULT_JUMP_POWER
 		session.Humanoid.JumpHeight = DEFAULT_JUMP_HEIGHT
 		session.Humanoid.AutoRotate = true
@@ -280,7 +280,8 @@ local function startTraining(player: Player, station: Model, hitRemote: RemoteEv
 				local baseGain = TrainingConfig.Get(level).BaseGain
 				local rawShopMult = player:GetAttribute("ShopStrengthMult")
 				local shopMult = if type(rawShopMult) == "number" and rawShopMult >= 1 then rawShopMult else 1
-				local gain = math.floor(baseGain * mult * shopMult + 0.5)
+				local potionStrengthMult = if player:GetAttribute("PotionStrengthActive") == true then 2 else 1
+				local gain = math.floor(baseGain * mult * shopMult * potionStrengthMult + 0.5)
 
 				if strength and strength:IsA("NumberValue") and gain > 0 then
 					strength.Value += gain

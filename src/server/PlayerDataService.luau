@@ -22,6 +22,7 @@ local BaseGoobers = require(script.Parent.BaseGoobers)
 local BaseUpgrade = require(script.Parent.BaseUpgrade)
 local CoreInventory = require(script.Parent.CoreInventory)
 local Incubator = require(script.Parent.Incubator)
+local PotionService = require(script.Parent.PotionService)
 
 local DATASTORE_NAME = "PlayerProgress_ReleaseTest1"
 local AUTO_SAVE_INTERVAL = 75
@@ -51,6 +52,7 @@ type PlayerProgressPayload = {
 	EquippedPickaxeId: string,
 	Inventory: { SavedItem },
 	ActiveGobblers: { SavedItem },
+	Potions: { [string]: number }?,
 	SavedAt: number,
 }
 
@@ -234,6 +236,7 @@ local function buildPayload(player: Player, includeIncubatingOrbs: boolean): Pla
 		EquippedPickaxeId = equippedPickaxeId,
 		Inventory = invList,
 		ActiveGobblers = activeList,
+		Potions = PotionService.GetInventoryForSave(player),
 		SavedAt = os.time(),
 	}
 end
@@ -379,6 +382,11 @@ local function loadPlayer(player: Player)
 		if #activeItems > 0 then
 			BaseGoobers.RestoreActiveItems(player, activeItems)
 		end
+	end
+
+	-- 7) Stackable Potions in Backpack -> Items
+	if type(saved.Potions) == "table" then
+		PotionService.RestoreInventory(player, saved.Potions)
 	end
 end
 

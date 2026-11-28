@@ -77,7 +77,6 @@ local function applyWalkSpeedToCharacter(player: Player, character: Model?, forc
 	if not forceOnSpawn then
 		if
 			player:GetAttribute("IsTraining") == true
-			or player:GetAttribute("CarriedRockZone") ~= nil
 			or player:GetAttribute("TutorialFrozen") == true
 		then
 			return
@@ -87,14 +86,11 @@ local function applyWalkSpeedToCharacter(player: Player, character: Model?, forc
 	local function applyToHum(hum: Humanoid)
 		if
 			player:GetAttribute("IsTraining") == true
-			or player:GetAttribute("CarriedRockZone") ~= nil
 			or player:GetAttribute("TutorialFrozen") == true
 		then
 			return
 		end
-		local latest = playerData[player]
-		local latestLevel = if latest then latest.SpeedLevel else SpeedConfig.ClampLevel(player:GetAttribute("SpeedLevel"))
-		hum.WalkSpeed = SpeedConfig.GetWalkSpeed(latestLevel)
+		hum.WalkSpeed = SpeedConfig.GetEffectiveWalkSpeed(player)
 	end
 
 	local humanoid = character:FindFirstChildOfClass("Humanoid")

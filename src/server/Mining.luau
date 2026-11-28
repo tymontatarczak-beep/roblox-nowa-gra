@@ -11,6 +11,7 @@ local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
 local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
 local MeteorSpawner = require(script.Parent.MeteorSpawner)
+local DroppedOrbs = require(script.Parent.DroppedOrbs)
 local RockCarry = require(script.Parent.RockCarry)
 local CoreInventory = require(script.Parent.CoreInventory)
 
@@ -132,9 +133,12 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 				local size = meteor:GetAttribute("SizeMultiplier")
 				local rawSizeLevel = meteor:GetAttribute("SizeLevel")
 				local rarity = meteor:GetAttribute("Rarity")
+				local rawGroundY = meteor:GetAttribute("GroundY")
+				local meteorPos = meteor:GetPivot().Position
 				local sizeLevel = if type(rawSizeLevel) == "number" then rawSizeLevel else 1
 				if type(zone) == "number" and type(id) == "number" and type(size) == "number" then
-					RockCarry.Give(player, zone, id, size, sizeLevel)
+					local groundY = if type(rawGroundY) == "number" then rawGroundY else (meteorPos.Y - 1.5)
+					DroppedOrbs.Spawn(meteorPos, zone, id, size, sizeLevel, groundY, nil)
 				end
 				if rarity == "Eternal" and player.Parent then
 					noticeRemote:FireClient(

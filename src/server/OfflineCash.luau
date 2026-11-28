@@ -1,9 +1,9 @@
 --!strict
 -- Server-authoritative Offline Cash system:
--- 1) Offline earnings rate = exactly 1/10 of current online Cash/s (including Index & 2x Cash multipliers),
+-- 1) Offline earnings rate = exactly 1/100 (1%) of current online Cash/s (including Index & 2x Cash multipliers),
 --    so $/Day = offlinePerSec * 86400.
--- 2) Persists LastLeaveTime, LastOfflinePerSec, and UnclaimedCash in DataStore ("OfflineCash_v1", pcall-safe).
---    Caps offline accumulation at 48 hours per absence to avoid clock anomalies.
+-- 2) Persists LastLeaveTime, LastOfflinePerSec, and UnclaimedCash in DataStore ("OfflineCash_ReleaseTest1", pcall-safe).
+--    Caps offline accumulation at 12 hours (43200s) per absence.
 -- 3) Spawns a candy 3D Cash Mountain on the player's plot when PendingOfflineCash > 0.
 --    Only the plot owner can claim it by walking into the pile (Touched + server verification).
 -- 4) Broadcasts "OfflineCashClaimed" so clients play banknote rain, floating +$X popups, and cash sound.
@@ -27,9 +27,9 @@ local Remotes = require(script.Parent.Remotes)
 
 local DATASTORE_NAME = "OfflineCash_ReleaseTest1"
 local AUTO_SAVE_INTERVAL = 75
-local OFFLINE_RATE_DIVISOR = 10
+local OFFLINE_RATE_DIVISOR = 100
 local SECONDS_PER_DAY = 86400
-local MAX_OFFLINE_SECONDS = 48 * 3600
+local MAX_OFFLINE_SECONDS = 12 * 3600 -- 43200 seconds (12h max cap)
 local PILE_LOCAL_Z = -7.5 -- Safe front-center spot right inside the entrance arch
 
 local OfflineCash = {}

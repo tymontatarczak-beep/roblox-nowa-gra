@@ -248,6 +248,9 @@ local function pickPosition(area: BasePart, taken: { Vector3 }, obstacles: { Obs
 	return best
 end
 
+local METEOR_RANDOM_SCALE_MIN = 0.75
+local METEOR_RANDOM_SCALE_MAX = 1.45
+
 local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (Model?, BasePart?, CFrame, MeteorConfig.Meteor?, number)
 	local cfg = MeteorConfig.RandomType(zoneIdx, rng)
 	local sizeLevel = ZoneConfig.RollMeteorSize()
@@ -257,6 +260,11 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 		return nil, nil, CFrame.new(), nil, visualScale
 	end
 	local body = model.PrimaryPart
+
+	-- Per-spawn random meteor scale (0.75x .. 1.45x) with exact ground seating after ScaleTo
+	local randomScale = math.floor(rng:NextNumber(METEOR_RANDOM_SCALE_MIN, METEOR_RANDOM_SCALE_MAX) * 100 + 0.5) / 100
+	model:ScaleTo(randomScale)
+	local effectiveScale = visualScale * randomScale
 
 	model:PivotTo(CFrame.new(pos.X, groundY + 10, pos.Z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	local bbCf, bbSize = model:GetBoundingBox()
@@ -271,13 +279,14 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 	model:SetAttribute("Rarity", cfg.Rarity)
 	model:SetAttribute("SizeLevel", baseSize)
 	model:SetAttribute("WeightKg", baseSize)
-	model:SetAttribute("SizeMultiplier", visualScale)
+	model:SetAttribute("SizeMultiplier", effectiveScale)
+	model:SetAttribute("RandomScale", randomScale)
 	model:SetAttribute("MaxHP", maxHp)
 	model:SetAttribute("HP", maxHp)
 	model:SetAttribute("BrokenChunks", 0)
 	model:SetAttribute("GroundY", groundY)
 
-	return model, body, targetCf, cfg, visualScale
+	return model, body, targetCf, cfg, effectiveScale
 end
 
 local function activateMeteor(model: Model, body: BasePart, cfg: MeteorConfig.Meteor)

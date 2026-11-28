@@ -212,9 +212,96 @@ local function buildRobuxEmblem(parent: Instance, sizePx: number, zIndex: number
 	return outer
 end
 
--- Pure-UI Right-Edge Tab Icons (Featured price tag, Passes golden ticket, Strength dumbbell, Cash stack)
-local function buildTabIcon(parent: Instance, kind: "Featured" | "Passes" | "Strength" | "Cash", baseZ: number)
+-- Pure-UI Candy Potion Bottle icon (cork, neck, glossy round flask with colored liquid)
+local function buildPotionBottleIcon(parent: Instance, liquidColor: Color3, baseZ: number, isBundle: boolean?)
 	local dark = rgb(16, 16, 24)
+	local holder = Instance.new("Frame")
+	holder.Name = "PotionIcon"
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromScale(0.5, 0.5)
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.BackgroundTransparency = 1
+	holder.Active = false
+	holder.ZIndex = baseZ
+	holder.Parent = parent
+
+	local function makeFlask(xScale: number, yScale: number, scaleMult: number, col: Color3, rot: number, zOff: number)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(xScale, yScale)
+		f.Size = UDim2.fromScale(0.58 * scaleMult, 0.78 * scaleMult)
+		f.Rotation = rot
+		f.BackgroundTransparency = 1
+		f.ZIndex = baseZ + zOff
+		f.Parent = holder
+
+		-- Cork
+		local cork = Instance.new("Frame")
+		cork.AnchorPoint = Vector2.new(0.5, 0)
+		cork.Position = UDim2.fromScale(0.5, 0.02)
+		cork.Size = UDim2.fromScale(0.32, 0.16)
+		cork.BackgroundColor3 = rgb(212, 146, 82)
+		cork.BorderSizePixel = 0
+		cork.ZIndex = baseZ + zOff + 1
+		cork.Parent = f
+		addCorner(cork, 4)
+		addStroke(cork, 2.0, dark, true)
+
+		-- Glass neck
+		local neck = Instance.new("Frame")
+		neck.AnchorPoint = Vector2.new(0.5, 0)
+		neck.Position = UDim2.fromScale(0.5, 0.16)
+		neck.Size = UDim2.fromScale(0.42, 0.16)
+		neck.BackgroundColor3 = rgb(228, 244, 255)
+		neck.BorderSizePixel = 0
+		neck.ZIndex = baseZ + zOff + 2
+		neck.Parent = f
+		addCorner(neck, 4)
+		addStroke(neck, 2.2, dark, true)
+
+		-- Round glass bulb
+		local bulb = Instance.new("Frame")
+		bulb.AnchorPoint = Vector2.new(0.5, 1)
+		bulb.Position = UDim2.fromScale(0.5, 0.98)
+		bulb.Size = UDim2.fromScale(0.92, 0.70)
+		bulb.BackgroundColor3 = col
+		bulb.BorderSizePixel = 0
+		bulb.ClipsDescendants = true
+		bulb.ZIndex = baseZ + zOff + 1
+		bulb.Parent = f
+		addCorner(bulb, 99)
+		addStroke(bulb, 2.6, dark, true)
+		addGradient(bulb, col:Lerp(Color3.new(1, 1, 1), 0.28), col:Lerp(rgb(18, 16, 32), 0.25), 90)
+
+		-- Shine dot
+		local shine = Instance.new("Frame")
+		shine.Position = UDim2.fromScale(0.18, 0.18)
+		shine.Size = UDim2.fromScale(0.24, 0.34)
+		shine.Rotation = 18
+		shine.BackgroundColor3 = Color3.new(1, 1, 1)
+		shine.BackgroundTransparency = 0.35
+		shine.BorderSizePixel = 0
+		shine.ZIndex = baseZ + zOff + 3
+		shine.Parent = bulb
+		addCorner(shine, 99)
+	end
+
+	if isBundle then
+		makeFlask(0.26, 0.56, 0.78, rgb(58, 224, 255), -14, 0)
+		makeFlask(0.74, 0.56, 0.78, rgb(72, 248, 96), 14, 0)
+		makeFlask(0.50, 0.50, 0.92, rgb(246, 78, 220), 0, 4)
+	else
+		makeFlask(0.50, 0.52, 1.0, liquidColor, -8, 0)
+	end
+end
+
+-- Pure-UI Right-Edge Tab Icons (Featured price tag, Passes golden ticket, Potions flask, Strength dumbbell, Cash stack)
+local function buildTabIcon(parent: Instance, kind: "Featured" | "Passes" | "Potions" | "Strength" | "Cash", baseZ: number)
+	local dark = rgb(16, 16, 24)
+	if kind == "Potions" then
+		buildPotionBottleIcon(parent, rgb(224, 86, 255), baseZ, false)
+		return
+	end
 	if kind == "Featured" then
 		local tag = Instance.new("Frame")
 		tag.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -539,7 +626,6 @@ function RobuxShop.Init()
 	local strengthDoubles = 0
 	local trainingLevel = 1
 	local ownedGamepasses: { [string]: boolean } = {}
-	local isStudioTestMode = RunService:IsStudio() and ShopConfig.TEST_FREE_PURCHASES == true
 	local countdownRemaining = ShopConfig.MagicOrb.CountdownSeconds
 
 	local function requestBuy(productKey: string)
@@ -773,24 +859,6 @@ function RobuxShop.Init()
 	titleLbl.ZIndex = 27
 	titleLbl.Parent = topBar
 	addStroke(titleLbl, 4.0, rgb(12, 16, 18), false)
-
-	-- Studio Test Mode badge (only visible in Studio when TEST_FREE_PURCHASES = true)
-	local testBadge = Instance.new("TextLabel")
-	testBadge.Name = "StudioTestBadge"
-	testBadge.AnchorPoint = Vector2.new(0, 0.5)
-	testBadge.Position = UDim2.new(0, 132, 0.5, -2)
-	testBadge.Size = UDim2.fromOffset(172, 26)
-	testBadge.BackgroundColor3 = rgb(255, 208, 42)
-	testBadge.BorderSizePixel = 0
-	testBadge.Font = Enum.Font.FredokaOne
-	testBadge.Text = "STUDIO FREE TEST"
-	testBadge.TextColor3 = rgb(24, 18, 8)
-	testBadge.TextSize = 15
-	testBadge.Visible = isStudioTestMode
-	testBadge.ZIndex = 27
-	testBadge.Parent = topBar
-	addCorner(testBadge, 8)
-	addStroke(testBadge, 2.2, rgb(18, 16, 12), true)
 
 	-- Red X Close Button
 	local closeBtn = Instance.new("TextButton")
@@ -1749,12 +1817,111 @@ function RobuxShop.Init()
 	end
 
 	-- =========================================================================
-	-- RIGHT-EDGE QUICK-SCROLL TABS (Featured, Passes, Strength, Cash)
+	-- SECTION 5: -- POTIONS -- (5-minute x2 Potions & Bundle)
+	-- =========================================================================
+	local potionsHeader = makeSectionHeader(scroll, "-- POTIONS --", rgb(236, 118, 255), 11, 25)
+
+	local potionsRow = Instance.new("Frame")
+	potionsRow.Name = "PotionsRow"
+	potionsRow.LayoutOrder = 12
+	potionsRow.Size = UDim2.new(1, 0, 0, 178)
+	potionsRow.BackgroundTransparency = 1
+	potionsRow.ZIndex = 24
+	potionsRow.Parent = scroll
+
+	local potionsLayout = Instance.new("UIListLayout")
+	potionsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	potionsLayout.FillDirection = Enum.FillDirection.Horizontal
+	potionsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	potionsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	potionsLayout.Padding = UDim.new(0, 10)
+	potionsLayout.Parent = potionsRow
+
+	for idx, pot in ShopConfig.Potions do
+		local tile = Instance.new("Frame")
+		tile.Name = "Potion_" .. pot.Key
+		tile.LayoutOrder = idx
+		tile.Size = UDim2.new(0.25, -8, 1, 0)
+		tile.BackgroundColor3 = Color3.new(1, 1, 1)
+		tile.BorderSizePixel = 0
+		tile.ZIndex = 25
+		tile.Parent = potionsRow
+		addCorner(tile, 14)
+		addStroke(tile, 3.2, rgb(16, 18, 28), true)
+		addGradient(tile, pot.TierColorTop, pot.TierColorBot, 90)
+		addGloss(tile, 10, 0.78)
+
+		if pot.Badge then
+			local badge = Instance.new("TextLabel")
+			badge.AnchorPoint = Vector2.new(0.5, 0)
+			badge.Position = UDim2.new(0.5, 0, 0, -10)
+			badge.Size = UDim2.fromOffset(96, 22)
+			badge.BackgroundColor3 = rgb(255, 214, 48)
+			badge.BorderSizePixel = 0
+			badge.Font = Enum.Font.FredokaOne
+			badge.Text = pot.Badge
+			badge.TextColor3 = rgb(26, 18, 8)
+			badge.TextSize = 12
+			badge.ZIndex = 29
+			badge.Parent = tile
+			addCorner(badge, 7)
+			addStroke(badge, 2.2, rgb(16, 14, 22), true)
+		end
+
+		local iconHost = Instance.new("Frame")
+		iconHost.Name = "IconHost"
+		iconHost.AnchorPoint = Vector2.new(0.5, 0)
+		iconHost.Position = UDim2.new(0.5, 0, 0, 10)
+		iconHost.Size = UDim2.fromOffset(58, 58)
+		iconHost.BackgroundTransparency = 1
+		iconHost.ZIndex = 27
+		iconHost.Parent = tile
+		buildPotionBottleIcon(iconHost, pot.LiquidColor, 28, pot.PotionKey == "All")
+
+		local title = Instance.new("TextLabel")
+		title.Position = UDim2.new(0, 6, 0, 70)
+		title.Size = UDim2.new(1, -12, 0, 24)
+		title.BackgroundTransparency = 1
+		title.Font = Enum.Font.FredokaOne
+		title.Text = pot.DisplayName
+		title.TextColor3 = Color3.new(1, 1, 1)
+		title.TextScaled = true
+		title.ZIndex = 27
+		title.Parent = tile
+		addStroke(title, 2.6, rgb(14, 14, 22), false)
+
+		local durLbl = Instance.new("TextLabel")
+		durLbl.Position = UDim2.new(0, 6, 0, 94)
+		durLbl.Size = UDim2.new(1, -12, 0, 20)
+		durLbl.BackgroundTransparency = 1
+		durLbl.Font = Enum.Font.FredokaOne
+		durLbl.Text = pot.DurationLabel
+		durLbl.TextColor3 = rgb(255, 242, 132)
+		durLbl.TextScaled = true
+		durLbl.ZIndex = 27
+		durLbl.Parent = tile
+		addStroke(durLbl, 2.2, rgb(14, 14, 22), false)
+
+		makeRobuxBuyButton(
+			tile,
+			pot.RobuxPrice,
+			UDim2.new(1, -18, 0, 42),
+			UDim2.new(0.5, 0, 1, -10),
+			Vector2.new(0.5, 1),
+			28,
+			function()
+				requestBuy(pot.Key)
+			end
+		)
+	end
+
+	-- =========================================================================
+	-- RIGHT-EDGE QUICK-SCROLL TABS (Featured, Passes, Strength, Cash, Potions)
 	-- =========================================================================
 	local tabsHolder = Instance.new("Frame")
 	tabsHolder.Name = "QuickScrollTabs"
-	tabsHolder.Position = UDim2.new(1, 8, 0, 18)
-	tabsHolder.Size = UDim2.fromOffset(80, 280)
+	tabsHolder.Position = UDim2.new(1, 8, 0, 10)
+	tabsHolder.Size = UDim2.fromOffset(80, 350)
 	tabsHolder.BackgroundTransparency = 1
 	tabsHolder.ZIndex = 26
 	tabsHolder.Parent = modalRoot
@@ -1775,11 +1942,12 @@ function RobuxShop.Init()
 		):Play()
 	end
 
-	local tabSpecs: { { Key: "Featured" | "Passes" | "Strength" | "Cash", Label: string, Target: GuiObject } } = {
+	local tabSpecs: { { Key: "Featured" | "Passes" | "Strength" | "Cash" | "Potions", Label: string, Target: GuiObject } } = {
 		{ Key = "Featured", Label = "Featured", Target = featuredHeader },
 		{ Key = "Passes", Label = "Passes", Target = passesHeader },
 		{ Key = "Strength", Label = "Strength", Target = strengthHeader },
 		{ Key = "Cash", Label = "Cash", Target = cashHeader },
+		{ Key = "Potions", Label = "Potions", Target = potionsHeader },
 	}
 
 	for idx, spec in tabSpecs do
@@ -1923,8 +2091,6 @@ function RobuxShop.Init()
 				handle.BuyGrad.Color = ColorSequence.new(rgb(114, 255, 62), rgb(34, 206, 28))
 			end
 		end
-
-		testBadge.Visible = isStudioTestMode
 	end
 
 	-- =========================================================================
@@ -1988,9 +2154,6 @@ function RobuxShop.Init()
 				end
 			end
 		end
-		if type(payload.IsStudioTestMode) == "boolean" then
-			isStudioTestMode = payload.IsStudioTestMode
-		end
 		refreshDynamicBanners()
 	end)
 
@@ -1999,7 +2162,7 @@ function RobuxShop.Init()
 			return
 		end
 		if payload.Success then
-			if payload.Kind == "MagicOrb" or payload.Kind == "Gamepass" then
+			if payload.Kind == "MagicOrb" or payload.Kind == "Gamepass" or payload.Kind == "Potion" or payload.Kind == "PotionBundle" then
 				UISounds.PlayUpgradeCelebration()
 			elseif payload.Kind == "UpgradeRock" or payload.Kind == "DoubleStrength" then
 				UISounds.PlayUpgradeCelebration()

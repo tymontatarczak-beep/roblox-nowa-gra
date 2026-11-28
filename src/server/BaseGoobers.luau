@@ -1037,7 +1037,10 @@ function BaseGoobers.Init()
 						local multAttr = player:GetAttribute("IndexCashMult")
 						local cashMult = if type(multAttr) == "number" and multAttr >= 1 then multAttr else 1
 						local gpCashMult = if player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
-						local exactGain = cps * cashMult * gpCashMult + (cashRemainderByPlayer[player] or 0)
+						local potionCashMult = if player:GetAttribute("PotionCashActive") == true then 2 else 1
+						local friendAttr = player:GetAttribute("FriendBoostMult")
+						local friendCashMult = if type(friendAttr) == "number" and friendAttr >= 1 then friendAttr else 1
+						local exactGain = cps * cashMult * gpCashMult * potionCashMult * friendCashMult + (cashRemainderByPlayer[player] or 0)
 						local wholeGain = math.floor(exactGain)
 						cashRemainderByPlayer[player] = exactGain - wholeGain
 						if wholeGain > 0 then

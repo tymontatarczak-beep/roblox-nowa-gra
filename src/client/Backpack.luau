@@ -16,10 +16,11 @@ local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local InventoryConfig = require(Shared:WaitForChild("InventoryConfig"))
+local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
 local PickaxeBar = require(script.Parent.PickaxeBar)
 local UISounds = require(script.Parent.UISounds)
 
-type Tab = "Gobblers" | "Orbs"
+type Tab = "Gobblers" | "Orbs" | "Items"
 
 type BagItem = {
 	Id: string,
@@ -146,6 +147,47 @@ local function buildOrbIcon(parent: Instance, sizePx: number)
 	corner(shine, 99)
 end
 
+-- Pure-UI candy potion flask icon (used for Items tab & stacked potion tiles)
+local function buildPotionIcon(parent: Instance, liquidColor: Color3, baseZ: number)
+	local dark = Color3.fromRGB(14, 14, 22)
+	local holder = frame(parent, "PotionIcon", UDim2.fromScale(0.84, 0.92), UDim2.fromScale(0.5, 0.5), WHITE, 1)
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Rotation = -8
+	holder.ZIndex = baseZ
+
+	local cork = frame(holder, "Cork", UDim2.fromScale(0.32, 0.16), UDim2.fromScale(0.5, 0.02), Color3.fromRGB(212, 146, 82))
+	cork.AnchorPoint = Vector2.new(0.5, 0)
+	cork.ZIndex = baseZ + 1
+	corner(cork, 4)
+	stroke(cork, 1.8, dark).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+	local neck = frame(holder, "Neck", UDim2.fromScale(0.42, 0.16), UDim2.fromScale(0.5, 0.16), Color3.fromRGB(230, 246, 255))
+	neck.AnchorPoint = Vector2.new(0.5, 0)
+	neck.ZIndex = baseZ + 2
+	corner(neck, 4)
+	stroke(neck, 1.8, dark).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+	local bulb = frame(holder, "Bulb", UDim2.fromScale(0.92, 0.70), UDim2.fromScale(0.5, 0.98), liquidColor)
+	bulb.AnchorPoint = Vector2.new(0.5, 1)
+	bulb.ClipsDescendants = true
+	bulb.ZIndex = baseZ + 1
+	corner(bulb, 99)
+	stroke(bulb, 2.2, dark).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, liquidColor:Lerp(WHITE, 0.30)),
+		ColorSequenceKeypoint.new(1, liquidColor:Lerp(Color3.fromRGB(18, 16, 32), 0.25)),
+	})
+	g.Parent = bulb
+
+	local shine = frame(bulb, "Shine", UDim2.fromScale(0.24, 0.34), UDim2.fromScale(0.18, 0.18), WHITE, 0.32)
+	shine.Rotation = 18
+	shine.ZIndex = baseZ + 3
+	corner(shine, 99)
+end
+
 local function buildCoreViewport(parent: Instance, item: BagItem)
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = "OrbViewport"
@@ -230,6 +272,10 @@ function Backpack.Init()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local inventoryUpdatedRemote = remotes:WaitForChild("InventoryUpdated") :: RemoteEvent
 	local requestInventoryRemote = remotes:WaitForChild("RequestInventory") :: RemoteEvent
+	local requestPotionInventoryRemote = remotes:WaitForChild("RequestPotionInventory") :: RemoteEvent
+	local potionInventorySyncRemote = remotes:WaitForChild("PotionInventorySync") :: RemoteEvent
+	local usePotionRemote = remotes:WaitForChild("UsePotion") :: RemoteEvent
+	local potionUseResultRemote = remotes:WaitForChild("PotionUseResult") :: RemoteEvent
 
 	-- Replace Roblox's default backpack with ours
 	task.spawn(function()
@@ -404,6 +450,7 @@ function Backpack.Init()
 	local tabDefs: { { Id: Tab, Label: string } } = {
 		{ Id = "Gobblers", Label = "Gobblers" },
 		{ Id = "Orbs", Label = "Orbs" },
+		{ Id = "Items", Label = "Items" },
 	}
 	for i, def in tabDefs do
 		local tb = Instance.new("TextButton")
@@ -425,8 +472,12 @@ function Backpack.Init()
 			paw.AnchorPoint = Vector2.new(0.5, 0.5)
 			paw.Position = UDim2.fromScale(0.5, 0.36)
 			paw.Size = UDim2.fromOffset(40, 36)
-		else
+		elseif def.Id == "Orbs" then
 			buildOrbIcon(tb, 30)
+		else
+			local flaskHost = frame(tb, "ItemsIconHost", UDim2.fromOffset(32, 34), UDim2.fromScale(0.5, 0.37), WHITE, 1)
+			flaskHost.AnchorPoint = Vector2.new(0.5, 0.5)
+			buildPotionIcon(flaskHost, Color3.fromRGB(72, 248, 96), 2)
 		end
 		local lbl = newLabel(tb, "Label", def.Label, 14)
 		lbl.AnchorPoint = Vector2.new(0.5, 1)
@@ -441,7 +492,20 @@ function Backpack.Init()
 	local currentTab: Tab = "Gobblers"
 	local isOpen = false
 	local allItems: { BagItem } = {}
+	local potionCounts: { [string]: number } = {
+		Speed = 0,
+		Strength = 0,
+		Cash = 0,
+	}
+	for _, spec in PotionConfig.Potions do
+		local attr = player:GetAttribute("PotionCount_" .. spec.Key)
+		if type(attr) == "number" and attr > 0 then
+			potionCounts[spec.Key] = math.floor(attr)
+		end
+	end
 	local tiles: { Tile } = {}
+	local potionTiles: { GuiObject } = {}
+	local lastPotionUseAt = 0
 	local dirty = true
 	local searchText = ""
 
@@ -523,11 +587,184 @@ function Backpack.Init()
 		title.TextSize = if narrow then 24 else 30
 	end
 
+	local function triggerUsePotion(potionKey: PotionConfig.PotionKey)
+		if isCarrying() then
+			return
+		end
+		local now = os.clock()
+		if (now - lastPotionUseAt) < 0.18 then
+			return
+		end
+		if (potionCounts[potionKey] or 0) <= 0 then
+			UISounds.PlayError()
+			return
+		end
+		lastPotionUseAt = now
+		usePotionRemote:FireServer(potionKey)
+	end
+
 	local function rebuild()
 		for _, t in tiles do
 			t.Frame:Destroy()
 		end
 		table.clear(tiles)
+		for _, pTile in potionTiles do
+			pTile:Destroy()
+		end
+		table.clear(potionTiles)
+
+		local query = string.lower(searchText)
+
+		if currentTab == "Items" then
+			local totalPotions = 0
+			for _, spec in PotionConfig.Potions do
+				totalPotions += math.max(0, math.floor(potionCounts[spec.Key] or 0))
+			end
+			counter.Text = string.format("Items: %d Potion%s", totalPotions, if totalPotions == 1 then "" else "s")
+			counter.TextColor3 = Color3.fromRGB(220, 228, 240)
+
+			local shown = 0
+			for _, spec in PotionConfig.Potions do
+				local count = math.max(0, math.floor(potionCounts[spec.Key] or 0))
+				if count <= 0 then
+					continue
+				end
+				if query ~= "" then
+					local hay = string.lower(spec.DisplayName .. " " .. spec.ShortName .. " " .. spec.Key .. " potion")
+					if not string.find(hay, query, 1, true) then
+						continue
+					end
+				end
+
+				shown += 1
+				local tile = Instance.new("TextButton")
+				tile.Name = "PotionTile_" .. spec.Key
+				tile.LayoutOrder = shown
+				tile.BackgroundColor3 = WHITE
+				tile.BackgroundTransparency = 0.04
+				tile.BorderSizePixel = 0
+				tile.AutoButtonColor = false
+				tile.ClipsDescendants = true
+				tile.Text = ""
+				tile.Parent = scroll
+				corner(tile, 12)
+				local tileStroke = stroke(tile, 2.4, Color3.fromRGB(16, 18, 28), 0)
+				tileStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+				local grad = Instance.new("UIGradient")
+				grad.Rotation = 90
+				grad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, spec.ColorTop),
+					ColorSequenceKeypoint.new(1, spec.ColorBot),
+				})
+				grad.Parent = tile
+
+				local gloss = frame(tile, "Gloss", UDim2.new(0.92, 0, 0.28, 0), UDim2.new(0.5, 0, 0, 3), WHITE, 0.74)
+				gloss.AnchorPoint = Vector2.new(0.5, 0)
+				gloss.ZIndex = 2
+				corner(gloss, 8)
+
+				-- Stack count badge in top-right corner (e.g. x3, x5)
+				local stackBadge = Instance.new("TextLabel")
+				stackBadge.Name = "StackBadge"
+				stackBadge.AnchorPoint = Vector2.new(1, 0)
+				stackBadge.Position = UDim2.new(1, -5, 0, 5)
+				stackBadge.Size = UDim2.fromOffset(36, 20)
+				stackBadge.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+				stackBadge.BackgroundTransparency = 0.18
+				stackBadge.BorderSizePixel = 0
+				stackBadge.Font = Enum.Font.FredokaOne
+				stackBadge.Text = "x" .. tostring(count)
+				stackBadge.TextColor3 = Color3.fromRGB(255, 232, 82)
+				stackBadge.TextScaled = true
+				stackBadge.ZIndex = 6
+				stackBadge.Parent = tile
+				corner(stackBadge, 7)
+				stroke(stackBadge, 1.8, BLACK, 0).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				local stackPad = Instance.new("UIPadding")
+				stackPad.PaddingLeft = UDim.new(0, 4)
+				stackPad.PaddingRight = UDim.new(0, 4)
+				stackPad.Parent = stackBadge
+
+				-- Candy flask icon
+				local iconHost = frame(tile, "FlaskHost", UDim2.fromScale(0.44, 0.44), UDim2.fromScale(0.5, 0.28), WHITE, 1)
+				iconHost.AnchorPoint = Vector2.new(0.5, 0.5)
+				iconHost.ZIndex = 3
+				buildPotionIcon(iconHost, spec.LiquidColor, 3)
+
+				-- Potion name
+				local nameLbl = newLabel(tile, "NameLabel", spec.ShortName, 13)
+				nameLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+				nameLbl.Position = UDim2.fromScale(0.5, 0.61)
+				nameLbl.Size = UDim2.new(1, -8, 0.17, 0)
+				nameLbl.TextScaled = true
+				nameLbl.ZIndex = 5
+				textStroke(nameLbl, 2)
+				local nameC = Instance.new("UITextSizeConstraint")
+				nameC.MaxTextSize = 14
+				nameC.MinTextSize = 9
+				nameC.Parent = nameLbl
+
+				-- Candy "Use" button at bottom of tile
+				local useBtn = Instance.new("TextButton")
+				useBtn.Name = "UseButton"
+				useBtn.AnchorPoint = Vector2.new(0.5, 1)
+				useBtn.Position = UDim2.new(0.5, 0, 1, -5)
+				useBtn.Size = UDim2.new(1, -12, 0.24, 0)
+				useBtn.BackgroundColor3 = WHITE
+				useBtn.BorderSizePixel = 0
+				useBtn.AutoButtonColor = false
+				useBtn.Font = Enum.Font.FredokaOne
+				useBtn.Text = "Use"
+				useBtn.TextColor3 = WHITE
+				useBtn.TextScaled = true
+				useBtn.ZIndex = 6
+				useBtn.Parent = tile
+				corner(useBtn, 7)
+				stroke(useBtn, 2.0, Color3.fromRGB(14, 24, 16), 0).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				local useGrad = Instance.new("UIGradient")
+				useGrad.Rotation = 90
+				useGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(108, 255, 76)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 188, 36)),
+				})
+				useGrad.Parent = useBtn
+				textStroke(useBtn, 2)
+				local useC = Instance.new("UITextSizeConstraint")
+				useC.MaxTextSize = 15
+				useC.MinTextSize = 9
+				useC.Parent = useBtn
+
+				local potionKey = spec.Key
+				tile.MouseEnter:Connect(function()
+					UISounds.PlayHover()
+				end)
+				tile.Activated:Connect(function()
+					triggerUsePotion(potionKey)
+				end)
+				useBtn.Activated:Connect(function()
+					triggerUsePotion(potionKey)
+				end)
+
+				table.insert(potionTiles, tile)
+			end
+
+			emptyLabel.Visible = shown == 0
+			if shown == 0 then
+				if query ~= "" then
+					emptyLabel.Text = "No items match your search."
+				else
+					emptyLabel.Text = "No Potions yet!\nClaim Playtime Rewards or visit the Shop."
+				end
+			end
+
+			updateTabs()
+			dirty = false
+			task.defer(function()
+				scroll.CanvasPosition = Vector2.zero
+			end)
+			return
+		end
 
 		local kind = if currentTab == "Gobblers" then "Goober" else "Core"
 		local limit = if currentTab == "Gobblers" then InventoryConfig.MaxGobblers else InventoryConfig.MaxOrbs
@@ -558,7 +795,6 @@ function Backpack.Init()
 			return a.Id < b.Id
 		end)
 
-		local query = string.lower(searchText)
 		local shown = 0
 		for _, it in list do
 			local name = itemName(it)
@@ -708,9 +944,33 @@ function Backpack.Init()
 		if type(items) == "table" then
 			allItems = items :: { BagItem }
 			dirty = true
-			if isOpen then
+			if isOpen and currentTab ~= "Items" then
 				rebuild()
 			end
+		end
+	end)
+
+	potionInventorySyncRemote.OnClientEvent:Connect(function(counts: any)
+		if type(counts) == "table" then
+			for _, spec in PotionConfig.Potions do
+				local raw = counts[spec.Key]
+				potionCounts[spec.Key] = if type(raw) == "number" and raw > 0 then math.floor(raw) else 0
+			end
+			dirty = true
+			if isOpen and currentTab == "Items" then
+				rebuild()
+			end
+		end
+	end)
+
+	potionUseResultRemote.OnClientEvent:Connect(function(payload: any)
+		if type(payload) ~= "table" then
+			return
+		end
+		if payload.Success == true then
+			UISounds.PlayPotionDrink()
+		else
+			UISounds.PlayError()
 		end
 	end)
 
@@ -737,6 +997,7 @@ function Backpack.Init()
 
 	updateTabs()
 	requestInventoryRemote:FireServer()
+	requestPotionInventoryRemote:FireServer()
 end
 
 return Backpack

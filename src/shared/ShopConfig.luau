@@ -1,8 +1,6 @@
 --!strict
 -- Central Robux Shop configuration (ReplicatedStorage/Shared/ShopConfig).
--- Paste your real Developer Product IDs from Roblox Creator Hub into `PRODUCT_IDS` below.
--- While developing in Roblox Studio, keep `TEST_FREE_PURCHASES = true` to test all purchases
--- immediately in Play mode without spending Robux (ignored automatically on live servers!).
+-- Paste your real Developer Product IDs and Gamepass IDs from Roblox Creator Hub below.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -11,9 +9,9 @@ local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local ShopConfig = {}
 
 -- ============================================================================
--- STUDIO TEST MODE (ONLY works inside Roblox Studio, never on live servers)
+-- PRODUCTION MODE (Free Studio test purchases are permanently disabled)
 -- ============================================================================
-ShopConfig.TEST_FREE_PURCHASES = true
+ShopConfig.TEST_FREE_PURCHASES = false
 
 -- Temporary test toggle: when true (in Roblox Studio), resets all test shop purchases
 -- (2x Cash, 2x Faster Orbs, Double Your Strength, Upgraded Training Rock) on every rejoin
@@ -40,6 +38,12 @@ local PRODUCT_IDS: { [string]: number } = {
 	CashPack_Small = 0, -- TODO: Paste Developer Product ID for "Small Cash Pack" (29 Robux)
 	CashPack_Medium = 0, -- TODO: Paste Developer Product ID for "Medium Cash Pack" (79 Robux)
 	CashPack_Big = 0, -- TODO: Paste Developer Product ID for "Big Cash Pack" (199 Robux)
+
+	-- Potions Section (5 min each)
+	Potion_Speed = 0, -- TODO: Paste Developer Product ID for "x2 Speed Potion (5m)" (19 Robux)
+	Potion_Strength = 0, -- TODO: Paste Developer Product ID for "x2 Strength Potion (5m)" (25 Robux)
+	Potion_Cash = 0, -- TODO: Paste Developer Product ID for "x2 Cash Potion (5m)" (29 Robux)
+	Potion_Bundle = 0, -- TODO: Paste Developer Product ID for "All Potions Bundle (x3)" (59 Robux)
 }
 
 ShopConfig.ProductIds = PRODUCT_IDS
@@ -58,7 +62,7 @@ ShopConfig.GamepassIds = GAMEPASS_IDS
 -- TYPES
 -- ============================================================================
 
-export type ProductKind = "MagicOrb" | "DoubleStrength" | "UpgradeRock" | "StrengthPack" | "CashPack"
+export type ProductKind = "MagicOrb" | "DoubleStrength" | "UpgradeRock" | "StrengthPack" | "CashPack" | "Potion" | "PotionBundle"
 
 export type ShopProduct = {
 	Key: string,
@@ -67,7 +71,8 @@ export type ShopProduct = {
 	Kind: ProductKind,
 	ProductId: number,
 	RobuxPrice: number,
-	Amount: number, -- Orb count, Strength amount, Cash amount, or 1 for upgrades
+	Amount: number, -- Orb count, Strength amount, Cash amount, duration seconds, or 1 for upgrades
+	PotionKey: string?,
 	Badge: string?,
 }
 
@@ -278,6 +283,54 @@ ShopConfig.CashPacks = {
 	},
 }
 
+ShopConfig.Potions = {
+	{
+		Key = "Potion_Speed",
+		PotionKey = "Speed",
+		DisplayName = "x2 Speed Potion",
+		DurationLabel = "5 min",
+		Description = "2x Walk Speed",
+		RobuxPrice = 19,
+		LiquidColor = Color3.fromRGB(58, 224, 255),
+		TierColorTop = Color3.fromRGB(72, 232, 255),
+		TierColorBot = Color3.fromRGB(26, 128, 242),
+	},
+	{
+		Key = "Potion_Strength",
+		PotionKey = "Strength",
+		DisplayName = "x2 Strength Potion",
+		DurationLabel = "5 min",
+		Description = "2x Training Strength",
+		RobuxPrice = 25,
+		LiquidColor = Color3.fromRGB(246, 78, 220),
+		TierColorTop = Color3.fromRGB(255, 96, 224),
+		TierColorBot = Color3.fromRGB(154, 36, 228),
+	},
+	{
+		Key = "Potion_Cash",
+		PotionKey = "Cash",
+		DisplayName = "x2 Cash Potion",
+		DurationLabel = "5 min",
+		Description = "2x All Cash",
+		RobuxPrice = 29,
+		LiquidColor = Color3.fromRGB(72, 248, 96),
+		TierColorTop = Color3.fromRGB(98, 252, 114),
+		TierColorBot = Color3.fromRGB(26, 182, 58),
+	},
+	{
+		Key = "Potion_Bundle",
+		PotionKey = "All",
+		DisplayName = "All Potions Bundle",
+		DurationLabel = "x3 (5 min each)",
+		Description = "Speed + Strength + Cash!",
+		RobuxPrice = 59,
+		Badge = "BEST VALUE",
+		LiquidColor = Color3.fromRGB(255, 214, 62),
+		TierColorTop = Color3.fromRGB(255, 212, 68),
+		TierColorBot = Color3.fromRGB(228, 92, 214),
+	},
+}
+
 -- ============================================================================
 -- UNIFIED PRODUCT CATALOG & LOOKUPS
 -- ============================================================================
@@ -380,6 +433,45 @@ local PRODUCTS: { ShopProduct } = {
 		ProductId = PRODUCT_IDS.CashPack_Big,
 		RobuxPrice = 199,
 		Amount = 65000,
+	},
+	{
+		Key = "Potion_Speed",
+		DisplayName = "x2 Speed Potion (5m)",
+		Subtitle = "2x Walk Speed for 5 min",
+		Kind = "Potion",
+		PotionKey = "Speed",
+		ProductId = PRODUCT_IDS.Potion_Speed,
+		RobuxPrice = 19,
+		Amount = 300,
+	},
+	{
+		Key = "Potion_Strength",
+		DisplayName = "x2 Strength Potion (5m)",
+		Subtitle = "2x Training Strength for 5 min",
+		Kind = "Potion",
+		PotionKey = "Strength",
+		ProductId = PRODUCT_IDS.Potion_Strength,
+		RobuxPrice = 25,
+		Amount = 300,
+	},
+	{
+		Key = "Potion_Cash",
+		DisplayName = "x2 Cash Potion (5m)",
+		Subtitle = "2x All Cash for 5 min",
+		Kind = "Potion",
+		PotionKey = "Cash",
+		ProductId = PRODUCT_IDS.Potion_Cash,
+		RobuxPrice = 29,
+		Amount = 300,
+	},
+	{
+		Key = "Potion_Bundle",
+		DisplayName = "All Potions Bundle (x3)",
+		Subtitle = "All 3 Potions (+5 min each)",
+		Kind = "PotionBundle",
+		ProductId = PRODUCT_IDS.Potion_Bundle,
+		RobuxPrice = 59,
+		Amount = 300,
 	},
 }
 

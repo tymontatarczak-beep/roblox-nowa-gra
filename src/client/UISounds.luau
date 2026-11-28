@@ -120,6 +120,16 @@ function UISounds.PlayRockHit(isBoosted: boolean?)
 	playOneShot(SOUND_SOFT_POP, 0.18, 1.28 + pitchBoost, 0.08, 0.4)
 end
 
+-- Snappy candy bonk/slap sound for Pickaxe PvP hits (scales shimmer with Index Aura tier)
+function UISounds.PlaySlapHit(auraZone: number?)
+	local z = if type(auraZone) == "number" then math.clamp(auraZone, 0, 5) else 0
+	playOneShot(SOUND_ROCK_THUD, 0.36, 1.35 + z * 0.08, 0.06, 0.45)
+	playOneShot(SOUND_SOFT_POP, 0.34, 1.45 + z * 0.10, 0.05, 0.45)
+	if z >= 3 then
+		playOneShot(SOUND_PING, 0.26, 1.25 + z * 0.14, 0.03, 0.65)
+	end
+end
+
 -- Short candy sparkle chime when upgrading the Training Rock
 function UISounds.PlayUpgradeCelebration()
 	playOneShot(SOUND_PING, 0.34, 1.22, 0.02, 0.75)
@@ -239,6 +249,23 @@ function UISounds.PlayCashCollect()
 	end)
 	task.delay(0.20, function()
 		playOneShot(SOUND_PING, 0.32, 2.24, 0.02, 1.0)
+	end)
+end
+
+-- Bubbly candy potion gulp + sparkle chime when drinking a potion from Backpack -> Items
+function UISounds.PlayPotionDrink()
+	playOneShot(SOUND_SOFT_POP, 0.34, 0.88, 0.03, 0.45)
+	task.delay(0.08, function()
+		playOneShot(SOUND_SOFT_POP, 0.36, 1.12, 0.03, 0.45)
+	end)
+	task.delay(0.16, function()
+		playOneShot(SOUND_SOFT_POP, 0.34, 1.38, 0.03, 0.45)
+	end)
+	task.delay(0.22, function()
+		playOneShot(SOUND_PING, 0.34, 1.48, 0.02, 0.8)
+	end)
+	task.delay(0.30, function()
+		playOneShot(SOUND_PING, 0.30, 1.88, 0.02, 0.85)
 	end)
 end
 

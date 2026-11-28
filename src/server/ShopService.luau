@@ -1,9 +1,8 @@
 --!strict
--- Server-authoritative Robux Shop service:
--- 1) Persists StrengthDoubles, SavedTrainingLevel, and ProcessedReceipts (dedupe) in DataStore ("RobuxShop_v1").
+-- Server-authoritative Robux Shop service (Production Mode):
+-- 1) Persists StrengthDoubles, SavedTrainingLevel, and ProcessedReceipts (dedupe) in DataStore.
 -- 2) Handles MarketplaceService.ProcessReceipt safely for all Developer Products in ShopConfig.
--- 3) Supports Studio-only TEST_FREE_PURCHASES mode (RunService:IsStudio() and ShopConfig.TEST_FREE_PURCHASES)
---    so every product can be tested immediately in Studio Play before linking live Creator Hub Product IDs.
+-- 3) Handles Gamepasses strictly via MarketplaceService:PromptGamePassPurchase + UserOwnsGamePassAsync.
 -- 4) Syncs player shop state to client via "ShopStateSync" and broadcasts purchase results via "ShopPurchaseResult".
 local DataStoreService = game:GetService("DataStoreService")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -18,6 +17,7 @@ local ShopConfig = require(Shared:WaitForChild("ShopConfig"))
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
+local PotionService = require(script.Parent.PotionService)
 local Remotes = require(script.Parent.Remotes)
 
 local DATASTORE_NAME = "RobuxShop_ReleaseTest1"
@@ -117,7 +117,6 @@ local function syncPlayerState(player: Player)
 		StrengthMult = ShopConfig.GetStrengthMultiplier(data.StrengthDoubles),
 		TrainingLevel = trainingLevel,
 		OwnedGamepasses = ownedMap,
-		IsStudioTestMode = RunService:IsStudio() and ShopConfig.TEST_FREE_PURCHASES == true,
 	})
 end
 
@@ -197,9 +196,8 @@ local function rollMagicOrbSize(): number
 end
 
 -- Grants the reward for any ShopConfig product. Returns (success, hatchedPets?, summaryMessage).
-local function grantProduct(player: Player, product: ShopConfig.ShopProduct, isTestMode: boolean): (boolean, { HatchedPetPayload }?, string)
+local function grantProduct(player: Player, product: ShopConfig.ShopProduct): (boolean, { HatchedPetPayload }?, string)
 	local data = getOrCreateData(player)
-	local prefix = if isTestMode then "[TEST] " else ""
 
 	if product.Kind == "MagicOrb" then
 		local count = math.max(1, math.floor(product.Amount))
@@ -211,8 +209,7 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct, isT
 		end
 
 		local msg = string.format(
-			'%s🔮 Added <font color="#E08CFF">%d Magic Orb%s</font> to your Backpack! Place on base for <font color="#52FF7A">instant 0s hatch</font>!',
-			prefix,
+			'🔮 Added <font color="#E08CFF">%d Magic Orb%s</font> to your Backpack! Place on base for <font color="#52FF7A">instant 0s hatch</font>!',
 			count,
 			if count == 1 then "" else "s"
 		)
@@ -228,8 +225,7 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct, isT
 
 		local newMult = ShopConfig.GetStrengthMultiplier(data.StrengthDoubles)
 		local msg = string.format(
-			'%s💪 Strength Multiplier upgraded to <font color="#FFD43B">x%s</font>!',
-			prefix,
+			'💪 Strength Multiplier upgraded to <font color="#FFD43B">x%s</font>!',
 			GooberConfig.FormatNumber(newMult)
 		)
 		return true, nil, msg
@@ -261,8 +257,7 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct, isT
 
 		local nextCfg = TrainingConfig.Get(newLevel)
 		local msg = string.format(
-			'%s🪨 Upgraded to <font color="#52FF7A">%s</font> (Lv.%d)!',
-			prefix,
+			'🪨 Upgraded to <font color="#52FF7A">%s</font> (Lv.%d)!',
 			nextCfg.Name,
 			newLevel
 		)
@@ -274,8 +269,7 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct, isT
 		end
 		strengthVal.Value += product.Amount
 		local msg = string.format(
-			'%s💪 Received <font color="#54D8FF">+%s Strength</font>!',
-			prefix,
+			'💪 Received <font color="#54D8FF">+%s Strength</font>!',
 			GooberConfig.FormatNumber(product.Amount)
 		)
 		return true, nil, msg
@@ -286,10 +280,24 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct, isT
 		end
 		cashVal.Value += product.Amount
 		local msg = string.format(
-			'%s💵 Received <font color="#52FF7A">+$%s Cash</font>!',
-			prefix,
+			'💵 Received <font color="#52FF7A">+$%s Cash</font>!',
 			GooberConfig.FormatNumber(product.Amount)
 		)
+		return true, nil, msg
+	elseif product.Kind == "Potion" then
+		local pKey = product.PotionKey
+		if pKey ~= "Speed" and pKey ~= "Strength" and pKey ~= "Cash" then
+			return false, nil, "⚠️ Invalid potion product!"
+		end
+		PotionService.AddPotionToInventory(player, pKey :: any, 1)
+		local msg = string.format(
+			'🧪 Added <font color="#66F0FF">%s</font> to <font color="#FFD43B">Backpack → Items</font>!',
+			product.DisplayName
+		)
+		return true, nil, msg
+	elseif product.Kind == "PotionBundle" then
+		PotionService.AddAllPotionsToInventory(player, 1)
+		local msg = '🧪 Added <font color="#FFD43B">All 3 Potions (x1 each)</font> to <font color="#52FF7A">Backpack → Items</font>! 🔥'
 		return true, nil, msg
 	end
 
@@ -319,16 +327,14 @@ local function notifyPurchaseResult(
 	end
 end
 
-local function grantGamepass(player: Player, gp: ShopConfig.ShopGamepass, isTestMode: boolean)
+local function grantGamepass(player: Player, gp: ShopConfig.ShopGamepass)
 	local data = getOrCreateData(player)
 	data.OwnedGamepasses[gp.Key] = true
 	applyPlayerAttributes(player, data)
 	syncPlayerState(player)
 
-	local prefix = if isTestMode then "[TEST] " else ""
 	local msg = string.format(
-		'%s🎟️ Unlocked Gamepass: <font color="#FFD43B">%s</font>!',
-		prefix,
+		'🎟️ Unlocked Gamepass: <font color="#FFD43B">%s</font>!',
 		gp.DisplayName
 	)
 	if noticeRemote and player.Parent then
@@ -360,15 +366,20 @@ local function handlePurchaseRequest(player: Player, productKey: any)
 			return
 		end
 
-		if RunService:IsStudio() and ShopConfig.TEST_FREE_PURCHASES == true then
-			grantGamepass(player, gamepass, true)
-			return
-		end
-
 		if gamepass.GamepassId <= 0 then
+			warn(string.format("[Shop] Brak GamepassId dla: %s (%s)", gamepass.DisplayName, gamepass.Key))
 			if noticeRemote then
 				noticeRemote:FireClient(player, '🛒 This Gamepass is <font color="#FFD43B">coming soon</font>!')
 			end
+			return
+		end
+
+		-- Verify ownership via MarketplaceService before prompting
+		local okCheck, owns = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, gamepass.GamepassId)
+		end)
+		if okCheck and owns == true then
+			grantGamepass(player, gamepass)
 			return
 		end
 
@@ -407,15 +418,9 @@ local function handlePurchaseRequest(player: Player, productKey: any)
 		end
 	end
 
-	-- Studio-only free test mode (enabled when TEST_FREE_PURCHASES = true OR ProductId == 0 in Studio)
-	if RunService:IsStudio() and (ShopConfig.TEST_FREE_PURCHASES == true or product.ProductId <= 0) then
-		local ok, hatched, msg = grantProduct(player, product, true)
-		notifyPurchaseResult(player, product, ok, hatched, msg)
-		return
-	end
-
-	-- Live purchase via MarketplaceService
+	-- Live purchase via MarketplaceService (no free grants when ProductId == 0)
 	if product.ProductId <= 0 then
+		warn(string.format("[Shop] Brak ProductId dla: %s (%s)", product.DisplayName, product.Key))
 		if noticeRemote then
 			noticeRemote:FireClient(player, '🛒 This product is <font color="#FFD43B">coming soon</font>!')
 		end
@@ -451,7 +456,7 @@ local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurch
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 
-	local ok, hatched, msg = grantProduct(player, product, false)
+	local ok, hatched, msg = grantProduct(player, product)
 	if not ok then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -557,7 +562,7 @@ function ShopService.Init()
 		end
 		local gp = ShopConfig.GetGamepassById(gamePassId)
 		if gp then
-			grantGamepass(player, gp, false)
+			grantGamepass(player, gp)
 		end
 	end)
 

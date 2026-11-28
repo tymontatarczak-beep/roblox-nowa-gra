@@ -6,6 +6,8 @@
 local BASE_WALK_SPEED = 24
 local MAX_LEVEL = 10
 local PERCENT_PER_LEVEL = 10
+local POTION_SPEED_MULTIPLIER = 2
+local CARRY_SPEED_MULTIPLIER = 0.8 -- -20% WalkSpeed while carrying an Orb outside base
 
 local PRICES: { number } = {
 	500, -- Level 1 (110%)
@@ -24,6 +26,8 @@ local SpeedConfig = {
 	BASE_WALK_SPEED = BASE_WALK_SPEED,
 	MAX_LEVEL = MAX_LEVEL,
 	PERCENT_PER_LEVEL = PERCENT_PER_LEVEL,
+	POTION_SPEED_MULTIPLIER = POTION_SPEED_MULTIPLIER,
+	CARRY_SPEED_MULTIPLIER = CARRY_SPEED_MULTIPLIER,
 	Prices = PRICES,
 }
 
@@ -41,6 +45,15 @@ end
 function SpeedConfig.GetWalkSpeed(level: any): number
 	local clamped = SpeedConfig.ClampLevel(level)
 	return BASE_WALK_SPEED + clamped * (BASE_WALK_SPEED * PERCENT_PER_LEVEL / 100)
+end
+
+-- Returns the player's effective WalkSpeed:
+-- BaseSpeed * SpeedPotionMultiplier (2x when active) * CarryMultiplier (0.8x while carrying an Orb).
+function SpeedConfig.GetEffectiveWalkSpeed(player: Player): number
+	local base = SpeedConfig.GetWalkSpeed(player:GetAttribute("SpeedLevel"))
+	local potionMult = if player:GetAttribute("PotionSpeedActive") == true then POTION_SPEED_MULTIPLIER else 1
+	local carryMult = if player:GetAttribute("CarriedRockZone") ~= nil then CARRY_SPEED_MULTIPLIER else 1
+	return base * potionMult * carryMult
 end
 
 function SpeedConfig.GetNextPrice(currentLevel: any): number?

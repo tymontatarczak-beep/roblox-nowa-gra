@@ -130,7 +130,7 @@ local function setFrozen(player: Player, st: PlayerTutorialState, frozen: boolea
 	else
 		-- Restore new +50% WalkSpeed unless currently locked on treadmill or carrying a rock
 		if player:GetAttribute("IsTraining") ~= true and player:GetAttribute("CarriedRockZone") == nil then
-			humanoid.WalkSpeed = SpeedConfig.GetWalkSpeed(player:GetAttribute("SpeedLevel"))
+			humanoid.WalkSpeed = SpeedConfig.GetEffectiveWalkSpeed(player)
 		end
 	end
 end
