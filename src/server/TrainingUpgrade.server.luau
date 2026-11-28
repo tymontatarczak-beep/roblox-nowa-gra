@@ -22,6 +22,7 @@ local noticeRemote = Remotes.Get("Notice")
 
 local trainingLevels: { [Player]: number } = {}
 local upgradingUntil: { [Player]: number } = {}
+local upgradeTokens: { [Player]: number } = {}
 
 local function getCashValue(player: Player): NumberValue?
 	local leaderstats = player:FindFirstChild("leaderstats")
@@ -76,8 +77,14 @@ local function swapTreadmillModel(station: Model, newLevel: number, initialScale
 end
 
 local function initPlayer(player: Player)
+	local rawAttr = player:GetAttribute("TrainingLevel")
+	local attrLevel = if type(rawAttr) == "number"
+		then math.clamp(math.floor(rawAttr), 1, TrainingConfig.MAX_LEVEL)
+		else 1
 	if trainingLevels[player] == nil then
-		trainingLevels[player] = 1
+		trainingLevels[player] = attrLevel
+	elseif attrLevel > trainingLevels[player] then
+		trainingLevels[player] = attrLevel
 	end
 	player:SetAttribute("TrainingLevel", trainingLevels[player])
 end
@@ -90,6 +97,7 @@ end
 Players.PlayerRemoving:Connect(function(player: Player)
 	trainingLevels[player] = nil
 	upgradingUntil[player] = nil
+	upgradeTokens[player] = nil
 end)
 
 local function handleUpgradeRequest(player: Player, explicitStation: Model?)
@@ -150,15 +158,20 @@ local function handleUpgradeRequest(player: Player, explicitStation: Model?)
 	trainingUpgradedRemote:FireAllClients(player, station, currentLevel, newLevel)
 
 	local ownerUserId = player.UserId
+	local token = (upgradeTokens[player] or 0) + 1
+	upgradeTokens[player] = token
 	task.spawn(function()
 		task.wait(SWAP_DELAY)
-		if not station.Parent or station:GetAttribute("OwnerUserId") ~= ownerUserId then
+		if upgradeTokens[player] ~= token or not station.Parent or station:GetAttribute("OwnerUserId") ~= ownerUserId then
 			return
 		end
 
 		local newModel = swapTreadmillModel(station, newLevel, 0.15)
 
 		task.wait(FINALIZE_DELAY)
+		if upgradeTokens[player] ~= token then
+			return
+		end
 		if newModel and newModel.Parent == station then
 			newModel:ScaleTo(1.0)
 		end
@@ -204,15 +217,20 @@ local function executeFreeUpgrade(player: Player): (boolean, number, string?)
 	trainingUpgradedRemote:FireAllClients(player, station, currentLevel, newLevel)
 
 	local ownerUserId = player.UserId
+	local token = (upgradeTokens[player] or 0) + 1
+	upgradeTokens[player] = token
 	task.spawn(function()
 		task.wait(SWAP_DELAY)
-		if not station.Parent or station:GetAttribute("OwnerUserId") ~= ownerUserId then
+		if upgradeTokens[player] ~= token or not station.Parent or station:GetAttribute("OwnerUserId") ~= ownerUserId then
 			return
 		end
 
 		local newModel = swapTreadmillModel(station, newLevel, 0.15)
 
 		task.wait(FINALIZE_DELAY)
+		if upgradeTokens[player] ~= token then
+			return
+		end
 		if newModel and newModel.Parent == station then
 			newModel:ScaleTo(1.0)
 		end

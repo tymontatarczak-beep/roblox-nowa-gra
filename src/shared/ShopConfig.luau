@@ -19,41 +19,53 @@ ShopConfig.TEST_FREE_PURCHASES = false
 ShopConfig.RESET_SHOP_ON_REJOIN = false
 
 -- ============================================================================
--- DEVELOPER PRODUCT IDS (Paste your real IDs from Roblox Creator Hub here!)
+-- DEVELOPER PRODUCT IDS (Production IDs from Roblox Creator Hub)
 -- ============================================================================
 local PRODUCT_IDS: { [string]: number } = {
 	-- Featured: Magic Orb (0s hatch cooldown, delivered to Orb inventory)
-	MagicOrb_1 = 0, -- TODO: Paste Developer Product ID for "Magic Orb (1x)" (79 Robux)
-	MagicOrb_3 = 0, -- TODO: Paste Developer Product ID for "Magic Orb (3x)" (199 Robux)
-	MagicOrb_10 = 0, -- TODO: Paste Developer Product ID for "Magic Orb (10x)" (599 Robux)
+	MagicOrb_1 = 3737362485, -- "Magic Orb (1x)" (79 Robux)
+	MagicOrb_3 = 3737362659, -- "Magic Orb (3x)" (199 Robux)
+	MagicOrb_10 = 3737362768, -- "Magic Orb (10x)" (599 Robux)
 
-	-- Strength Section
-	DoubleStrength = 0, -- TODO: Paste Developer Product ID for "Double Your Strength" (99 Robux)
-	UpgradeRock = 0, -- TODO: Paste Developer Product ID for "Upgrade Training Rock" (49 Robux)
-	StrengthPack_Small = 0, -- TODO: Paste Developer Product ID for "Starter Strength Pack" (29 Robux)
-	StrengthPack_Medium = 0, -- TODO: Paste Developer Product ID for "Medium Strength Pack" (79 Robux)
-	StrengthPack_Mega = 0, -- TODO: Paste Developer Product ID for "Mega Strength Pack" (199 Robux)
+	-- Strength Section (6-tier progressive Double Your Strength ladder)
+	DoubleStrength_x2 = 3737365743, -- "Double Your Strength (x2)" (3 Robux)
+	DoubleStrength_x4 = 3737365779, -- "Double Your Strength (x4)" (9 Robux)
+	DoubleStrength_x8 = 3737365810, -- "Double Your Strength (x8)" (25 Robux)
+	DoubleStrength_x16 = 3737365852, -- "Double Your Strength (x16)" (49 Robux)
+	DoubleStrength_x32 = 3737365890, -- "Double Your Strength (x32)" (99 Robux)
+	DoubleStrength_x64 = 3737365919, -- "Double Your Strength (x64)" (199 Robux)
 
-	-- Cash Section
-	CashPack_Small = 0, -- TODO: Paste Developer Product ID for "Small Cash Pack" (29 Robux)
-	CashPack_Medium = 0, -- TODO: Paste Developer Product ID for "Medium Cash Pack" (79 Robux)
-	CashPack_Big = 0, -- TODO: Paste Developer Product ID for "Big Cash Pack" (199 Robux)
+	-- Training Rock Upgrades (4-tier progressive ladder: Lv.2 .. Lv.5)
+	UpgradeRock_Lv2 = 3737373621, -- "Golden Vein Rock (Lv.2)" (49 Robux)
+	UpgradeRock_Lv3 = 3737373660, -- "Emerald Crystal Rock (Lv.3)" (149 Robux)
+	UpgradeRock_Lv4 = 3737373711, -- "Lava Core Rock (Lv.4)" (299 Robux)
+	UpgradeRock_Lv5 = 3737373765, -- "Cosmic Crystal Rock (Lv.5)" (499 Robux)
+
+	-- Strength Packs
+	StrengthPack_Small = 3737366017, -- "Small Strength Pack" (29 Robux)
+	StrengthPack_Medium = 3737366048, -- "Medium Strength Pack" (79 Robux)
+	StrengthPack_Mega = 3737366096, -- "Mega Strength Pack" (199 Robux)
+
+	-- Cash Packs
+	CashPack_Small = 3737366175, -- "Small Cash Pack" (29 Robux)
+	CashPack_Medium = 3737366270, -- "Medium Cash Pack" (79 Robux)
+	CashPack_Big = 3737366334, -- "Mega Cash Pack" (199 Robux)
 
 	-- Potions Section (5 min each)
-	Potion_Speed = 0, -- TODO: Paste Developer Product ID for "x2 Speed Potion (5m)" (19 Robux)
-	Potion_Strength = 0, -- TODO: Paste Developer Product ID for "x2 Strength Potion (5m)" (25 Robux)
-	Potion_Cash = 0, -- TODO: Paste Developer Product ID for "x2 Cash Potion (5m)" (29 Robux)
-	Potion_Bundle = 0, -- TODO: Paste Developer Product ID for "All Potions Bundle (x3)" (59 Robux)
+	Potion_Speed = 3737366387, -- "x2 Speed Potion (5m)" (19 Robux)
+	Potion_Strength = 3737366438, -- "x2 Strength Potion (5m)" (25 Robux)
+	Potion_Cash = 3737366481, -- "x2 Cash Potion (5m)" (29 Robux)
+	Potion_Bundle = 3737366533, -- "All Potions Bundle (x3)" (59 Robux)
 }
 
 ShopConfig.ProductIds = PRODUCT_IDS
 
 -- ============================================================================
--- GAMEPASS IDS (Paste your real Gamepass IDs from Roblox Creator Hub here!)
+-- GAMEPASS IDS (Production IDs from Roblox Creator Hub)
 -- ============================================================================
 local GAMEPASS_IDS: { [string]: number } = {
-	FasterOrbs = 0, -- TODO: Paste Gamepass ID for "2x Faster Orbs" (149 Robux) from Creator Hub
-	DoubleCash = 0, -- TODO: Paste Gamepass ID for "2x Cash" (199 Robux) from Creator Hub
+	FasterOrbs = 2098315931, -- "2x Faster Orbs" (149 Robux)
+	DoubleCash = 2101891216, -- "2x Cash" (199 Robux)
 }
 
 ShopConfig.GamepassIds = GAMEPASS_IDS
@@ -86,6 +98,22 @@ export type ShopGamepass = {
 	Badge: string?,
 	TierColorTop: Color3,
 	TierColorBot: Color3,
+}
+
+export type DoubleStrengthTier = {
+	Level: number, -- 1..6
+	Key: string,
+	Multiplier: number, -- 2, 4, 8, 16, 32, 64
+	RobuxPrice: number,
+	ProductId: number,
+}
+
+export type UpgradeRockTier = {
+	TargetLevel: number, -- 2..5
+	Key: string,
+	DisplayName: string,
+	RobuxPrice: number,
+	ProductId: number,
 }
 
 export type MagicOrbPet = {
@@ -214,15 +242,90 @@ ShopConfig.MagicOrb = {
 -- ============================================================================
 -- STRENGTH & CASH CONFIG
 -- ============================================================================
+local DOUBLE_STRENGTH_TIERS: { DoubleStrengthTier } = {
+	{
+		Level = 1,
+		Key = "DoubleStrength_x2",
+		Multiplier = 2,
+		RobuxPrice = 3,
+		ProductId = PRODUCT_IDS.DoubleStrength_x2,
+	},
+	{
+		Level = 2,
+		Key = "DoubleStrength_x4",
+		Multiplier = 4,
+		RobuxPrice = 9,
+		ProductId = PRODUCT_IDS.DoubleStrength_x4,
+	},
+	{
+		Level = 3,
+		Key = "DoubleStrength_x8",
+		Multiplier = 8,
+		RobuxPrice = 25,
+		ProductId = PRODUCT_IDS.DoubleStrength_x8,
+	},
+	{
+		Level = 4,
+		Key = "DoubleStrength_x16",
+		Multiplier = 16,
+		RobuxPrice = 49,
+		ProductId = PRODUCT_IDS.DoubleStrength_x16,
+	},
+	{
+		Level = 5,
+		Key = "DoubleStrength_x32",
+		Multiplier = 32,
+		RobuxPrice = 99,
+		ProductId = PRODUCT_IDS.DoubleStrength_x32,
+	},
+	{
+		Level = 6,
+		Key = "DoubleStrength_x64",
+		Multiplier = 64,
+		RobuxPrice = 199,
+		ProductId = PRODUCT_IDS.DoubleStrength_x64,
+	},
+}
+
 ShopConfig.DoubleStrength = {
-	Key = "DoubleStrength",
-	RobuxPrice = 99,
-	MaxDoubles = 10, -- Up to x1024 (2^10)
+	MaxDoubles = #DOUBLE_STRENGTH_TIERS, -- 6 tiers: x2, x4, x8, x16, x32, x64
+	Tiers = DOUBLE_STRENGTH_TIERS,
+}
+
+local UPGRADE_ROCK_TIERS: { UpgradeRockTier } = {
+	{
+		TargetLevel = 2,
+		Key = "UpgradeRock_Lv2",
+		DisplayName = "Golden Vein Rock",
+		RobuxPrice = 49,
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv2,
+	},
+	{
+		TargetLevel = 3,
+		Key = "UpgradeRock_Lv3",
+		DisplayName = "Emerald Crystal Rock",
+		RobuxPrice = 149,
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv3,
+	},
+	{
+		TargetLevel = 4,
+		Key = "UpgradeRock_Lv4",
+		DisplayName = "Lava Core Rock",
+		RobuxPrice = 299,
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv4,
+	},
+	{
+		TargetLevel = 5,
+		Key = "UpgradeRock_Lv5",
+		DisplayName = "Cosmic Crystal Rock",
+		RobuxPrice = 499,
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv5,
+	},
 }
 
 ShopConfig.UpgradeRock = {
-	Key = "UpgradeRock",
-	RobuxPrice = 49,
+	MaxLevel = 5,
+	Tiers = UPGRADE_ROCK_TIERS,
 }
 
 ShopConfig.StrengthPacks = {
@@ -363,22 +466,94 @@ local PRODUCTS: { ShopProduct } = {
 		Amount = 10,
 	},
 	{
-		Key = "DoubleStrength",
-		DisplayName = "Double Your Strength",
-		Subtitle = "Permanently 2x Training Strength",
+		Key = "DoubleStrength_x2",
+		DisplayName = "Double Your Strength (x2)",
+		Subtitle = "Permanently x2 Training Strength",
 		Kind = "DoubleStrength",
-		ProductId = PRODUCT_IDS.DoubleStrength,
-		RobuxPrice = 99,
+		ProductId = PRODUCT_IDS.DoubleStrength_x2,
+		RobuxPrice = 3,
 		Amount = 1,
 	},
 	{
-		Key = "UpgradeRock",
-		DisplayName = "Upgrade Training Rock",
-		Subtitle = "Instant Next Rock Level",
-		Kind = "UpgradeRock",
-		ProductId = PRODUCT_IDS.UpgradeRock,
+		Key = "DoubleStrength_x4",
+		DisplayName = "Double Your Strength (x4)",
+		Subtitle = "Permanently x4 Training Strength",
+		Kind = "DoubleStrength",
+		ProductId = PRODUCT_IDS.DoubleStrength_x4,
+		RobuxPrice = 9,
+		Amount = 2,
+	},
+	{
+		Key = "DoubleStrength_x8",
+		DisplayName = "Double Your Strength (x8)",
+		Subtitle = "Permanently x8 Training Strength",
+		Kind = "DoubleStrength",
+		ProductId = PRODUCT_IDS.DoubleStrength_x8,
+		RobuxPrice = 25,
+		Amount = 3,
+	},
+	{
+		Key = "DoubleStrength_x16",
+		DisplayName = "Double Your Strength (x16)",
+		Subtitle = "Permanently x16 Training Strength",
+		Kind = "DoubleStrength",
+		ProductId = PRODUCT_IDS.DoubleStrength_x16,
 		RobuxPrice = 49,
-		Amount = 1,
+		Amount = 4,
+	},
+	{
+		Key = "DoubleStrength_x32",
+		DisplayName = "Double Your Strength (x32)",
+		Subtitle = "Permanently x32 Training Strength",
+		Kind = "DoubleStrength",
+		ProductId = PRODUCT_IDS.DoubleStrength_x32,
+		RobuxPrice = 99,
+		Amount = 5,
+	},
+	{
+		Key = "DoubleStrength_x64",
+		DisplayName = "Double Your Strength (x64)",
+		Subtitle = "Permanently x64 Training Strength",
+		Kind = "DoubleStrength",
+		ProductId = PRODUCT_IDS.DoubleStrength_x64,
+		RobuxPrice = 199,
+		Amount = 6,
+	},
+	{
+		Key = "UpgradeRock_Lv2",
+		DisplayName = "Golden Vein Rock (Lv.2)",
+		Subtitle = "Upgrade Training Rock to Level 2",
+		Kind = "UpgradeRock",
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv2,
+		RobuxPrice = 49,
+		Amount = 2,
+	},
+	{
+		Key = "UpgradeRock_Lv3",
+		DisplayName = "Emerald Crystal Rock (Lv.3)",
+		Subtitle = "Upgrade Training Rock to Level 3",
+		Kind = "UpgradeRock",
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv3,
+		RobuxPrice = 149,
+		Amount = 3,
+	},
+	{
+		Key = "UpgradeRock_Lv4",
+		DisplayName = "Lava Core Rock (Lv.4)",
+		Subtitle = "Upgrade Training Rock to Level 4",
+		Kind = "UpgradeRock",
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv4,
+		RobuxPrice = 299,
+		Amount = 4,
+	},
+	{
+		Key = "UpgradeRock_Lv5",
+		DisplayName = "Cosmic Crystal Rock (Lv.5)",
+		Subtitle = "Upgrade Training Rock to Level 5",
+		Kind = "UpgradeRock",
+		ProductId = PRODUCT_IDS.UpgradeRock_Lv5,
+		RobuxPrice = 499,
+		Amount = 5,
 	},
 	{
 		Key = "StrengthPack_Small",
@@ -520,7 +695,34 @@ end
 
 function ShopConfig.GetStrengthMultiplier(doubles: number): number
 	local clamped = math.clamp(math.floor(doubles), 0, ShopConfig.DoubleStrength.MaxDoubles)
-	return math.floor(2 ^ clamped + 0.5)
+	if clamped <= 0 then
+		return 1
+	end
+	local tier = DOUBLE_STRENGTH_TIERS[clamped]
+	return if tier then tier.Multiplier else math.floor(2 ^ clamped + 0.5)
+end
+
+function ShopConfig.GetNextDoubleStrengthTier(doubles: number): DoubleStrengthTier?
+	local clamped = math.clamp(math.floor(doubles), 0, ShopConfig.DoubleStrength.MaxDoubles)
+	return DOUBLE_STRENGTH_TIERS[clamped + 1]
+end
+
+function ShopConfig.CanPurchaseDoubleStrength(doubles: number, productKey: string): (boolean, DoubleStrengthTier?)
+	local nextTier = ShopConfig.GetNextDoubleStrengthTier(doubles)
+	if not nextTier then
+		return false, nil
+	end
+	return nextTier.Key == productKey, nextTier
+end
+
+function ShopConfig.GetNextUpgradeRockTier(currentLevel: number): UpgradeRockTier?
+	local nextLevel = math.floor(currentLevel) + 1
+	for _, tier in UPGRADE_ROCK_TIERS do
+		if tier.TargetLevel == nextLevel then
+			return tier
+		end
+	end
+	return nil
 end
 
 -- Weighted roll for one Magic Orb Gobbler using ShopConfig.MagicOrb.Pool chances.

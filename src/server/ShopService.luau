@@ -17,6 +17,7 @@ local ShopConfig = require(Shared:WaitForChild("ShopConfig"))
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
+local PlayerDataService = require(script.Parent.PlayerDataService)
 local PotionService = require(script.Parent.PotionService)
 local Remotes = require(script.Parent.Remotes)
 
@@ -101,13 +102,21 @@ local function applyPlayerAttributes(player: Player, data: PlayerShopData)
 	end
 end
 
+local function getCurrentTrainingLevel(player: Player, data: PlayerShopData): number
+	local rawLevel = player:GetAttribute("TrainingLevel")
+	local attrLevel = if type(rawLevel) == "number"
+		then math.clamp(math.floor(rawLevel), 1, TrainingConfig.MAX_LEVEL)
+		else 1
+	local savedLevel = math.clamp(math.floor(data.SavedTrainingLevel), 1, TrainingConfig.MAX_LEVEL)
+	return math.max(attrLevel, savedLevel)
+end
+
 local function syncPlayerState(player: Player)
 	if not player.Parent or not stateSyncRemote then
 		return
 	end
 	local data = getOrCreateData(player)
-	local rawLevel = player:GetAttribute("TrainingLevel")
-	local trainingLevel = if type(rawLevel) == "number" then rawLevel else data.SavedTrainingLevel
+	local trainingLevel = getCurrentTrainingLevel(player, data)
 	local ownedMap: { [string]: boolean } = {}
 	for _, gp in ShopConfig.Gamepasses do
 		ownedMap[gp.Key] = data.OwnedGamepasses[gp.Key] == true
@@ -215,10 +224,26 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct): (b
 		)
 		return true, nil, msg
 	elseif product.Kind == "DoubleStrength" then
-		if data.StrengthDoubles >= ShopConfig.DoubleStrength.MaxDoubles then
+		local nextTier = ShopConfig.GetNextDoubleStrengthTier(data.StrengthDoubles)
+		if not nextTier then
 			return false, nil, '⚡ Your <font color="#54D8FF">Strength Multiplier</font> is already MAXED!'
 		end
-		data.StrengthDoubles += 1
+		local targetLevel = math.floor(product.Amount)
+		if targetLevel ~= nextTier.Level then
+			warn(string.format(
+				"[ShopService] Rejected out-of-order DoubleStrength purchase by %s: requested Lv.%d (x%d), expected Lv.%d (x%d)",
+				player.Name,
+				targetLevel,
+				ShopConfig.GetStrengthMultiplier(targetLevel),
+				nextTier.Level,
+				nextTier.Multiplier
+			))
+			return false, nil, string.format(
+				'🔒 Unlock <font color="#FFD43B">x%s</font> Strength first!',
+				GooberConfig.FormatNumber(nextTier.Multiplier)
+			)
+		end
+		data.StrengthDoubles = nextTier.Level
 		applyPlayerAttributes(player, data)
 		scheduleSave(player)
 		syncPlayerState(player)
@@ -230,14 +255,28 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct): (b
 		)
 		return true, nil, msg
 	elseif product.Kind == "UpgradeRock" then
-		local rawLevel = player:GetAttribute("TrainingLevel")
-		local currentLevel = if type(rawLevel) == "number" then rawLevel else data.SavedTrainingLevel
-		if currentLevel >= TrainingConfig.MAX_LEVEL then
+		local currentLevel = getCurrentTrainingLevel(player, data)
+		local nextTier = ShopConfig.GetNextUpgradeRockTier(currentLevel)
+		if currentLevel >= TrainingConfig.MAX_LEVEL or not nextTier then
 			return false, nil, '🪨 Your <font color="#FFD43B">Training Rock</font> is already MAXED!'
+		end
+		local targetLevel = math.floor(product.Amount)
+		if targetLevel ~= nextTier.TargetLevel then
+			warn(string.format(
+				"[ShopService] Rejected out-of-order UpgradeRock purchase by %s: requested Lv.%d, expected Lv.%d",
+				player.Name,
+				targetLevel,
+				nextTier.TargetLevel
+			))
+			return false, nil, string.format(
+				'🔒 Unlock <font color="#FFD43B">%s</font> (Lv.%d) first!',
+				nextTier.DisplayName,
+				nextTier.TargetLevel
+			)
 		end
 
 		local forceFn = ServerStorage:FindFirstChild("ForceUpgradeTrainingRock")
-		local newLevel = currentLevel + 1
+		local newLevel = nextTier.TargetLevel
 		if forceFn and forceFn:IsA("BindableFunction") then
 			local ok, upgraded, levelAfter = pcall(function()
 				return forceFn:Invoke(player)
@@ -253,6 +292,7 @@ local function grantProduct(player: Player, product: ShopConfig.ShopProduct): (b
 
 		data.SavedTrainingLevel = math.max(data.SavedTrainingLevel, newLevel)
 		scheduleSave(player)
+		task.spawn(PlayerDataService.SaveNow, player)
 		syncPlayerState(player)
 
 		local nextCfg = TrainingConfig.Get(newLevel)
@@ -390,32 +430,86 @@ local function handlePurchaseRequest(player: Player, productKey: any)
 	end
 
 	-- 2) Developer Product purchase flow
-	local product = ShopConfig.GetByKey(productKey)
-	if not product then
-		return
-	end
-
 	local data = getOrCreateData(player)
+	local product = ShopConfig.GetByKey(productKey)
 
-	-- Pre-validate caps so players never get prompted for maxed upgrades
-	if product.Kind == "DoubleStrength" and data.StrengthDoubles >= ShopConfig.DoubleStrength.MaxDoubles then
-		if noticeRemote then
-			noticeRemote:FireClient(player, '⚡ Your <font color="#54D8FF">Strength Multiplier</font> is already MAXED!')
+	-- Strictly verify progressive DoubleStrength ladder order (x2 -> x4 -> x8 -> x16 -> x32 -> x64)
+	if productKey == "DoubleStrength" or (product and product.Kind == "DoubleStrength") then
+		local nextTier = ShopConfig.GetNextDoubleStrengthTier(data.StrengthDoubles)
+		if not nextTier then
+			if noticeRemote then
+				noticeRemote:FireClient(player, '⚡ Your <font color="#54D8FF">Strength Multiplier</font> is already MAXED!')
+			end
+			syncPlayerState(player)
+			return
 		end
-		syncPlayerState(player)
-		return
+		if productKey ~= "DoubleStrength" and product and product.Key ~= nextTier.Key then
+			local targetLevel = math.floor(product.Amount)
+			if noticeRemote then
+				if targetLevel <= data.StrengthDoubles then
+					noticeRemote:FireClient(
+						player,
+						string.format(
+							'✅ You already own <font color="#FFD43B">x%s</font> Strength!',
+							GooberConfig.FormatNumber(ShopConfig.GetStrengthMultiplier(targetLevel))
+						)
+					)
+				else
+					noticeRemote:FireClient(
+						player,
+						string.format('🔒 Unlock <font color="#FFD43B">x%s</font> Strength first!', GooberConfig.FormatNumber(nextTier.Multiplier))
+					)
+				end
+			end
+			syncPlayerState(player)
+			return
+		end
+		product = ShopConfig.GetByKey(nextTier.Key)
 	end
 
-	if product.Kind == "UpgradeRock" then
-		local rawLevel = player:GetAttribute("TrainingLevel")
-		local currentLevel = if type(rawLevel) == "number" then rawLevel else data.SavedTrainingLevel
-		if currentLevel >= TrainingConfig.MAX_LEVEL then
+	-- Strictly verify progressive UpgradeRock ladder order (Lv.2 -> Lv.3 -> Lv.4 -> Lv.5)
+	if productKey == "UpgradeRock" or (product and product.Kind == "UpgradeRock") then
+		local currentLevel = getCurrentTrainingLevel(player, data)
+		local nextTier = ShopConfig.GetNextUpgradeRockTier(currentLevel)
+		if currentLevel >= TrainingConfig.MAX_LEVEL or not nextTier then
 			if noticeRemote then
 				noticeRemote:FireClient(player, '🪨 Your <font color="#FFD43B">Training Rock</font> is already MAXED!')
 			end
 			syncPlayerState(player)
 			return
 		end
+		if productKey ~= "UpgradeRock" and product and product.Key ~= nextTier.Key then
+			local targetLevel = math.floor(product.Amount)
+			if noticeRemote then
+				if targetLevel <= currentLevel then
+					local ownedCfg = TrainingConfig.Get(targetLevel)
+					noticeRemote:FireClient(
+						player,
+						string.format(
+							'✅ You already own <font color="#FFD43B">%s</font> (Lv.%d)!',
+							ownedCfg.Name,
+							targetLevel
+						)
+					)
+				else
+					noticeRemote:FireClient(
+						player,
+						string.format(
+							'🔒 Unlock <font color="#FFD43B">%s</font> (Lv.%d) first!',
+							nextTier.DisplayName,
+							nextTier.TargetLevel
+						)
+					)
+				end
+			end
+			syncPlayerState(player)
+			return
+		end
+		product = ShopConfig.GetByKey(nextTier.Key)
+	end
+
+	if not product then
+		return
 	end
 
 	-- Live purchase via MarketplaceService (no free grants when ProductId == 0)
@@ -458,6 +552,8 @@ local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurch
 
 	local ok, hatched, msg = grantProduct(player, product)
 	if not ok then
+		notifyPurchaseResult(player, product, false, nil, msg)
+		syncPlayerState(player)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
@@ -571,18 +667,29 @@ function ShopService.Init()
 		syncPlayerState(player)
 	end)
 
-	Players.PlayerAdded:Connect(function(player: Player)
-		task.spawn(loadPlayerData, player)
+	local function bindTrainingLevelSync(player: Player)
 		player:GetAttributeChangedSignal("TrainingLevel"):Connect(function()
+			local data = getOrCreateData(player)
+			local rawLevel = player:GetAttribute("TrainingLevel")
+			if type(rawLevel) == "number" then
+				local clamped = math.clamp(math.floor(rawLevel), 1, TrainingConfig.MAX_LEVEL)
+				if clamped > data.SavedTrainingLevel then
+					data.SavedTrainingLevel = clamped
+					scheduleSave(player)
+				end
+			end
 			syncPlayerState(player)
 		end)
+	end
+
+	Players.PlayerAdded:Connect(function(player: Player)
+		task.spawn(loadPlayerData, player)
+		bindTrainingLevelSync(player)
 	end)
 
 	for _, player in Players:GetPlayers() do
 		task.spawn(loadPlayerData, player)
-		player:GetAttributeChangedSignal("TrainingLevel"):Connect(function()
-			syncPlayerState(player)
-		end)
+		bindTrainingLevelSync(player)
 	end
 
 	Players.PlayerRemoving:Connect(function(player: Player)

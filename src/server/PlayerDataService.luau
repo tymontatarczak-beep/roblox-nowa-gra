@@ -390,6 +390,10 @@ local function loadPlayer(player: Player)
 	end
 end
 
+function PlayerDataService.SaveNow(player: Player): boolean
+	return savePlayerNow(player, false)
+end
+
 function PlayerDataService.Init()
 	if initialized then
 		return

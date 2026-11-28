@@ -869,13 +869,14 @@ local Zones: { Zone } = {
 }
 
 -- Balanced HP scaling constants for 1..10,000 Size scale (easy to tweak)
+-- Zones 1-2 stay fast & friendly for onboarding; Zones 3-5 ramp steeply for x8/x16+ Strength scaling.
 local BASE_HP = 150
 local ZONE_HP_MULT: { [number]: number } = {
 	[1] = 1,
-	[2] = 4, -- ~4.0x relative to Zone 1
-	[3] = 35,
-	[4] = 200,
-	[5] = 1200,
+	[2] = 4, -- ~4.0x relative to Zone 1 (friendly onboarding)
+	[3] = 160, -- ~4.6x harder than before (35 -> 160), tuned for x8-x16+ Strength
+	[4] = 1400, -- 7.0x harder than before (200 -> 1400), tuned for x16-x32+ Strength
+	[5] = 12000, -- 10.0x harder than before (1200 -> 12000), tuned for x32-x64 Strength
 }
 local RARITY_HP_MULT: { [Rarity]: number } = {
 	Common = 1,

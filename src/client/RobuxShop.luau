@@ -574,6 +574,9 @@ local function makeRobuxBuyButton(
 	addStroke(priceLbl, 3.0, rgb(12, 16, 18), false)
 
 	btn.MouseEnter:Connect(function()
+		if not btn.Active then
+			return
+		end
 		UISounds.PlayHover()
 		TweenService:Create(scale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
 	end)
@@ -582,14 +585,23 @@ local function makeRobuxBuyButton(
 		btn.Position = UDim2.fromOffset(0, 0)
 	end)
 	btn.MouseButton1Down:Connect(function()
+		if not btn.Active then
+			return
+		end
 		btn.Position = UDim2.fromOffset(0, 3)
 		TweenService:Create(scale, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.96 }):Play()
 	end)
 	btn.MouseButton1Up:Connect(function()
+		if not btn.Active then
+			return
+		end
 		btn.Position = UDim2.fromOffset(0, 0)
 		TweenService:Create(scale, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
 	end)
 	btn.Activated:Connect(function()
+		if not btn.Active then
+			return
+		end
 		UISounds.PlayClick()
 		onClick()
 	end)
@@ -622,6 +634,7 @@ function RobuxShop.Init()
 	local requestStateRemote = remotes:WaitForChild("RequestShopState") :: RemoteEvent
 	local stateSyncRemote = remotes:WaitForChild("ShopStateSync") :: RemoteEvent
 	local purchaseResultRemote = remotes:WaitForChild("ShopPurchaseResult") :: RemoteEvent
+	local trainingUpgradedRemote = remotes:WaitForChild("TrainingUpgraded") :: RemoteEvent
 
 	local isOpen = false
 	local strengthDoubles = 0
@@ -1477,16 +1490,20 @@ function RobuxShop.Init()
 	nextMultLbl.Parent = multRow
 	addStroke(nextMultLbl, 4.2, rgb(118, 64, 12), false)
 
-	-- Right purchase button for DOUBLE Your STRENGTH (99 Robux)
+	-- Right purchase button for DOUBLE Your STRENGTH (progressive 6-tier ladder: 3..199 Robux)
+	local firstDoubleTier = ShopConfig.DoubleStrength.Tiers[1]
 	local dblBuyBtn, dblPriceLbl, dblBuyGrad, dblRobuxIcon = makeRobuxBuyButton(
 		doubleBanner,
-		ShopConfig.DoubleStrength.RobuxPrice,
+		if firstDoubleTier then firstDoubleTier.RobuxPrice else 3,
 		UDim2.fromOffset(146, 54),
 		UDim2.new(1, -18, 0.64, 0),
 		Vector2.new(1, 0.5),
 		28,
 		function()
-			requestBuy(ShopConfig.DoubleStrength.Key)
+			local nextTier = ShopConfig.GetNextDoubleStrengthTier(strengthDoubles)
+			if nextTier then
+				requestBuy(nextTier.Key)
+			end
 		end
 	)
 
@@ -1494,7 +1511,7 @@ function RobuxShop.Init()
 	local rockBanner = Instance.new("Frame")
 	rockBanner.Name = "UpgradeRockBanner"
 	rockBanner.LayoutOrder = 7
-	rockBanner.Size = UDim2.new(1, 0, 0, 158)
+	rockBanner.Size = UDim2.new(1, 0, 0, 176)
 	rockBanner.BackgroundColor3 = Color3.new(1, 1, 1)
 	rockBanner.BorderSizePixel = 0
 	rockBanner.ClipsDescendants = true
@@ -1507,8 +1524,8 @@ function RobuxShop.Init()
 	-- Title: rainbow "UPGRADE" + white "ROCK!"
 	local rockTitleRow = Instance.new("Frame")
 	rockTitleRow.AnchorPoint = Vector2.new(0.5, 0)
-	rockTitleRow.Position = UDim2.new(0.5, 0, 0, 8)
-	rockTitleRow.Size = UDim2.new(0.85, 0, 0, 34)
+	rockTitleRow.Position = UDim2.new(0.5, 0, 0, 6)
+	rockTitleRow.Size = UDim2.new(0.85, 0, 0, 32)
 	rockTitleRow.BackgroundTransparency = 1
 	rockTitleRow.ZIndex = 27
 	rockTitleRow.Parent = rockBanner
@@ -1556,10 +1573,25 @@ function RobuxShop.Init()
 	rockWord.Parent = rockTitleRow
 	addStroke(rockWord, 3.6, rgb(14, 16, 22), false)
 
+	-- Dynamic level & next rock name/bonus line (e.g. "Rock Lv. 1 ▶ Lv. 2  •  Golden Vein Rock (+2/hit)")
+	local rockProgressLbl = Instance.new("TextLabel")
+	rockProgressLbl.Name = "RockProgressLabel"
+	rockProgressLbl.AnchorPoint = Vector2.new(0.5, 0)
+	rockProgressLbl.Position = UDim2.new(0.5, 0, 0, 38)
+	rockProgressLbl.Size = UDim2.new(0.94, 0, 0, 22)
+	rockProgressLbl.BackgroundTransparency = 1
+	rockProgressLbl.Font = Enum.Font.FredokaOne
+	rockProgressLbl.Text = "Rock Lv. 1 ▶ Lv. 2  •  Golden Vein Rock (+2/hit)"
+	rockProgressLbl.TextColor3 = rgb(255, 240, 118)
+	rockProgressLbl.TextScaled = true
+	rockProgressLbl.ZIndex = 28
+	rockProgressLbl.Parent = rockBanner
+	addStroke(rockProgressLbl, 2.6, rgb(12, 16, 28), false)
+
 	-- Rock comparison preview area (Current Rock -> Next Rock)
 	local rockCompare = Instance.new("Frame")
 	rockCompare.Name = "RockCompare"
-	rockCompare.Position = UDim2.new(0, 16, 0, 44)
+	rockCompare.Position = UDim2.new(0, 16, 0, 62)
 	rockCompare.Size = UDim2.new(1, -196, 0, 106)
 	rockCompare.BackgroundTransparency = 1
 	rockCompare.ZIndex = 26
@@ -1642,18 +1674,24 @@ function RobuxShop.Init()
 	nextRockLbl.Parent = nextRockBox
 	addStroke(nextRockLbl, 2.4, rgb(12, 14, 20), false)
 
-	-- Right purchase button for UPGRADE ROCK (49 Robux)
+	-- Right purchase button for UPGRADE ROCK (progressive Robux price per tier)
+	local initialRockTier = ShopConfig.GetNextUpgradeRockTier(trainingLevel)
 	local rockBuyBtn, rockPriceLbl, rockBuyGrad, rockRobuxIcon = makeRobuxBuyButton(
 		rockBanner,
-		ShopConfig.UpgradeRock.RobuxPrice,
+		if initialRockTier then initialRockTier.RobuxPrice else 49,
 		UDim2.fromOffset(146, 54),
-		UDim2.new(1, -18, 0.62, 0),
+		UDim2.new(1, -18, 0.65, 0),
 		Vector2.new(1, 0.5),
 		28,
 		function()
-			requestBuy(ShopConfig.UpgradeRock.Key)
+			local nextTier = ShopConfig.GetNextUpgradeRockTier(trainingLevel)
+			if not nextTier then
+				return
+			end
+			requestBuy(nextTier.Key)
 		end
 	)
+	local rockBuyBevel = if rockBuyBtn.Parent then rockBuyBtn.Parent:FindFirstChild("Bevel") else nil
 
 	-- 3 SMALL STRENGTH PACKS (3 candy tiles side-by-side)
 	local strPacksRow = Instance.new("Frame")
@@ -2029,10 +2067,10 @@ function RobuxShop.Init()
 	local lastRenderedRockLevel = -1
 
 	local function refreshDynamicBanners()
-		-- 1) DOUBLE Your STRENGTH!
+		-- 1) DOUBLE Your STRENGTH! (6-tier progressive ladder: x2 -> x4 -> x8 -> x16 -> x32 -> x64)
 		local curMult = ShopConfig.GetStrengthMultiplier(strengthDoubles)
-		local isMaxMult = strengthDoubles >= ShopConfig.DoubleStrength.MaxDoubles
-		if isMaxMult then
+		local nextTier = ShopConfig.GetNextDoubleStrengthTier(strengthDoubles)
+		if not nextTier then
 			curMultLbl.Text = "x" .. GooberConfig.FormatNumber(curMult)
 			multArrowLbl.Visible = false
 			nextMultLbl.Text = "MAXED!"
@@ -2042,13 +2080,12 @@ function RobuxShop.Init()
 			dblBuyBtn.Active = false
 			dblBuyGrad.Color = ColorSequence.new(rgb(156, 164, 178), rgb(104, 112, 126))
 		else
-			local nextMult = ShopConfig.GetStrengthMultiplier(strengthDoubles + 1)
 			curMultLbl.Text = "x" .. GooberConfig.FormatNumber(curMult)
 			multArrowLbl.Visible = true
-			nextMultLbl.Text = "x" .. GooberConfig.FormatNumber(nextMult)
+			nextMultLbl.Text = "x" .. GooberConfig.FormatNumber(nextTier.Multiplier)
 			nextMultLbl.TextColor3 = rgb(255, 214, 48)
 			dblRobuxIcon.Visible = true
-			dblPriceLbl.Text = tostring(ShopConfig.DoubleStrength.RobuxPrice)
+			dblPriceLbl.Text = tostring(nextTier.RobuxPrice)
 			dblBuyBtn.Active = true
 			dblBuyGrad.Color = ColorSequence.new(rgb(114, 255, 62), rgb(34, 206, 28))
 		end
@@ -2063,6 +2100,13 @@ function RobuxShop.Init()
 			curRockLbl.Text = string.format("Lv.%d (+%d/hit)", curCfg.Level, curCfg.BaseGain)
 
 			if isMaxRock then
+				rockProgressLbl.Text = string.format(
+					"Rock Lv. %d  •  %s (+%d/hit)  •  MAXED!",
+					curCfg.Level,
+					curCfg.Name,
+					curCfg.BaseGain
+				)
+				rockProgressLbl.TextColor3 = rgb(255, 224, 72)
 				curRockBox.AnchorPoint = Vector2.new(0.5, 0.5)
 				curRockBox.Position = UDim2.fromScale(0.5, 0.5)
 				curRockBox.Size = UDim2.new(0.58, 0, 0.96, 0)
@@ -2071,9 +2115,21 @@ function RobuxShop.Init()
 				rockRobuxIcon.Visible = false
 				rockPriceLbl.Text = "MAXED!"
 				rockBuyBtn.Active = false
+				rockBuyBtn.Interactable = false
 				rockBuyGrad.Color = ColorSequence.new(rgb(156, 164, 178), rgb(104, 112, 126))
+				if rockBuyBevel and rockBuyBevel:IsA("Frame") then
+					rockBuyBevel.BackgroundColor3 = rgb(66, 72, 84)
+				end
 			else
 				local nextCfg = TrainingConfig.Get(clampedLv + 1)
+				rockProgressLbl.Text = string.format(
+					"Rock Lv. %d ▶ Lv. %d  •  %s (+%d/hit)",
+					curCfg.Level,
+					nextCfg.Level,
+					nextCfg.Name,
+					nextCfg.BaseGain
+				)
+				rockProgressLbl.TextColor3 = nextCfg.LabelColor
 				curRockBox.AnchorPoint = Vector2.new(0, 0.5)
 				curRockBox.Position = UDim2.new(0.02, 0, 0.5, 0)
 				curRockBox.Size = UDim2.new(0.42, 0, 0.96, 0)
@@ -2081,10 +2137,15 @@ function RobuxShop.Init()
 				nextRockBox.Visible = true
 				mountTrainingRockInViewport(nextRockVP, clampedLv + 1)
 				nextRockLbl.Text = string.format("Lv.%d (+%d/hit)", nextCfg.Level, nextCfg.BaseGain)
+				local nextTier = ShopConfig.GetNextUpgradeRockTier(clampedLv)
 				rockRobuxIcon.Visible = true
-				rockPriceLbl.Text = tostring(ShopConfig.UpgradeRock.RobuxPrice)
+				rockPriceLbl.Text = tostring(if nextTier then nextTier.RobuxPrice else nextCfg.RobuxPrice)
 				rockBuyBtn.Active = true
+				rockBuyBtn.Interactable = true
 				rockBuyGrad.Color = ColorSequence.new(rgb(114, 255, 62), rgb(34, 206, 28))
+				if rockBuyBevel and rockBuyBevel:IsA("Frame") then
+					rockBuyBevel.BackgroundColor3 = rgb(16, 128, 22)
+				end
 			end
 		end
 
@@ -2226,6 +2287,13 @@ function RobuxShop.Init()
 		local lv = player:GetAttribute("TrainingLevel")
 		if type(lv) == "number" then
 			trainingLevel = lv
+			refreshDynamicBanners()
+		end
+	end)
+
+	trainingUpgradedRemote.OnClientEvent:Connect(function(upgradedPlayer: any, _station: any, _oldLevel: any, newLevel: any)
+		if upgradedPlayer == player and type(newLevel) == "number" then
+			trainingLevel = newLevel
 			refreshDynamicBanners()
 		end
 	end)

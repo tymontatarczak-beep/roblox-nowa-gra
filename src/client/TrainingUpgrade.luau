@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ShopConfig = require(Shared:WaitForChild("ShopConfig"))
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local CandyNotify = require(script.Parent.CandyNotify)
 local UISounds = require(script.Parent.UISounds)
@@ -719,6 +720,7 @@ function TrainingUpgrade.Init()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local upgradeRemote = remotes:WaitForChild("UpgradeTraining") :: RemoteEvent
 	local upgradedRemote = remotes:WaitForChild("TrainingUpgraded") :: RemoteEvent
+	local requestShopPurchaseRemote = remotes:WaitForChild("RequestShopPurchase") :: RemoteEvent
 
 	local ui = buildSignSurfaceGui(playerGui)
 	local ownedStation: Model? = nil
@@ -779,7 +781,8 @@ function TrainingUpgrade.Init()
 		ui.ButtonsRow.Visible = true
 
 		ui.CashLabel.Text = TrainingConfig.FormatCash(nextCfg.Price)
-		ui.RobuxLabel.Text = string.format("R$ %d", nextCfg.RobuxPrice)
+		local nextTier = ShopConfig.GetNextUpgradeRockTier(level)
+		ui.RobuxLabel.Text = string.format("R$ %d", if nextTier then nextTier.RobuxPrice else nextCfg.RobuxPrice)
 
 		local canAfford = getCurrentCash() >= nextCfg.Price
 		ui.CashGrad.Color = if canAfford then GRADIENT_CASH_AFFORD else GRADIENT_CASH_CANT
@@ -809,7 +812,15 @@ function TrainingUpgrade.Init()
 	end)
 
 	ui.RobuxBtn.Activated:Connect(function()
-		CandyNotify.Show("💎 Robux Skip coming soon!")
+		if not ownedStation or ownedStation:GetAttribute("IsUpgrading") == true then
+			return
+		end
+		local level = getCurrentLevel()
+		local nextTier = ShopConfig.GetNextUpgradeRockTier(level)
+		if not nextTier then
+			return
+		end
+		requestShopPurchaseRemote:FireServer(nextTier.Key)
 	end)
 
 	-- Track Cash changes

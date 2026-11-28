@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
+local ShopConfig = require(Shared:WaitForChild("ShopConfig"))
 local PlatformUI = require(script.Parent.PlatformUI)
 
 local CUSTOM_ICON_IDS = {
@@ -26,6 +27,8 @@ local CUSTOM_ICON_IDS = {
 
 local STAT_FONT_FACE = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
 local STRENGTH_COLOR = Color3.fromRGB(255, 55, 220)
+local STRENGTH_MULT_TOP = Color3.fromRGB(255, 246, 122)
+local STRENGTH_MULT_BOT = Color3.fromRGB(255, 192, 24)
 local CASH_COLOR = Color3.fromRGB(35, 245, 55)
 local CPS_COLOR = Color3.fromRGB(85, 255, 100)
 local FRIEND_IDLE_COLOR = Color3.fromRGB(220, 226, 236)
@@ -193,11 +196,12 @@ local function makeStatRow(
 	fallbackEmoji: string,
 	customIconId: string,
 	textColor: Color3
-): (string) -> ()
+): ((string) -> (), Frame)
 	local row = Instance.new("Frame")
 	row.Name = name
 	row.LayoutOrder = order
-	row.Size = UDim2.fromOffset(420, 52)
+	row.AutomaticSize = Enum.AutomaticSize.X
+	row.Size = UDim2.fromOffset(0, 52)
 	row.BackgroundTransparency = 1
 	row.BorderSizePixel = 0
 	row.Parent = parent
@@ -275,7 +279,8 @@ local function makeStatRow(
 	local valueHolder = Instance.new("Frame")
 	valueHolder.Name = "ValueHolder"
 	valueHolder.LayoutOrder = 2
-	valueHolder.Size = UDim2.new(1, -64, 1, 0)
+	valueHolder.AutomaticSize = Enum.AutomaticSize.X
+	valueHolder.Size = UDim2.fromOffset(0, 52)
 	valueHolder.BackgroundTransparency = 1
 	valueHolder.BorderSizePixel = 0
 	valueHolder.Parent = row
@@ -283,7 +288,8 @@ local function makeStatRow(
 	local valueShadow = Instance.new("TextLabel")
 	valueShadow.Name = "ValueShadow"
 	valueShadow.Position = UDim2.fromOffset(2, 4)
-	valueShadow.Size = UDim2.fromScale(1, 1)
+	valueShadow.AutomaticSize = Enum.AutomaticSize.X
+	valueShadow.Size = UDim2.fromOffset(0, 52)
 	valueShadow.BackgroundTransparency = 1
 	valueShadow.BorderSizePixel = 0
 	valueShadow.FontFace = STAT_FONT_FACE
@@ -300,7 +306,8 @@ local function makeStatRow(
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.Name = "Value"
 	valueLabel.Position = UDim2.fromOffset(0, 0)
-	valueLabel.Size = UDim2.fromScale(1, 1)
+	valueLabel.AutomaticSize = Enum.AutomaticSize.X
+	valueLabel.Size = UDim2.fromOffset(0, 52)
 	valueLabel.BackgroundTransparency = 1
 	valueLabel.BorderSizePixel = 0
 	valueLabel.FontFace = STAT_FONT_FACE
@@ -317,7 +324,7 @@ local function makeStatRow(
 	return function(newText: string)
 		valueShadow.Text = newText
 		valueLabel.Text = newText
-	end
+	end, row
 end
 
 function Hud.Init()
@@ -408,8 +415,8 @@ function Hud.Init()
 		)
 	end
 
-	-- 3) Strength stat row
-	local setStrengthText = makeStatRow(
+	-- 3) Strength stat row + candy gold-yellow multiplier suffix e.g. "1.2K (x2)" when mult > 1
+	local setStrengthText, strengthRow = makeStatRow(
 		container,
 		"StrengthRow",
 		3,
@@ -417,6 +424,52 @@ function Hud.Init()
 		CUSTOM_ICON_IDS.Strength,
 		STRENGTH_COLOR
 	)
+
+	local strengthMultHolder = Instance.new("Frame")
+	strengthMultHolder.Name = "StrengthMultHolder"
+	strengthMultHolder.LayoutOrder = 3
+	strengthMultHolder.AutomaticSize = Enum.AutomaticSize.X
+	strengthMultHolder.Size = UDim2.fromOffset(0, 52)
+	strengthMultHolder.BackgroundTransparency = 1
+	strengthMultHolder.BorderSizePixel = 0
+	strengthMultHolder.Visible = false
+	strengthMultHolder.Parent = strengthRow
+
+	local strengthMultShadow = Instance.new("TextLabel")
+	strengthMultShadow.Name = "MultShadow"
+	strengthMultShadow.Position = UDim2.fromOffset(2, 5)
+	strengthMultShadow.AutomaticSize = Enum.AutomaticSize.X
+	strengthMultShadow.Size = UDim2.fromOffset(0, 52)
+	strengthMultShadow.BackgroundTransparency = 1
+	strengthMultShadow.BorderSizePixel = 0
+	strengthMultShadow.Font = Enum.Font.FredokaOne
+	strengthMultShadow.TextSize = 36
+	strengthMultShadow.TextColor3 = Color3.new(0, 0, 0)
+	strengthMultShadow.TextTransparency = 0.25
+	strengthMultShadow.TextXAlignment = Enum.TextXAlignment.Left
+	strengthMultShadow.TextYAlignment = Enum.TextYAlignment.Center
+	strengthMultShadow.Text = ""
+	strengthMultShadow.ZIndex = 1
+	strengthMultShadow.Parent = strengthMultHolder
+	addStroke(strengthMultShadow, 3.6, Color3.new(0, 0, 0), 0.25)
+
+	local strengthMultLabel = Instance.new("TextLabel")
+	strengthMultLabel.Name = "MultValue"
+	strengthMultLabel.Position = UDim2.fromOffset(0, 2)
+	strengthMultLabel.AutomaticSize = Enum.AutomaticSize.X
+	strengthMultLabel.Size = UDim2.fromOffset(0, 52)
+	strengthMultLabel.BackgroundTransparency = 1
+	strengthMultLabel.BorderSizePixel = 0
+	strengthMultLabel.Font = Enum.Font.FredokaOne
+	strengthMultLabel.TextSize = 36
+	strengthMultLabel.TextColor3 = Color3.new(1, 1, 1)
+	strengthMultLabel.TextXAlignment = Enum.TextXAlignment.Left
+	strengthMultLabel.TextYAlignment = Enum.TextYAlignment.Center
+	strengthMultLabel.Text = ""
+	strengthMultLabel.ZIndex = 2
+	strengthMultLabel.Parent = strengthMultHolder
+	addStroke(strengthMultLabel, 3.6, Color3.new(0, 0, 0))
+	addCandyGradient(strengthMultLabel, STRENGTH_MULT_TOP, STRENGTH_MULT_BOT)
 
 	-- 4) Active x2 Cash Potion indicator directly above the Cash number (green-gold)
 	local cashSpec = PotionConfig.Get("Cash")
@@ -574,6 +627,27 @@ function Hud.Init()
 	player:GetAttributeChangedSignal("CarriedRockId"):Connect(refreshCarryVisibility)
 	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(refreshCarryVisibility)
 
+	local function refreshStrengthMult()
+		local rawMult = player:GetAttribute("ShopStrengthMult")
+		local mult = if type(rawMult) == "number" then math.floor(rawMult + 0.5) else 1
+		if mult <= 1 then
+			local rawDoubles = player:GetAttribute("ShopStrengthDoubles")
+			if type(rawDoubles) == "number" and rawDoubles > 0 then
+				mult = ShopConfig.GetStrengthMultiplier(rawDoubles)
+			end
+		end
+		if mult > 1 then
+			local text = string.format("(x%d)", mult)
+			strengthMultShadow.Text = text
+			strengthMultLabel.Text = text
+			strengthMultHolder.Visible = true
+		else
+			strengthMultShadow.Text = ""
+			strengthMultLabel.Text = ""
+			strengthMultHolder.Visible = false
+		end
+	end
+
 	refreshFriendBoost()
 	player:GetAttributeChangedSignal("FriendBoostPercent"):Connect(refreshFriendBoost)
 
@@ -616,8 +690,11 @@ function Hud.Init()
 	PlatformUI.ApplyTextScaledTree(container)
 
 	refresh()
+	refreshStrengthMult()
 	strength.Changed:Connect(refresh)
 	cash.Changed:Connect(refresh)
+	player:GetAttributeChangedSignal("ShopStrengthMult"):Connect(refreshStrengthMult)
+	player:GetAttributeChangedSignal("ShopStrengthDoubles"):Connect(refreshStrengthMult)
 end
 
 return Hud
