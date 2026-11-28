@@ -8,6 +8,7 @@ local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
 
 local UISounds = require(script.Parent.UISounds)
+local PlatformUI = require(script.Parent.PlatformUI)
 
 local DayHud = {}
 
@@ -52,6 +53,7 @@ end
 
 local function playSafeSound(soundId: string, volume: number, speed: number, maxDuration: number?)
 	local UISounds = require(script.Parent.UISounds)
+local PlatformUI = require(script.Parent.PlatformUI)
 	local scale = UISounds.GetVolumeScale()
 	if scale <= 0.001 then
 		return
@@ -94,7 +96,7 @@ function DayHud.Init()
 	gui.DisplayOrder = 10
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	-- Bottom-right compact 2-line Meteor Shower timer (AnchorPoint 1, 1; 20px margin, zero box)
+	-- Bottom-right on Desktop/Console; top-right compact on Mobile (clear of Jump & Action buttons)
 	local timerRow = Instance.new("Frame")
 	timerRow.Name = "ShowerTimerRow"
 	timerRow.AnchorPoint = Vector2.new(1, 1)
@@ -104,6 +106,22 @@ function DayHud.Init()
 	timerRow.BackgroundTransparency = 1
 	timerRow.BorderSizePixel = 0
 	timerRow.Parent = gui
+
+	local timerRowScale = Instance.new("UIScale")
+	timerRowScale.Scale = 1
+	timerRowScale.Parent = timerRow
+
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if PlatformUI.IsMobileLayout() then
+			timerRow.AnchorPoint = Vector2.new(1, 0)
+			timerRow.Position = UDim2.new(0.985, 0, 0.015, 0)
+			timerRowScale.Scale = if vp.X < 720 then 0.62 elseif vp.X < 900 then 0.72 else 0.8
+		else
+			timerRow.AnchorPoint = Vector2.new(1, 1)
+			timerRow.Position = UDim2.new(1, -20, 1, -20)
+			timerRowScale.Scale = 1
+		end
+	end)
 
 	local timerLayout = Instance.new("UIListLayout")
 	timerLayout.FillDirection = Enum.FillDirection.Horizontal

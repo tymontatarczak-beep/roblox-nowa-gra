@@ -362,6 +362,22 @@ function ActiveGobblersHud.Init()
 	dockScale.Scale = 1
 	dockScale.Parent = toggleDock
 
+	local PlatformUI = require(script.Parent.PlatformUI)
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if PlatformUI.IsMobileLayout() then
+			dockOpenPos = UDim2.new(1, -10, 0.34, 0)
+			dockHiddenPos = UDim2.new(1, 86, 0.34, 0)
+			dockScale.Scale = if vp.X < 720 then 0.74 else 0.82
+		else
+			dockOpenPos = UDim2.new(1, -12, DOCK_Y_SCALE, 0)
+			dockHiddenPos = UDim2.new(1, 86, DOCK_Y_SCALE, 0)
+			dockScale.Scale = 1
+		end
+		if toggleDock.Position.X.Offset < 0 then
+			toggleDock.Position = dockOpenPos
+		end
+	end)
+
 	local dockLayout = Instance.new("UIListLayout")
 	dockLayout.FillDirection = Enum.FillDirection.Vertical
 	dockLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center

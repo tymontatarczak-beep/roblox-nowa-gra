@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local RigPoseController = require(script.Parent.RigPoseController)
+local PlatformUI = require(script.Parent.PlatformUI)
 local UISounds = require(script.Parent.UISounds)
 
 local HUD_STRENGTH_COLOR = Color3.fromRGB(255, 55, 220)
@@ -372,7 +373,7 @@ local function flashBoulder(station: Model, isBoosted: boolean)
 					})
 				sparks.Speed = if isBoosted then NumberRange.new(15, 26) else NumberRange.new(10, 19)
 				sparks.Lifetime = if isBoosted then NumberRange.new(0.2, 0.4) else NumberRange.new(0.28, 0.56)
-				sparks:Emit(if isBoosted then 36 else 20)
+				sparks:Emit(PlatformUI.ScaleEmitCount(if isBoosted then 36 else 20))
 			end
 
 			local debris = emitterHost:FindFirstChild("TrainingDebris") or target:FindFirstChild("TrainingDebris")
@@ -386,7 +387,7 @@ local function flashBoulder(station: Model, isBoosted: boolean)
 					})
 				debris.Speed = if isBoosted then NumberRange.new(12, 22) else NumberRange.new(8, 16)
 				debris.Lifetime = if isBoosted then NumberRange.new(0.26, 0.48) else NumberRange.new(0.35, 0.68)
-				debris:Emit(if isBoosted then 18 else 12)
+				debris:Emit(PlatformUI.ScaleEmitCount(if isBoosted then 18 else 12))
 			end
 		end
 		return
@@ -474,7 +475,7 @@ local function flashBoulder(station: Model, isBoosted: boolean)
 		sparks.Color = if isBoosted then BOOST_SPARK_COLORS else NORMAL_SPARK_COLORS
 		sparks.Speed = if isBoosted then NumberRange.new(16, 28) else NumberRange.new(10, 20)
 		sparks.Lifetime = if isBoosted then NumberRange.new(0.2, 0.4) else NumberRange.new(0.32, 0.65)
-		sparks:Emit(if isBoosted then 44 else 26)
+		sparks:Emit(PlatformUI.ScaleEmitCount(if isBoosted then 44 else 26))
 	end
 
 	local debris = emitterHost:FindFirstChild("TrainingDebris") or boulder:FindFirstChild("TrainingDebris")
@@ -482,7 +483,7 @@ local function flashBoulder(station: Model, isBoosted: boolean)
 		debris.Color = if isBoosted then BOOST_DEBRIS_COLORS else NORMAL_DEBRIS_COLORS
 		debris.Speed = if isBoosted then NumberRange.new(12, 24) else NumberRange.new(8, 16)
 		debris.Lifetime = if isBoosted then NumberRange.new(0.24, 0.46) else NumberRange.new(0.38, 0.72)
-		debris:Emit(if isBoosted then 20 else 12)
+		debris:Emit(PlatformUI.ScaleEmitCount(if isBoosted then 20 else 12))
 	end
 
 	-- Brief surface impact highlight flash

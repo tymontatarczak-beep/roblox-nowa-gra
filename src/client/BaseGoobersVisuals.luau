@@ -15,6 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local PickaxeBar = require(script.Parent.PickaxeBar)
+local PlatformUI = require(script.Parent.PlatformUI)
 
 local BaseGoobersVisuals = {}
 
@@ -329,7 +330,7 @@ local function triggerCelebrateFX(vis: GooberVisual)
 			return
 		end
 		if vis.SparkEmitter and vis.SparkEmitter.Parent then
-			vis.SparkEmitter:Emit(18)
+			vis.SparkEmitter:Emit(PlatformUI.ScaleEmitCount(18))
 		end
 		local emoji = CELEBRATE_EMOJIS[rng:NextInteger(1, #CELEBRATE_EMOJIS)]
 		local startPos = vis.VisualPos + Vector3.new(rng:NextNumber(-0.4, 0.4), vis.TopOffset + 0.9, rng:NextNumber(-0.4, 0.4))
@@ -609,6 +610,34 @@ local function registerGoober(model: Instance)
 		model.AncestryChanged:Connect(function(_, parent)
 			if not parent then
 				unregisterGoober(model)
+			end
+		end)
+	)
+	table.insert(
+		conns,
+		model.DescendantAdded:Connect(function(desc: Instance)
+			if not vis.IsHidden then
+				return
+			end
+			if desc:IsA("BasePart") then
+				desc.LocalTransparencyModifier = 1
+				vis.SavedPartShadows[desc] = desc.CastShadow
+				desc.CastShadow = false
+			elseif desc:IsA("Decal") or desc:IsA("Texture") then
+				vis.SavedDecalTransp[desc :: Decal] = desc.Transparency
+				desc.Transparency = 1
+			elseif
+				desc:IsA("BillboardGui")
+				or desc:IsA("SurfaceGui")
+				or desc:IsA("ParticleEmitter")
+				or desc:IsA("Beam")
+				or desc:IsA("Trail")
+				or desc:IsA("Light")
+				or desc:IsA("Highlight")
+			then
+				local anyDesc = desc :: any
+				vis.SavedEnabled[desc] = anyDesc.Enabled
+				anyDesc.Enabled = false
 			end
 		end)
 	)

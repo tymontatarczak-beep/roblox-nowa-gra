@@ -178,6 +178,9 @@ local function addPrompt(body: BasePart, visualScale: number)
 	prompt.Name = "MinePrompt"
 	prompt.ActionText = "Mine"
 	prompt.ObjectText = ""
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+	prompt.ClickablePrompt = true
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = MeteorConfig.PromptRange + math.max(0, visualScale - 1) * 3.0
 	prompt.RequiresLineOfSight = false

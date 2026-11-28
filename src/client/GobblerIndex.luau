@@ -770,6 +770,19 @@ function GobblerIndex.Init()
 	hudBtnScale.Scale = 1
 	hudBtnScale.Parent = hudBtnHolder
 
+	local PlatformUI = require(script.Parent.PlatformUI)
+	local hudBaseScale = 1
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if PlatformUI.IsMobileLayout() then
+			hudBtnHolder.Position = UDim2.new(0.015, 0, 0.55, 0)
+			hudBaseScale = if vp.X < 720 then 0.68 else 0.78
+		else
+			hudBtnHolder.Position = UDim2.new(0, 12, HUD_BTN_Y_SCALE, HUD_BTN_Y_OFFSET)
+			hudBaseScale = 1
+		end
+		hudBtnScale.Scale = hudBaseScale
+	end)
+
 	local hudBevel = Instance.new("Frame")
 	hudBevel.Name = "Bevel"
 	hudBevel.Position = UDim2.fromOffset(0, 4)
@@ -863,19 +876,19 @@ function GobblerIndex.Init()
 	-- Hover & press micro-animations for HUD button
 	hudBtn.MouseEnter:Connect(function()
 		UISounds.PlayHover()
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.07 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = hudBaseScale * 1.07 }):Play()
 	end)
 	hudBtn.MouseLeave:Connect(function()
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = hudBaseScale }):Play()
 		hudBtn.Position = UDim2.fromOffset(0, 0)
 	end)
 	hudBtn.MouseButton1Down:Connect(function()
 		hudBtn.Position = UDim2.fromOffset(0, 3)
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.96 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = hudBaseScale * 0.96 }):Play()
 	end)
 	hudBtn.MouseButton1Up:Connect(function()
 		hudBtn.Position = UDim2.fromOffset(0, 0)
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = hudBaseScale * 1.05 }):Play()
 	end)
 
 	-- =========================================================================
@@ -912,7 +925,7 @@ function GobblerIndex.Init()
 	modalAspect.Parent = modal
 
 	local modalSizeConstraint = Instance.new("UISizeConstraint")
-	modalSizeConstraint.MinSize = Vector2.new(540, 340)
+	modalSizeConstraint.MinSize = Vector2.new(380, 240)
 	modalSizeConstraint.MaxSize = Vector2.new(980, 610)
 	modalSizeConstraint.Parent = modal
 
@@ -2263,8 +2276,14 @@ function GobblerIndex.Init()
 	end
 
 	-- =========================================================================
-	-- 5) OPEN / CLOSE ANIMATIONS (TweenService pop-in / pop-out)
+	-- 5) OPEN / CLOSE ANIMATIONS + MOBILE SCALE & GAMEPAD NAVIGATION
 	-- =========================================================================
+	local function getIndexTargetScale(): number
+		return PlatformUI.GetModalScale(900, 560, 0.85)
+	end
+
+	local modalHandle: { OnOpened: () -> (), OnClosed: () -> () }
+
 	local function setOpen(open: boolean)
 		if isOpen == open then
 			return
@@ -2273,30 +2292,34 @@ function GobblerIndex.Init()
 
 		if open then
 			UISounds.PlayOpen()
+			local targetScale = getIndexTargetScale()
 			backdrop.Visible = true
 			backdrop.BackgroundTransparency = 1
 			modal.Visible = true
-			modalScale.Scale = 0.82
+			modalScale.Scale = targetScale * 0.82
 
 			TweenService:Create(backdrop, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 				BackgroundTransparency = 0.42,
 			}):Play()
 			TweenService:Create(modalScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				Scale = 1.0,
+				Scale = targetScale,
 			}):Play()
 
 			if selectedKey ~= "" then
 				selectGobbler(selectedKey)
 			end
+			modalHandle.OnOpened()
 		else
 			UISounds.PlayClose()
+			modalHandle.OnClosed()
+			local targetScale = getIndexTargetScale()
 			TweenService:Create(backdrop, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 				BackgroundTransparency = 1,
 			}):Play()
 			local closeTween = TweenService:Create(
 				modalScale,
 				TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-				{ Scale = 0.84 }
+				{ Scale = targetScale * 0.84 }
 			)
 			closeTween:Play()
 			closeTween.Completed:Once(function()
@@ -2308,13 +2331,30 @@ function GobblerIndex.Init()
 		end
 	end
 
-	hudBtn.MouseButton1Click:Connect(function()
+	modalHandle = PlatformUI.RegisterModal({
+		Name = "GobblerIndex",
+		Frame = modal,
+		IsOpen = function()
+			return isOpen
+		end,
+		Close = function()
+			setOpen(false)
+		end,
+	})
+
+	PlatformUI.BindViewportChanged(function()
+		if isOpen then
+			modalScale.Scale = getIndexTargetScale()
+		end
+	end)
+
+	hudBtn.Activated:Connect(function()
 		setOpen(not isOpen)
 	end)
-	closeBtn.MouseButton1Click:Connect(function()
+	closeBtn.Activated:Connect(function()
 		setOpen(false)
 	end)
-	backdrop.MouseButton1Click:Connect(function()
+	backdrop.Activated:Connect(function()
 		setOpen(false)
 	end)
 

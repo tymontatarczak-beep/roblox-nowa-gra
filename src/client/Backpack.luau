@@ -561,6 +561,7 @@ function Backpack.Init()
 		end
 	end
 
+	local PlatformUI = require(script.Parent.PlatformUI)
 	local function layoutGrid()
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 		local narrow = vp.X < 700
@@ -576,6 +577,7 @@ function Backpack.Init()
 			window.Position = UDim2.fromScale(0.5, 0.5)
 		end
 		window.Size = UDim2.fromOffset(width, height)
+		windowScale.Scale = PlatformUI.GetModalScale(width + 72, height, 0.85)
 
 		local cols = if vp.X >= 900 then 6 elseif vp.X >= 700 then 5 else 3
 		local usable = width - 28 - 2 - 8 - 6 - (cols - 1) * 8
@@ -871,6 +873,17 @@ function Backpack.Init()
 		end)
 	end
 
+	local modalHandle = PlatformUI.RegisterModal({
+		Name = "Backpack",
+		Frame = window,
+		IsOpen = function()
+			return isOpen
+		end,
+		Close = function()
+			Backpack.Close()
+		end,
+	})
+
 	function Backpack.Open()
 		if isCarrying() then
 			return
@@ -882,6 +895,7 @@ function Backpack.Init()
 		layoutGrid()
 		window.Visible = true
 		rebuild()
+		modalHandle.OnOpened()
 	end
 
 	function Backpack.Close()
@@ -891,6 +905,7 @@ function Backpack.Init()
 		isOpen = false
 		window.Visible = false
 		searchBox:ReleaseFocus()
+		modalHandle.OnClosed()
 	end
 
 	function Backpack.Toggle()

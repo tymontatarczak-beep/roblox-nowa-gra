@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local BackgroundMusic = require(script.Parent.BackgroundMusic)
 local BaseGoobersVisuals = require(script.Parent.BaseGoobersVisuals)
 local CandyNotify = require(script.Parent.CandyNotify)
+local PlatformUI = require(script.Parent.PlatformUI)
 local UISounds = require(script.Parent.UISounds)
 
 local Settings = {}
@@ -348,16 +349,9 @@ function Settings.Init()
 	windowScale.Scale = 1
 	windowScale.Parent = window
 
-	-- Keep window comfortably sized on smaller viewports / mobile
+	-- Keep window comfortably sized on smaller viewports / mobile (<= 0.85 on <900px)
 	local function updateResponsiveScale(): number
-		local cam = workspace.CurrentCamera
-		if not cam then
-			return 1
-		end
-		local vp = cam.ViewportSize
-		local sx = (vp.X - 32) / 580
-		local sy = (vp.Y - 48) / 505
-		return math.clamp(math.min(sx, sy, 1), 0.55, 1)
+		return PlatformUI.GetModalScale(580, 505, 0.85)
 	end
 
 	-- Stud texture on main dark body
@@ -967,9 +961,10 @@ function Settings.Init()
 	end)
 
 	-- =========================================================================
-	-- OPEN / CLOSE WINDOW LOGIC
+	-- OPEN / CLOSE WINDOW LOGIC + GAMEPAD NAVIGATION
 	-- =========================================================================
 	local isOpen = false
+	local modalHandle: { OnOpened: () -> (), OnClosed: () -> () }
 
 	local function setWindowOpen(open: boolean)
 		if isOpen == open then
@@ -987,12 +982,25 @@ function Settings.Init()
 				TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 				{ Scale = targetScale }
 			):Play()
+			modalHandle.OnOpened()
 		else
 			UISounds.PlayClose()
+			modalHandle.OnClosed()
 			backdrop.Visible = false
 			window.Visible = false
 		end
 	end
+
+	modalHandle = PlatformUI.RegisterModal({
+		Name = "Settings",
+		Frame = window,
+		IsOpen = function()
+			return isOpen
+		end,
+		Close = function()
+			setWindowOpen(false)
+		end,
+	})
 
 	hudButton.Activated:Connect(function()
 		baseGearRotation = (baseGearRotation + 90) % 360

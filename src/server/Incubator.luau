@@ -247,6 +247,8 @@ local function createOrbInstance(
 	hatchPrompt.ObjectText = if isMagicOrb then "Magic Orb" else (core.Rarity .. " Orb")
 	hatchPrompt.Style = Enum.ProximityPromptStyle.Custom
 	hatchPrompt.KeyboardKeyCode = Enum.KeyCode.E
+	hatchPrompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+	hatchPrompt.ClickablePrompt = true
 	hatchPrompt.HoldDuration = 0
 	hatchPrompt.MaxActivationDistance = 10
 	hatchPrompt.RequiresLineOfSight = false

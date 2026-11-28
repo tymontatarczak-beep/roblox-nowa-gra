@@ -18,6 +18,7 @@ local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local CoreVisuals = require(Shared:WaitForChild("CoreVisuals"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local PlatformUI = require(script.Parent.PlatformUI)
 
 export type InventoryItem = {
 	Id: string,
@@ -394,7 +395,7 @@ function PickaxeBar.Init()
 	tooltipLabel.Name = "GooberTooltip"
 	tooltipLabel.AnchorPoint = Vector2.new(0.5, 1)
 	tooltipLabel.Position = UDim2.new(0.5, 0, 1, -100)
-	tooltipLabel.Size = UDim2.fromOffset(420, 30)
+	tooltipLabel.Size = UDim2.new(0.65, 0, 0, 30)
 	tooltipLabel.BackgroundTransparency = 1
 	tooltipLabel.Font = Enum.Font.FredokaOne
 	tooltipLabel.Text = ""
@@ -403,6 +404,12 @@ function PickaxeBar.Init()
 	tooltipLabel.Visible = false
 	tooltipLabel.ZIndex = 6
 	tooltipLabel.Parent = gui
+	PlatformUI.EnsureTextScaled(tooltipLabel, 23, 11)
+
+	local tooltipSizeC = Instance.new("UISizeConstraint")
+	tooltipSizeC.MaxSize = Vector2.new(440, 32)
+	tooltipSizeC.MinSize = Vector2.new(180, 20)
+	tooltipSizeC.Parent = tooltipLabel
 
 	local tooltipStroke = Instance.new("UIStroke")
 	tooltipStroke.Color = Color3.fromRGB(12, 14, 22)
@@ -420,6 +427,20 @@ function PickaxeBar.Init()
 	barContainer.BackgroundTransparency = 1
 	barContainer.BorderSizePixel = 0
 	barContainer.Parent = gui
+
+	local barScale = Instance.new("UIScale")
+	barScale.Scale = 1
+	barScale.Parent = barContainer
+
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if PlatformUI.IsMobileLayout() then
+			barContainer.Position = UDim2.new(0.5, 0, 1, -8)
+			barScale.Scale = if vp.X < 700 then 0.64 elseif vp.X < 900 then 0.78 else 0.88
+		else
+			barContainer.Position = UDim2.new(0.5, 0, 1, -18)
+			barScale.Scale = 1
+		end
+	end)
 
 	local listLayout = Instance.new("UIListLayout")
 	listLayout.FillDirection = Enum.FillDirection.Horizontal

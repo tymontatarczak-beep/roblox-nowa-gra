@@ -18,6 +18,7 @@ local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local PickaxeBar = require(script.Parent.PickaxeBar)
 local CandyNotify = require(script.Parent.CandyNotify)
+local PlatformUI = require(script.Parent.PlatformUI)
 local UISounds = require(script.Parent.UISounds)
 
 local HatchAnimation = {}
@@ -274,7 +275,7 @@ local function spawnShatterEffects(
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	burst.Parent = burstAnchor
-	burst:Emit(if isEternal then 128 elseif isSecret then 104 elseif isCosmic then 84 elseif isMythic then 68 elseif isHighTier then 54 else 44)
+	burst:Emit(PlatformUI.ScaleEmitCount(if isEternal then 128 elseif isSecret then 104 elseif isCosmic then 84 elseif isMythic then 68 elseif isHighTier then 54 else 44))
 
 	local flashLight = Instance.new("PointLight")
 	flashLight.Color = brightColor
@@ -453,7 +454,7 @@ local function spawnArrivalBurst(targetPlayer: Player, fallbackPos: Vector3, rar
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	burst.Parent = attachHost
-	burst:Emit(26)
+	burst:Emit(PlatformUI.ScaleEmitCount(26))
 
 	-- Brief celebratory rarity flash on the catching player's character
 	if char and char.Parent then
@@ -636,7 +637,7 @@ local function playHatchSequence(
 			UISounds.PlayHatchShake(step.pitch)
 		end
 		if crackSparks and crackSparks.Parent then
-			crackSparks:Emit(5 + idx * 2)
+			crackSparks:Emit(PlatformUI.ScaleEmitCount(5 + idx * 2))
 		end
 
 		local twInfo = TweenInfo.new(step.dur, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
@@ -853,7 +854,7 @@ local function playHatchSequence(
 			ColorSequenceKeypoint.new(1, rarityColor),
 		})
 		sp.LightEmission = 1
-		sp.Rate = 36
+		sp.Rate = PlatformUI.ScaleParticleRate(36)
 		sp.Lifetime = NumberRange.new(0.2, 0.42)
 		sp.Speed = NumberRange.new(1.5, 4.5)
 		sp.SpreadAngle = Vector2.new(180, 180)

@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local PlatformUI = require(script.Parent.PlatformUI)
+
 local CarryHud = {}
 
 local DROP_FILL_COLOR = Color3.fromRGB(255, 25, 25)
@@ -163,12 +165,17 @@ function CarryHud.Init()
 	local bannerHolder = Instance.new("Frame")
 	bannerHolder.Name = "TakeToBaseBanner"
 	bannerHolder.AnchorPoint = Vector2.new(0.5, 0)
-	bannerHolder.Position = UDim2.new(0.5, 0, 0, 26)
-	bannerHolder.Size = UDim2.fromOffset(560, 64)
+	bannerHolder.Position = UDim2.new(0.5, 0, 0.035, 0)
+	bannerHolder.Size = UDim2.new(0.76, 0, 0.11, 0)
 	bannerHolder.BackgroundTransparency = 1
 	bannerHolder.BorderSizePixel = 0
 	bannerHolder.Visible = false
 	bannerHolder.Parent = gui
+
+	local bannerSizeC = Instance.new("UISizeConstraint")
+	bannerSizeC.MinSize = Vector2.new(220, 34)
+	bannerSizeC.MaxSize = Vector2.new(560, 64)
+	bannerSizeC.Parent = bannerHolder
 
 	local bannerScale = Instance.new("UIScale")
 	bannerScale.Scale = 1
@@ -187,6 +194,7 @@ function CarryHud.Init()
 	bannerShadow.ZIndex = 1
 	bannerShadow.Parent = bannerHolder
 	addStroke(bannerShadow, 7, Color3.new(0, 0, 0), nil, 0.1)
+	PlatformUI.EnsureTextScaled(bannerShadow, 52, 16)
 
 	local bannerLabel = Instance.new("TextLabel")
 	bannerLabel.Name = "Title"
@@ -200,8 +208,9 @@ function CarryHud.Init()
 	bannerLabel.ZIndex = 2
 	bannerLabel.Parent = bannerHolder
 	addStroke(bannerLabel, 6.5, Color3.new(0, 0, 0))
+	PlatformUI.EnsureTextScaled(bannerLabel, 52, 16)
 
-	-- Wide 3D candy red "Drop" button (bottom-center, raised above bottom edge)
+	-- Wide 3D candy red "Drop" button (bottom-center, raised above bottom edge, clear of mobile controls)
 	local dropWrapper = Instance.new("Frame")
 	dropWrapper.Name = "DropButtonWrapper"
 	dropWrapper.AnchorPoint = Vector2.new(0.5, 1)
@@ -211,6 +220,20 @@ function CarryHud.Init()
 	dropWrapper.BorderSizePixel = 0
 	dropWrapper.Visible = false
 	dropWrapper.Parent = gui
+
+	local dropScale = Instance.new("UIScale")
+	dropScale.Scale = 1
+	dropScale.Parent = dropWrapper
+
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if PlatformUI.IsMobileLayout() then
+			dropWrapper.Position = UDim2.new(0.5, 0, 1, -24)
+			dropScale.Scale = if vp.X < 720 then 0.78 else 0.85
+		else
+			dropWrapper.Position = UDim2.new(0.5, 0, 1, -78)
+			dropScale.Scale = 1
+		end
+	end)
 
 	-- Raised 3D maroon base/shadow under the button
 	local shadowBase = Instance.new("Frame")
@@ -281,6 +304,7 @@ function CarryHud.Init()
 	dropLabel.TextYAlignment = Enum.TextYAlignment.Center
 	dropLabel.Parent = contentRow
 	addStroke(dropLabel, 3.5, Color3.new(0, 0, 0))
+	PlatformUI.EnsureTextScaled(dropLabel, 36, 16)
 
 	button.MouseButton1Down:Connect(function()
 		button.Position = UDim2.fromOffset(0, 4)

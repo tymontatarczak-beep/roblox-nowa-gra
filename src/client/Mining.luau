@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local RigPoseController = require(script.Parent.RigPoseController)
 local CandyNotify = require(script.Parent.CandyNotify)
+local PlatformUI = require(script.Parent.PlatformUI)
 
 local Mining = {}
 
@@ -234,7 +235,7 @@ local function spawnChunkDebris(chunk: Model, meteor: Model, rarityColor: Color3
 		ColorSequenceKeypoint.new(1, rarityColor),
 	})
 	dust.LightEmission = 0.75
-	dust.Rate = 28
+	dust.Rate = PlatformUI.ScaleParticleRate(28)
 	dust.Lifetime = NumberRange.new(0.18, 0.34)
 	dust.Speed = NumberRange.new(1.5, 4.5)
 	dust.SpreadAngle = Vector2.new(180, 180)
@@ -243,7 +244,7 @@ local function spawnChunkDebris(chunk: Model, meteor: Model, rarityColor: Color3
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	dust.Parent = emitterHost
-	dust:Emit(6)
+	dust:Emit(PlatformUI.ScaleEmitCount(6))
 
 	local rawDir = chunk:GetAttribute("OutDir")
 	local outDir: Vector3
@@ -464,8 +465,8 @@ local function emitHitParticles(meteor: Model)
 		sparks.Parent = body
 	end
 
-	chips:Emit(11)
-	sparks:Emit(15)
+	chips:Emit(PlatformUI.ScaleEmitCount(11))
+	sparks:Emit(PlatformUI.ScaleEmitCount(15))
 end
 
 -- ============================================================================
@@ -476,7 +477,7 @@ local function spawnBreakStarWave(centerPos: Vector3, rarityStr: string, rarityC
 	local isEternal = rarityStr == "Eternal"
 	local isSecret = rarityStr == "Secret"
 	local isCosmic = rarityStr == "Cosmic"
-	local starCount = if isEternal then 28 elseif isSecret then 22 elseif isCosmic then 18 elseif rarityStr == "Mythic" then 14 else 10
+	local starCount = PlatformUI.ScaleEmitCount(if isEternal then 28 elseif isSecret then 22 elseif isCosmic then 18 elseif rarityStr == "Mythic" then 14 else 10)
 	local starColors = if isEternal
 		then {
 			Color3.fromRGB(78, 255, 232),
@@ -707,7 +708,7 @@ local function playFinalBreakEffect(
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	sparks.Parent = anchor
-	sparks:Emit(if rarityStr == "Eternal" then 118 elseif rarityStr == "Secret" then 96 elseif rarityStr == "Cosmic" then 78 elseif rarityStr == "Mythic" then 64 elseif rarityStr == "Legendary" then 46 elseif rarityStr == "Epic" then 34 else 28)
+	sparks:Emit(PlatformUI.ScaleEmitCount(if rarityStr == "Eternal" then 118 elseif rarityStr == "Secret" then 96 elseif rarityStr == "Cosmic" then 78 elseif rarityStr == "Mythic" then 64 elseif rarityStr == "Legendary" then 46 elseif rarityStr == "Epic" then 34 else 28))
 
 	local flashLight = Instance.new("PointLight")
 	flashLight.Color = rarityColor

@@ -145,12 +145,14 @@ function DroppedOrbs.Spawn(
 	hl.DepthMode = Enum.HighlightDepthMode.Occluded
 	hl.Parent = model
 
-	-- 1-second Hold E ProximityPrompt
+	-- 1-second Hold ProximityPrompt (PC: E, Gamepad: ButtonX, Mobile: ClickablePrompt touch-hold)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = PROMPT_NAME
 	prompt.ActionText = "Pick Up"
 	prompt.ObjectText = "Orb"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+	prompt.ClickablePrompt = true
 	prompt.HoldDuration = HOLD_DURATION
 	prompt.MaxActivationDistance = MAX_ACTIVATION_DIST
 	prompt.RequiresLineOfSight = false

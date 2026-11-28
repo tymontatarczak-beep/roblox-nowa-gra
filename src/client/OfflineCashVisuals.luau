@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local CandyNotify = require(script.Parent.CandyNotify)
+local PlatformUI = require(script.Parent.PlatformUI)
 local UISounds = require(script.Parent.UISounds)
 
 local OfflineCashVisuals = {}
@@ -134,13 +135,31 @@ local function initOfflineEarningsHud()
 	holder.Parent = gui
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(260, 30)
+	sizeConstraint.MinSize = Vector2.new(200, 26)
 	sizeConstraint.MaxSize = Vector2.new(640, 46)
 	sizeConstraint.Parent = holder
 
 	local uiScale = Instance.new("UIScale")
 	uiScale.Scale = 0.94
 	uiScale.Parent = holder
+
+	local function getBannerTargetScale(): number
+		local vp = PlatformUI.GetViewportSize()
+		if vp.X < 720 then
+			return 0.76
+		elseif vp.X < 900 then
+			return 0.85
+		end
+		return 1.0
+	end
+
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if vp.X < 900 then
+			holder.Size = UDim2.new(0.56, 0, 0.095, 0)
+		else
+			holder.Size = UDim2.new(0.68, 0, 0, 44)
+		end
+	end)
 
 	-- Soft drop shadow behind main text for extra depth
 	local shadow = Instance.new("TextLabel")
@@ -187,6 +206,9 @@ local function initOfflineEarningsHud()
 	mainStroke.LineJoinMode = Enum.LineJoinMode.Round
 	mainStroke.Transparency = 1
 	mainStroke.Parent = main
+
+	PlatformUI.EnsureTextScaled(shadow, 34, 12)
+	PlatformUI.EnsureTextScaled(main, 34, 12)
 
 	local activeTweens: { Tween } = {}
 	local isShown = false
@@ -246,10 +268,11 @@ local function initOfflineEarningsHud()
 			local tMainStroke = TweenService:Create(mainStroke, info, { Transparency = 0 })
 			local tShadow = TweenService:Create(shadow, info, { TextTransparency = 0.35 })
 			local tShadowStroke = TweenService:Create(shadowStroke, info, { Transparency = 0.45 })
+			local targetScale = getBannerTargetScale()
 			local tScale = TweenService:Create(
 				uiScale,
 				TweenInfo.new(FADE_IN_DURATION, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-				{ Scale = 1.0 }
+				{ Scale = targetScale }
 			)
 			activeTweens = { tMain, tMainStroke, tShadow, tShadowStroke, tScale }
 			for _, tw in activeTweens do
@@ -516,8 +539,8 @@ local function playClaimExplosion(claimingPlayer: Player?, burstPos: Vector3, am
 	sparkleEmitter.Rate = 0
 	sparkleEmitter.Parent = emitterPart
 
-	billsEmitter:Emit(52)
-	sparkleEmitter:Emit(24)
+	billsEmitter:Emit(PlatformUI.ScaleEmitCount(52))
+	sparkleEmitter:Emit(PlatformUI.ScaleEmitCount(24))
 
 	task.delay(2.2, function()
 		if emitterPart.Parent then

@@ -510,6 +510,9 @@ local function buildPersonalMeteor(
 	prompt.Name = "TutorialMinePrompt"
 	prompt.ActionText = "Mine"
 	prompt.ObjectText = "Tutorial Meteor"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+	prompt.ClickablePrompt = true
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 16
 	prompt.RequiresLineOfSight = false

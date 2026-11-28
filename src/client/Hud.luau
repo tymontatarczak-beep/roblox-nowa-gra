@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
+local PlatformUI = require(script.Parent.PlatformUI)
 
 local CUSTOM_ICON_IDS = {
 	Strength = "",
@@ -327,16 +328,20 @@ function Hud.Init()
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	-- Bottom-left floating stack (AnchorPoint 0, 1; 20px margin from screen edges)
+	-- Bottom-left floating stack on Desktop/Console; top-left compact stack on Mobile (clear of thumbstick)
 	local container = Instance.new("Frame")
 	container.Name = "BottomLeftStats"
 	container.AnchorPoint = Vector2.new(0, 1)
-	container.Position = UDim2.new(0, 20, 1, -20)
+	container.Position = UDim2.new(0.015, 0, 1, -20)
 	container.AutomaticSize = Enum.AutomaticSize.Y
 	container.Size = UDim2.fromOffset(420, 0)
 	container.BackgroundTransparency = 1
 	container.BorderSizePixel = 0
 	container.Parent = gui
+
+	local hudScale = Instance.new("UIScale")
+	hudScale.Scale = 1
+	hudScale.Parent = container
 
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Vertical
@@ -344,6 +349,20 @@ function Hud.Init()
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Padding = UDim.new(0, 2)
 	list.Parent = container
+
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if PlatformUI.IsMobileLayout() then
+			container.AnchorPoint = Vector2.new(0, 0)
+			container.Position = UDim2.new(0.015, 0, 0.012, 0)
+			list.VerticalAlignment = Enum.VerticalAlignment.Top
+			hudScale.Scale = if vp.X < 720 then 0.52 elseif vp.X < 900 then 0.62 else 0.72
+		else
+			container.AnchorPoint = Vector2.new(0, 1)
+			container.Position = UDim2.new(0.015, 0, 1, -20)
+			list.VerticalAlignment = Enum.VerticalAlignment.Bottom
+			hudScale.Scale = 1
+		end
+	end)
 
 	local boostIndicators: { BoostIndicator } = {}
 
@@ -593,6 +612,8 @@ function Hud.Init()
 		setStrengthText(abbreviateNumber(strength.Value))
 		setCashText("$" .. abbreviateNumber(cash.Value))
 	end
+
+	PlatformUI.ApplyTextScaledTree(container)
 
 	refresh()
 	strength.Changed:Connect(refresh)

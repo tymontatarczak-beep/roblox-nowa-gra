@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
+local PlatformUI = require(script.Parent.PlatformUI)
 local UISounds = require(script.Parent.UISounds)
 
 local PlaytimeRewards = {}
@@ -235,6 +236,18 @@ function PlaytimeRewards.Init()
 	hudBtnScale.Scale = 1
 	hudBtnScale.Parent = hudBtnHolder
 
+	local hudBaseScale = 1
+	PlatformUI.BindViewportChanged(function(vp: Vector2)
+		if PlatformUI.IsMobileLayout() then
+			hudBtnHolder.Position = UDim2.new(0.015, 0, 0.31, 0)
+			hudBaseScale = if vp.X < 720 then 0.68 else 0.78
+		else
+			hudBtnHolder.Position = UDim2.new(0, 12, HUD_BTN_Y_SCALE, HUD_BTN_Y_OFFSET)
+			hudBaseScale = 1
+		end
+		hudBtnScale.Scale = hudBaseScale
+	end)
+
 	local hudBevel = Instance.new("Frame")
 	hudBevel.Position = UDim2.fromOffset(0, 4)
 	hudBevel.Size = UDim2.new(1, 0, 1, -4)
@@ -330,19 +343,19 @@ function PlaytimeRewards.Init()
 
 	hudBtn.MouseEnter:Connect(function()
 		UISounds.PlayHover()
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.07 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = hudBaseScale * 1.07 }):Play()
 	end)
 	hudBtn.MouseLeave:Connect(function()
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = hudBaseScale }):Play()
 		hudBtn.Position = UDim2.fromOffset(0, 0)
 	end)
 	hudBtn.MouseButton1Down:Connect(function()
 		hudBtn.Position = UDim2.fromOffset(0, 3)
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.96 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = hudBaseScale * 0.96 }):Play()
 	end)
 	hudBtn.MouseButton1Up:Connect(function()
 		hudBtn.Position = UDim2.fromOffset(0, 0)
-		TweenService:Create(hudBtnScale, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
+		TweenService:Create(hudBtnScale, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = hudBaseScale * 1.05 }):Play()
 	end)
 
 	-- Active potion timers are now rendered directly on the main HUD (Hud.luau)
@@ -586,8 +599,14 @@ function PlaytimeRewards.Init()
 	end
 
 	-- =========================================================================
-	-- OPEN / CLOSE MODAL
+	-- OPEN / CLOSE MODAL + MOBILE SCALE & GAMEPAD NAVIGATION
 	-- =========================================================================
+	local function getPlaytimeTargetScale(): number
+		return PlatformUI.GetModalScale(620, 340, 0.85)
+	end
+
+	local modalHandle: { OnOpened: () -> (), OnClosed: () -> () }
+
 	local function setOpen(open: boolean)
 		if isOpen == open then
 			return
@@ -596,15 +615,19 @@ function PlaytimeRewards.Init()
 		if open then
 			UISounds.PlayOpen()
 			requestStateRemote:FireServer()
+			local targetScale = getPlaytimeTargetScale()
 			backdrop.Visible = true
 			modal.Visible = true
-			modalScale.Scale = 0.84
+			modalScale.Scale = targetScale * 0.84
 			TweenService:Create(backdrop, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.45 }):Play()
-			TweenService:Create(modalScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+			TweenService:Create(modalScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+			modalHandle.OnOpened()
 		else
 			UISounds.PlayClose()
+			modalHandle.OnClosed()
+			local targetScale = getPlaytimeTargetScale()
 			TweenService:Create(backdrop, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 1 }):Play()
-			local closeTw = TweenService:Create(modalScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.86 })
+			local closeTw = TweenService:Create(modalScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = targetScale * 0.86 })
 			closeTw.Completed:Once(function()
 				if not isOpen then
 					backdrop.Visible = false
@@ -614,6 +637,23 @@ function PlaytimeRewards.Init()
 			closeTw:Play()
 		end
 	end
+
+	modalHandle = PlatformUI.RegisterModal({
+		Name = "PlaytimeRewards",
+		Frame = modal,
+		IsOpen = function()
+			return isOpen
+		end,
+		Close = function()
+			setOpen(false)
+		end,
+	})
+
+	PlatformUI.BindViewportChanged(function()
+		if isOpen then
+			modalScale.Scale = getPlaytimeTargetScale()
+		end
+	end)
 
 	hudBtn.Activated:Connect(function()
 		setOpen(not isOpen)
