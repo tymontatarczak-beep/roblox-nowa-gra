@@ -13,7 +13,7 @@ TutorialConfig.FORCE_TUTORIAL_IN_STUDIO = false
 -- ============================================================================
 -- PERSISTENCE & STEP CONSTANTS
 -- ============================================================================
-TutorialConfig.DATASTORE_NAME = "PlayerTutorial_ReleaseTest1"
+TutorialConfig.DATASTORE_NAME = "PlayerTutorial_LAUNCH_V1"
 
 TutorialConfig.STEP_NONE = 0
 TutorialConfig.STEP_TRAIN = 1

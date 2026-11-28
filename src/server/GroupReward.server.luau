@@ -10,7 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GroupRewardConfig = require(Shared:WaitForChild("GroupRewardConfig"))
 local Remotes = require(script.Parent.Remotes)
 
-local DATASTORE_NAME = "GroupRewardClaimed_ReleaseTest1"
+local DATASTORE_NAME = "GroupRewardClaimed_LAUNCH_V1"
 
 local claimRemote = Remotes.Get("ClaimGroupReward")
 local resultRemote = Remotes.Get("GroupRewardResult")

@@ -1,5 +1,5 @@
 --!strict
--- Global Top 100 ($/s) Leaderboard backed by OrderedDataStore ("GlobalIncomePerSec_ReleaseTest1").
+-- Global Top 100 ($/s) Leaderboard backed by OrderedDataStore ("GlobalIncomePerSec_LAUNCH_V1").
 -- Every DataStoreService call is wrapped in pcall so Studio never throws errors even when
 -- API Services are disabled; falls back cleanly to live server players sorted by $/s.
 local DataStoreService = game:GetService("DataStoreService")
@@ -7,7 +7,7 @@ local Players = game:GetService("Players")
 
 local Remotes = require(script.Parent.Remotes)
 
-local DATASTORE_NAME = "GlobalIncomePerSec_ReleaseTest1"
+local DATASTORE_NAME = "GlobalIncomePerSec_LAUNCH_V1"
 local REFRESH_INTERVAL = 60
 local TOP_LIMIT = 100
 

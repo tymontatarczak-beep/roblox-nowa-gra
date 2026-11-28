@@ -20,7 +20,7 @@ local CoreInventory = require(script.Parent.CoreInventory)
 local PotionService = require(script.Parent.PotionService)
 local Remotes = require(script.Parent.Remotes)
 
-local DATASTORE_NAME = "RobuxShop_ReleaseTest1"
+local DATASTORE_NAME = "RobuxShop_LAUNCH_V1"
 local AUTO_SAVE_INTERVAL = 75
 local MAX_SAVED_RECEIPTS = 100
 

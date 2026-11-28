@@ -21,7 +21,7 @@ type PlayerIndexData = {
 	Dirty: boolean,
 }
 
-local DATASTORE_NAME = "GobblerIndex_ReleaseTest1"
+local DATASTORE_NAME = "GobblerIndex_LAUNCH_V1"
 local AUTO_SAVE_INTERVAL = 75
 
 local GobblerIndex = {}

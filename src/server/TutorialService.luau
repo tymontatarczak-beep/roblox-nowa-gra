@@ -1,6 +1,6 @@
 --!strict
 -- Server-authoritative New Player Interactive Tutorial service:
--- 1) Persists completion flag in DataStore ("PlayerTutorial_v1").
+-- 1) Persists completion flag in DataStore ("PlayerTutorial_LAUNCH_V1").
 --    Supports Studio-only `TutorialConfig.FORCE_TUTORIAL_IN_STUDIO = true` for easy testing.
 -- 2) Step 1: Train to 10 Strength. At 5 Strength, freezes player & prompts purple Boost button click.
 --    Clicking unfreezes, restores WalkSpeed (+50% base), and triggers 2x purple boost.

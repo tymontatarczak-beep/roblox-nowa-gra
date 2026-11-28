@@ -1,5 +1,5 @@
 --!strict
--- Server-authoritative player Settings & Redeem Codes persistence (DataStore "PlayerSettingsAndCodes_v1").
+-- Server-authoritative player Settings & Redeem Codes persistence (DataStore "PlayerSettingsAndCodes_LAUNCH_V1").
 -- Every DataStore call is pcall-protected so Studio never errors when API Services are disabled.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -9,7 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CodesConfig = require(Shared:WaitForChild("CodesConfig"))
 local Remotes = require(script.Parent.Remotes)
 
-local DATASTORE_NAME = "PlayerSettingsAndCodes_ReleaseTest1"
+local DATASTORE_NAME = "PlayerSettingsAndCodes_LAUNCH_V1"
 local AUTO_SAVE_INTERVAL = 75
 local SAVE_DEBOUNCE_SEC = 2.0
 local REDEEM_COOLDOWN_SEC = 0.6

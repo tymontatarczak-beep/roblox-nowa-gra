@@ -1,5 +1,5 @@
 --!strict
--- Unified server-authoritative Player Progress persistence ("PlayerProgress_ReleaseTest1"):
+-- Unified server-authoritative Player Progress persistence ("PlayerProgress_LAUNCH_V1"):
 -- Persists Cash, Strength, BaseLevel, TrainingLevel (Rock), SpeedLevel, OwnedPickaxes,
 -- EquippedPickaxeId, Inventory (Orbs + Gobblers + any incubating Orbs on leave), and ActiveGobblers.
 -- Saves on Players.PlayerRemoving, periodic auto-save (~75s), and game:BindToClose (with parallel wait).
@@ -24,7 +24,7 @@ local CoreInventory = require(script.Parent.CoreInventory)
 local Incubator = require(script.Parent.Incubator)
 local PotionService = require(script.Parent.PotionService)
 
-local DATASTORE_NAME = "PlayerProgress_ReleaseTest1"
+local DATASTORE_NAME = "PlayerProgress_LAUNCH_V1"
 local AUTO_SAVE_INTERVAL = 75
 local MAX_INVENTORY_SAVE = 250
 local MAX_ACTIVE_SAVE = 20
