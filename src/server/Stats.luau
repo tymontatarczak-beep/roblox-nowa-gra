@@ -33,6 +33,18 @@ local function setupPlayer(player: Player)
 	if player:GetAttribute("SpeedLevel") == nil then
 		player:SetAttribute("SpeedLevel", 0)
 	end
+	if player:GetAttribute("OwnsFasterOrbs") == nil then
+		player:SetAttribute("OwnsFasterOrbs", false)
+	end
+	if player:GetAttribute("OwnsDoubleCash") == nil then
+		player:SetAttribute("OwnsDoubleCash", false)
+	end
+	if player:GetAttribute("HasPass_2098315931") == nil then
+		player:SetAttribute("HasPass_2098315931", false)
+	end
+	if player:GetAttribute("HasPass_2101891216") == nil then
+		player:SetAttribute("HasPass_2101891216", false)
+	end
 end
 
 function Stats.Init()

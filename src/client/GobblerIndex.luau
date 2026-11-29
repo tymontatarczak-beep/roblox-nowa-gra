@@ -2,11 +2,11 @@
 -- Candy-styled Gobbler Index UI (Pet Simulator 99 vibe):
 -- 1) Left-edge HUD "Index" button aligned to the exact same Y level as the right-side Orb icon.
 -- 2) Rectangular centered modal with smooth scale pop-in/out animation:
---    - Top candy blue bar: "Gobbler Index" + active Cash bonus pill (+0.5% Zone 1, +1% Zone 2) + red "X" button.
---    - Left side: ScrollingFrame for Zones 1 & 2 (Meadow, Desert) with scenic left banners,
+--    - Top candy blue bar: "Gobbler Index" + red "X" button.
+--    - Left side: ScrollingFrame for Zones 1..5 with scenic left banners,
 --      4x2 Gobbler cards (silhouette + "???" if locked, full 3D model + name if unlocked),
---      per-zone progress bar ("X/8") + clickable Pickaxe Aura reward icon, and bottom overall
---      "Unlocked: X/16" progress bar with book icon.
+--      per-zone progress bar ("X/8") + clickable Hammer reward badge, and bottom overall
+--      "Unlocked: X/40" progress bar with book icon.
 --    - Right side: Large slowly rotating 3D ViewportFrame preview + "Rewards:" panel (Cash + Strength)
 --      + big candy "CLAIM!" / "CLAIMED!" / "LOCKED" button with confetti & floating text popups.
 -- ZERO external rbxassetid:// assets — pure UI primitives & 3D ViewportFrames.
@@ -18,8 +18,8 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GobblerIndexConfig = require(Shared:WaitForChild("GobblerIndexConfig"))
 local GooberConfig = require(Shared:WaitForChild("GooberConfig"))
+local HammerModel = require(Shared:WaitForChild("HammerModel"))
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
-local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local UISounds = require(script.Parent.UISounds)
 
@@ -656,10 +656,10 @@ local function populateGobblerViewport(
 	return model, centerOffset
 end
 
--- Builds a small 3D pickaxe icon inside a ViewportFrame for each Zone's completion reward badge
-local function buildPickaxeBadgeViewport(parent: Instance, zoneIndex: number)
+-- Builds a small 3D candy Hammer icon inside a ViewportFrame for each Zone's completion reward badge
+local function buildHammerBadgeViewport(parent: Instance, zoneIndex: number)
 	local vp = Instance.new("ViewportFrame")
-	vp.Name = "PickaxeRewardVP"
+	vp.Name = "HammerRewardVP"
 	vp.Size = UDim2.fromScale(1, 1)
 	vp.BackgroundTransparency = 1
 	vp.BorderSizePixel = 0
@@ -675,16 +675,15 @@ local function buildPickaxeBadgeViewport(parent: Instance, zoneIndex: number)
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 
-	local pickaxeId = if zoneIndex == 4 then "CandyPickaxe" elseif zoneIndex == 3 then "AquaPickaxe" elseif zoneIndex == 2 then "SolarPickaxe" else "MossyPickaxe"
-	local model = PickaxeModel.CreatePreviewModel(pickaxeId, 1, false)
+	local model = HammerModel.CreatePreviewModel(zoneIndex, 1, false)
 	model.Parent = vp
 
 	local bbCFrame, bbSize = model:GetBoundingBox()
 	local centerOffset = model:GetPivot():ToObjectSpace(bbCFrame).Position
 	local radius = math.max(1.1, bbSize.Magnitude * 0.5)
-	local camDist = (radius / math.sin(math.rad(19))) * 0.92
+	local camDist = (radius / math.sin(math.rad(19))) * 0.90
 
-	model:PivotTo(CFrame.Angles(math.rad(6), math.rad(90), math.rad(-32)) * CFrame.new(-centerOffset))
+	model:PivotTo(CFrame.Angles(math.rad(8), math.rad(90), math.rad(-32)) * CFrame.new(-centerOffset))
 	cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.1, camDist), Vector3.new(0, 0, 0))
 end
 
@@ -730,7 +729,6 @@ function GobblerIndex.Init()
 	local claimedSet: { [string]: boolean } = {}
 	local completedZoneSet: { [number]: boolean } = {}
 	local activeAuraZone = 0
-	local cashBonusPercent = 0
 
 	local isOpen = false
 	local selectedKey: string = if zones[1] and zones[1].Entries[1] then zones[1].Entries[1].Key else ""
@@ -943,7 +941,7 @@ function GobblerIndex.Init()
 	fxLayer.Parent = modal
 
 	-- -------------------------------------------------------------------------
-	-- Top Bar ("Gobbler Index" + Cash Bonus pill + Red "X")
+	-- Top Bar ("Gobbler Index" + Red "X")
 	-- -------------------------------------------------------------------------
 	local topBar = Instance.new("Frame")
 	topBar.Name = "TopBar"
@@ -990,24 +988,6 @@ function GobblerIndex.Init()
 	titleConstraint.MaxTextSize = 32
 	titleConstraint.MinTextSize = 18
 	titleConstraint.Parent = titleLabel
-
-	-- Cash bonus pill (shows "+0.5% Cash" / "+1.0% Cash" when at least 1 zone is completed)
-	local bonusPill = Instance.new("TextLabel")
-	bonusPill.Name = "CashBonusPill"
-	bonusPill.AnchorPoint = Vector2.new(1, 0.5)
-	bonusPill.Position = UDim2.new(1, -66, 0.5, 0)
-	bonusPill.Size = UDim2.fromOffset(156, 32)
-	bonusPill.BackgroundColor3 = rgb(26, 46, 36)
-	bonusPill.BorderSizePixel = 0
-	bonusPill.Font = Enum.Font.FredokaOne
-	bonusPill.Text = "💰 +0.5% Cash"
-	bonusPill.TextColor3 = rgb(104, 255, 118)
-	bonusPill.TextSize = 16
-	bonusPill.Visible = false
-	bonusPill.ZIndex = 26
-	bonusPill.Parent = topBar
-	addCorner(bonusPill, 10)
-	addStroke(bonusPill, 2.5, rgb(14, 24, 18), true)
 
 	-- Red Close "X" button
 	local closeBtn = Instance.new("TextButton")
@@ -1488,13 +1468,12 @@ function GobblerIndex.Init()
 		countMax.MinTextSize = 14
 		countMax.Parent = countLbl
 
-		-- Right side of progress bar: Pickaxe Aura reward button (Zone 1: +0.5%, Zone 2: +1% Cash & Aura)
-		local zoneBonusLabel = GobblerIndexConfig.FormatBonusPercent(zoneData.CashBonus * 100)
+		-- Right side of progress bar: PvP Hammer reward button (Zone 1..5 Hammer unlock)
 		local auraBtn = Instance.new("TextButton")
-		auraBtn.Name = "PickaxeAuraReward"
+		auraBtn.Name = "HammerReward"
 		auraBtn.AnchorPoint = Vector2.new(1, 0.5)
 		auraBtn.Position = UDim2.new(1, -4, 0.5, 0)
-		auraBtn.Size = UDim2.fromOffset(88, 34)
+		auraBtn.Size = UDim2.fromOffset(118, 34)
 		auraBtn.BackgroundColor3 = rgb(28, 32, 46)
 		auraBtn.BorderSizePixel = 0
 		auraBtn.AutoButtonColor = false
@@ -1505,14 +1484,14 @@ function GobblerIndex.Init()
 		local auraStroke = addStroke(auraBtn, 2.2, rgb(52, 58, 76), true)
 
 		local pickIconHost = Instance.new("Frame")
-		pickIconHost.Name = "PickaxeHost"
+		pickIconHost.Name = "HammerHost"
 		pickIconHost.AnchorPoint = Vector2.new(0, 0.5)
 		pickIconHost.Position = UDim2.new(0, 2, 0.5, 0)
 		pickIconHost.Size = UDim2.fromOffset(32, 32)
 		pickIconHost.BackgroundTransparency = 1
 		pickIconHost.ZIndex = 33
 		pickIconHost.Parent = auraBtn
-		buildPickaxeBadgeViewport(pickIconHost, zoneData.ZoneIndex)
+		buildHammerBadgeViewport(pickIconHost, zoneData.ZoneIndex)
 
 		local auraStatus = Instance.new("TextLabel")
 		auraStatus.Name = "AuraStatus"
@@ -1521,7 +1500,7 @@ function GobblerIndex.Init()
 		auraStatus.Size = UDim2.new(1, -38, 0.86, 0)
 		auraStatus.BackgroundTransparency = 1
 		auraStatus.Font = Enum.Font.FredokaOne
-		auraStatus.Text = zoneBonusLabel
+		auraStatus.Text = "🔨 " .. zoneData.Hammer.ShortName
 		auraStatus.TextColor3 = rgb(198, 206, 224)
 		auraStatus.TextScaled = true
 		auraStatus.TextXAlignment = Enum.TextXAlignment.Center
@@ -1537,21 +1516,22 @@ function GobblerIndex.Init()
 		auraBtn.MouseButton1Click:Connect(function()
 			if completedZoneSet[zoneData.ZoneIndex] then
 				UISounds.PlayEquip()
-				selectAuraRemote:FireServer(zoneData.ZoneIndex)
+				local targetTier = if activeAuraZone == zoneData.ZoneIndex then 0 else zoneData.ZoneIndex
+				selectAuraRemote:FireServer(targetTier)
 			else
 				UISounds.PlayError()
 			end
 		end)
 
-		-- Full-width green "Equip Aura!" button shown over the progress bar once 8/8 is completed
+		-- Full-width green "Equip <Hammer>!" button shown over the progress bar once 8/8 is completed
 		local equipFullBtn = Instance.new("TextButton")
-		equipFullBtn.Name = "EquipAuraButton"
+		equipFullBtn.Name = "EquipHammerButton"
 		equipFullBtn.Size = UDim2.fromScale(1, 1)
 		equipFullBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 		equipFullBtn.BorderSizePixel = 0
 		equipFullBtn.AutoButtonColor = false
 		equipFullBtn.Font = Enum.Font.FredokaOne
-		equipFullBtn.Text = "Equip Aura!"
+		equipFullBtn.Text = "Equip " .. zoneData.Hammer.Name .. "!"
 		equipFullBtn.TextColor3 = Color3.new(1, 1, 1)
 		equipFullBtn.TextScaled = true
 		equipFullBtn.Visible = false
@@ -1569,19 +1549,19 @@ function GobblerIndex.Init()
 		equipTextStroke.Parent = equipFullBtn
 
 		local equipTextMax = Instance.new("UITextSizeConstraint")
-		equipTextMax.MaxTextSize = 23
-		equipTextMax.MinTextSize = 13
+		equipTextMax.MaxTextSize = 21
+		equipTextMax.MinTextSize = 12
 		equipTextMax.Parent = equipFullBtn
 
 		local equipPickHost = Instance.new("Frame")
-		equipPickHost.Name = "EquipPickaxeHost"
+		equipPickHost.Name = "EquipHammerHost"
 		equipPickHost.AnchorPoint = Vector2.new(1, 0.5)
 		equipPickHost.Position = UDim2.new(1, -8, 0.5, 0)
 		equipPickHost.Size = UDim2.fromOffset(34, 34)
 		equipPickHost.BackgroundTransparency = 1
 		equipPickHost.ZIndex = 35
 		equipPickHost.Parent = equipFullBtn
-		buildPickaxeBadgeViewport(equipPickHost, zoneData.ZoneIndex)
+		buildHammerBadgeViewport(equipPickHost, zoneData.ZoneIndex)
 
 		equipFullBtn.MouseEnter:Connect(function()
 			UISounds.PlayHover()
@@ -1589,7 +1569,8 @@ function GobblerIndex.Init()
 		equipFullBtn.MouseButton1Click:Connect(function()
 			if completedZoneSet[zoneData.ZoneIndex] then
 				UISounds.PlayEquip()
-				selectAuraRemote:FireServer(zoneData.ZoneIndex)
+				local targetTier = if activeAuraZone == zoneData.ZoneIndex then 0 else zoneData.ZoneIndex
+				selectAuraRemote:FireServer(targetTier)
 			end
 		end)
 
@@ -2225,14 +2206,14 @@ function GobblerIndex.Init()
 				barRef.CountLabel.Visible = not isZoneDone
 
 				if isEquippedAura then
-					barRef.EquipFullBtn.Text = "Equipped Aura ✓"
+					barRef.EquipFullBtn.Text = string.format("Equipped %s ✓", zoneData.Hammer.Name)
 					barRef.EquipFullStroke.Color = rgb(14, 72, 68)
 					barRef.EquipFullGrad.Color = ColorSequence.new({
 						ColorSequenceKeypoint.new(0, rgb(66, 232, 164)),
 						ColorSequenceKeypoint.new(1, rgb(24, 158, 108)),
 					})
 				elseif isZoneDone then
-					barRef.EquipFullBtn.Text = "Equip Aura!"
+					barRef.EquipFullBtn.Text = string.format("Equip %s!", zoneData.Hammer.Name)
 					barRef.EquipFullStroke.Color = rgb(14, 78, 28)
 					barRef.EquipFullGrad.Color = ColorSequence.new({
 						ColorSequenceKeypoint.new(0, rgb(104, 255, 114)),
@@ -2241,7 +2222,7 @@ function GobblerIndex.Init()
 				else
 					barRef.AuraBtn.BackgroundColor3 = rgb(28, 32, 46)
 					barRef.AuraStroke.Color = rgb(52, 58, 76)
-					barRef.AuraStatusLabel.Text = GobblerIndexConfig.FormatBonusPercent(zoneData.CashBonus * 100)
+					barRef.AuraStatusLabel.Text = "🔨 " .. zoneData.Hammer.ShortName
 					barRef.AuraStatusLabel.TextColor3 = rgb(198, 206, 224)
 				end
 			end
@@ -2255,14 +2236,6 @@ function GobblerIndex.Init()
 			TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			{ Size = UDim2.fromScale(overallRatio, 1) }
 		):Play()
-
-		-- Cash bonus pill in header
-		if cashBonusPercent > 0 then
-			bonusPill.Text = "💰 " .. GobblerIndexConfig.FormatBonusPercent(cashBonusPercent) .. " Cash"
-			bonusPill.Visible = true
-		else
-			bonusPill.Visible = false
-		end
 
 		-- Unclaimed notification badge on left HUD button
 		if unclaimedCount > 0 then
@@ -2415,7 +2388,6 @@ function GobblerIndex.Init()
 		end
 
 		activeAuraZone = if type(payload.ActiveAuraZone) == "number" then payload.ActiveAuraZone else 0
-		cashBonusPercent = if type(payload.CashBonusPercent) == "number" then payload.CashBonusPercent else 0
 
 		refreshAllCardsAndBars()
 	end)

@@ -1,6 +1,6 @@
 --!strict
--- Shared configuration for the Gobbler Index system (Zones 1 & 2, symbolic per-Gobbler rewards,
--- per-zone permanent Cash bonuses: Zone 1 = +0.5%, Zone 2 = +1%, and per-zone Pickaxe Aura visual specs).
+-- Shared configuration for the Gobbler Index system (Zones 1..5, symbolic per-Gobbler rewards,
+-- and per-zone PvP Hammer reward specs).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -22,25 +22,28 @@ export type IndexEntry = {
 	Reward: GobblerReward,
 }
 
-export type ZoneAuraSpec = {
+export type HammerSpec = {
+	Tier: number, -- 0 = Starter Hammer, 1..5 = Zone 1..5 Index Hammers
 	ZoneIndex: number,
+	Id: string,
 	Name: string,
+	ShortName: string,
+	KnockbackForce: number,
+	KnockbackMult: number,
 	PrimaryColor: Color3,
 	SecondaryColor: Color3,
 	AccentColor: Color3,
-	LightColor: Color3,
-	LightBrightness: number,
-	LightRange: number,
-	ParticleRate: number,
 }
+
+export type ZoneAuraSpec = HammerSpec
 
 export type IndexedZone = {
 	ZoneIndex: number,
 	Name: string,
 	BannerStyle: string,
-	CashBonus: number, -- e.g. 0.005 (+0.5%) for Zone 1, 0.01 (+1%) for Zone 2
 	Entries: { IndexEntry },
-	Aura: ZoneAuraSpec,
+	Hammer: HammerSpec,
+	Aura: HammerSpec, -- alias for backwards compatibility
 }
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -48,19 +51,8 @@ local function rgb(r: number, g: number, b: number): Color3
 end
 
 -- ============================================================================
--- EASY TO TWEAK: Rewards & Cash Bonus
+-- EASY TO TWEAK: Per-Gobbler Rewards & PvP Hammer Tiers
 -- ============================================================================
-
--- Permanent Cash multiplier bonus per completed zone:
--- Zone 1 = +0.5% Cash, Zone 2 = +1% Cash, Zone 3 = +1.5% Cash, Zone 4 = +2.0% Cash, Zone 5 = +2.5% Cash (all 5 = +7.5% Cash)
-local CASH_BONUS_PER_ZONE = 0.005
-local ZONE_CASH_BONUS: { [number]: number } = {
-	[1] = 0.005, -- +0.5% Cash
-	[2] = 0.01, -- +1% Cash
-	[3] = 0.015, -- +1.5% Cash
-	[4] = 0.02, -- +2.0% Cash
-	[5] = 0.025, -- +2.5% Cash
-}
 
 -- First 5 zones included in the Gobbler Index (Zone 1: Meadow, Zone 2: Desert, Zone 3: Frost, Zone 4: Volcano, Zone 5: Cosmic)
 local INDEXED_ZONE_INDICES: { number } = { 1, 2, 3, 4, 5 }
@@ -86,62 +78,81 @@ local ZONE_REWARD_MULT: { [number]: number } = {
 	[5] = 39.0625,
 }
 
--- Per-zone Pickaxe Aura specs (applied around the pickaxe head when a zone's Index is 100% completed)
-local ZONE_AURAS: { [number]: ZoneAuraSpec } = {
+local BASE_HAMMER_KNOCKBACK = 26
+
+-- Starter Hammer (Tier 0, simple gray) + Per-zone Index Hammers (Tiers 1..5, unlocked when a zone's Index is completed)
+local HAMMER_SPECS: { [number]: HammerSpec } = {
+	[0] = {
+		Tier = 0,
+		ZoneIndex = 0,
+		Id = "StarterHammer",
+		Name = "Starter Hammer",
+		ShortName = "Starter",
+		KnockbackForce = BASE_HAMMER_KNOCKBACK, -- 26
+		KnockbackMult = 1.00,
+		PrimaryColor = rgb(164, 170, 182),
+		SecondaryColor = rgb(118, 124, 136),
+		AccentColor = rgb(212, 218, 228),
+	},
 	[1] = {
+		Tier = 1,
 		ZoneIndex = 1,
-		Name = "Meadow Spark",
-		PrimaryColor = rgb(110, 255, 96),
-		SecondaryColor = rgb(255, 224, 72),
-		AccentColor = rgb(224, 255, 198),
-		LightColor = rgb(132, 255, 112),
-		LightBrightness = 1.25,
-		LightRange = 8,
-		ParticleRate = 14,
+		Id = "MeadowHammer",
+		Name = "Meadow Hammer",
+		ShortName = "Meadow",
+		KnockbackForce = math.round(BASE_HAMMER_KNOCKBACK * 1.25), -- 33
+		KnockbackMult = 1.25,
+		PrimaryColor = rgb(92, 218, 86),
+		SecondaryColor = rgb(255, 220, 78),
+		AccentColor = rgb(255, 148, 192),
 	},
 	[2] = {
+		Tier = 2,
 		ZoneIndex = 2,
-		Name = "Desert Sun",
-		PrimaryColor = rgb(255, 224, 72),
-		SecondaryColor = rgb(255, 134, 36),
-		AccentColor = rgb(72, 238, 214),
-		LightColor = rgb(255, 196, 56),
-		LightBrightness = 1.5,
-		LightRange = 9.5,
-		ParticleRate = 18,
+		Id = "DesertHammer",
+		Name = "Desert Hammer",
+		ShortName = "Desert",
+		KnockbackForce = math.round(BASE_HAMMER_KNOCKBACK * 1.50), -- 39
+		KnockbackMult = 1.50,
+		PrimaryColor = rgb(255, 204, 68),
+		SecondaryColor = rgb(232, 134, 38),
+		AccentColor = rgb(64, 228, 208),
 	},
 	[3] = {
+		Tier = 3,
 		ZoneIndex = 3,
-		Name = "Frost Monarch",
-		PrimaryColor = rgb(104, 236, 255),
-		SecondaryColor = rgb(150, 45, 255),
-		AccentColor = rgb(255, 234, 128),
-		LightColor = rgb(138, 224, 255),
-		LightBrightness = 1.75,
-		LightRange = 11,
-		ParticleRate = 22,
+		Id = "FrostHammer",
+		Name = "Frost Hammer",
+		ShortName = "Frost",
+		KnockbackForce = math.round(BASE_HAMMER_KNOCKBACK * 1.80), -- 47
+		KnockbackMult = 1.80,
+		PrimaryColor = rgb(114, 218, 255),
+		SecondaryColor = rgb(54, 148, 232),
+		AccentColor = rgb(238, 250, 255),
 	},
 	[4] = {
+		Tier = 4,
 		ZoneIndex = 4,
-		Name = "Volcano Inferno",
-		PrimaryColor = rgb(255, 92, 24),
-		SecondaryColor = rgb(255, 36, 32),
-		AccentColor = rgb(255, 228, 84),
-		LightColor = rgb(255, 132, 36),
-		LightBrightness = 2.0,
-		LightRange = 13,
-		ParticleRate = 28,
+		Id = "VolcanoHammer",
+		Name = "Volcano Hammer",
+		ShortName = "Volcano",
+		KnockbackForce = math.round(BASE_HAMMER_KNOCKBACK * 2.15), -- 56
+		KnockbackMult = 2.15,
+		PrimaryColor = rgb(248, 96, 36),
+		SecondaryColor = rgb(218, 42, 38),
+		AccentColor = rgb(255, 214, 72),
 	},
 	[5] = {
+		Tier = 5,
 		ZoneIndex = 5,
-		Name = "Cosmic Pickaxe Aura",
-		PrimaryColor = rgb(88, 255, 240),
-		SecondaryColor = rgb(164, 58, 255),
-		AccentColor = rgb(255, 255, 255),
-		LightColor = rgb(210, 255, 252),
-		LightBrightness = 2.35,
-		LightRange = 15,
-		ParticleRate = 34,
+		Id = "CosmicHammer",
+		Name = "Cosmic Hammer",
+		ShortName = "Cosmic",
+		KnockbackForce = math.round(BASE_HAMMER_KNOCKBACK * 2.55), -- 66
+		KnockbackMult = 2.55,
+		PrimaryColor = rgb(146, 72, 246),
+		SecondaryColor = rgb(78, 238, 232),
+		AccentColor = rgb(255, 118, 212),
 	},
 }
 
@@ -186,15 +197,14 @@ for _, zoneIndex in INDEXED_ZONE_INDICES do
 			totalGobblers += 1
 		end
 
-		local auraSpec = ZONE_AURAS[zoneIndex] or ZONE_AURAS[1]
-		local zoneCashBonus = ZONE_CASH_BONUS[zoneIndex] or CASH_BONUS_PER_ZONE
+		local hammerSpec = HAMMER_SPECS[zoneIndex] or HAMMER_SPECS[1]
 		local zoneData: IndexedZone = {
 			ZoneIndex = zoneIndex,
 			Name = zoneMeta.Name or meteorZone.Name,
 			BannerStyle = if zoneIndex == 5 then "Cosmic" else (meteorZone.DecorStyle or zoneMeta.Name),
-			CashBonus = zoneCashBonus,
 			Entries = entries,
-			Aura = auraSpec,
+			Hammer = hammerSpec,
+			Aura = hammerSpec,
 		}
 		table.insert(indexedZones, zoneData)
 		zonesByIndex[zoneIndex] = zoneData
@@ -202,12 +212,12 @@ for _, zoneIndex in INDEXED_ZONE_INDICES do
 end
 
 local GobblerIndexConfig = {
-	CASH_BONUS_PER_ZONE = CASH_BONUS_PER_ZONE,
-	ZONE_CASH_BONUS = ZONE_CASH_BONUS,
 	INDEXED_ZONE_INDICES = INDEXED_ZONE_INDICES,
 	BASE_REWARDS_BY_RARITY = BASE_REWARDS_BY_RARITY,
 	ZONE_REWARD_MULT = ZONE_REWARD_MULT,
-	ZONE_AURAS = ZONE_AURAS,
+	BASE_HAMMER_KNOCKBACK = BASE_HAMMER_KNOCKBACK,
+	HAMMER_SPECS = HAMMER_SPECS,
+	ZONE_AURAS = HAMMER_SPECS,
 }
 
 function GobblerIndexConfig.GetZones(): { IndexedZone }
@@ -226,49 +236,22 @@ function GobblerIndexConfig.GetTotalCount(): number
 	return totalGobblers
 end
 
-function GobblerIndexConfig.GetZoneCashBonus(zoneIndex: number): number
-	return ZONE_CASH_BONUS[zoneIndex] or CASH_BONUS_PER_ZONE
+function GobblerIndexConfig.GetHammerSpec(tierOrZoneIndex: number): HammerSpec?
+	return HAMMER_SPECS[tierOrZoneIndex]
 end
 
-function GobblerIndexConfig.GetCashBonusPercent(completedZones: { [number]: boolean }): number
-	local total = 0
-	for zoneIndex, isDone in completedZones do
-		if isDone then
-			total += GobblerIndexConfig.GetZoneCashBonus(zoneIndex) * 100
+function GobblerIndexConfig.GetHammerOrDefault(tierOrZoneIndex: number?): HammerSpec
+	if type(tierOrZoneIndex) == "number" then
+		local spec = HAMMER_SPECS[math.clamp(math.floor(tierOrZoneIndex), 0, 5)]
+		if spec then
+			return spec
 		end
 	end
-	return total
+	return HAMMER_SPECS[0]
 end
 
-function GobblerIndexConfig.GetCashMultiplierForZones(completedZones: { [number]: boolean }): number
-	local totalBonus = 0
-	for zoneIndex, isDone in completedZones do
-		if isDone then
-			totalBonus += GobblerIndexConfig.GetZoneCashBonus(zoneIndex)
-		end
-	end
-	return 1 + totalBonus
-end
-
-function GobblerIndexConfig.GetCashMultiplier(completedZoneCount: number): number
-	local count = math.max(0, math.floor(completedZoneCount))
-	local totalBonus = 0
-	for i = 1, count do
-		totalBonus += GobblerIndexConfig.GetZoneCashBonus(i)
-	end
-	return 1 + totalBonus
-end
-
-function GobblerIndexConfig.FormatBonusPercent(percentValue: number): string
-	local roundedInt = math.round(percentValue)
-	if math.abs(percentValue - roundedInt) < 1e-4 then
-		return string.format("+%d%%", roundedInt)
-	end
-	return string.format("+%.1f%%", percentValue)
-end
-
-function GobblerIndexConfig.GetPickaxeAura(zoneIndex: number): ZoneAuraSpec?
-	return ZONE_AURAS[zoneIndex]
+function GobblerIndexConfig.GetPickaxeAura(zoneIndex: number): HammerSpec?
+	return HAMMER_SPECS[zoneIndex]
 end
 
 return GobblerIndexConfig

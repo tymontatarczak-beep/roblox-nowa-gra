@@ -3,8 +3,8 @@
 -- 1) Tracks discovered Gobblers & claimed per-Gobbler rewards (persisted via DataStore, safe in Studio).
 -- 2) Automatically unlocks Gobblers via RecordDiscovery() whenever a player hatches/receives one.
 -- 3) Validates & awards small Cash + Strength rewards on ClaimGobblerIndexReward (cannot double-claim).
--- 4) Computes completed zones -> permanent Cash bonus (Zone 1: +0.5%, Zone 2: +1%; IndexCashMult attribute)
---    and unlocks per-zone Pickaxe Aura (IndexPickaxeAuraZone attribute, selectable per completed zone).
+-- 4) Computes completed zones and unlocks per-zone PvP Hammers
+--    (EquippedHammerTier / IndexPickaxeAuraZone attributes, selectable per completed zone; 0 = Starter Hammer).
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -98,22 +98,26 @@ local function computeCompletedZones(unlocked: { [string]: boolean }): ({ [numbe
 end
 
 local function resolveActiveAuraZone(data: PlayerIndexData, completed: { [number]: boolean }, highestZone: number): number
-	if data.SelectedAuraZone ~= nil and completed[data.SelectedAuraZone] then
-		return data.SelectedAuraZone
+	if data.SelectedAuraZone ~= nil then
+		if data.SelectedAuraZone == 0 then
+			return 0
+		end
+		if completed[data.SelectedAuraZone] then
+			return data.SelectedAuraZone
+		end
 	end
 	return highestZone
 end
 
 local function applyPlayerAttributes(player: Player, data: PlayerIndexData): ({ [number]: boolean }, number, number)
 	local completed, completedCount, highestZone = computeCompletedZones(data.Unlocked)
-	local activeAuraZone = resolveActiveAuraZone(data, completed, highestZone)
-	local cashMult = GobblerIndexConfig.GetCashMultiplierForZones(completed)
+	local activeHammerTier = resolveActiveAuraZone(data, completed, highestZone)
 
 	player:SetAttribute("IndexCompletedZones", completedCount)
-	player:SetAttribute("IndexCashMult", cashMult)
-	player:SetAttribute("IndexPickaxeAuraZone", activeAuraZone)
+	player:SetAttribute("EquippedHammerTier", activeHammerTier)
+	player:SetAttribute("IndexPickaxeAuraZone", activeHammerTier)
 
-	return completed, completedCount, activeAuraZone
+	return completed, completedCount, activeHammerTier
 end
 
 local function buildSyncPayload(data: PlayerIndexData)
@@ -148,7 +152,6 @@ local function buildSyncPayload(data: PlayerIndexData)
 		CompletedZones = completedList,
 		CompletedCount = completedCount,
 		ActiveAuraZone = activeAuraZone,
-		CashBonusPercent = GobblerIndexConfig.GetCashBonusPercent(completed),
 	}
 end
 
@@ -252,7 +255,7 @@ local function loadPlayerData(player: Player)
 			end
 
 			local rawAura = (saved :: any).SelectedAuraZone
-			if type(rawAura) == "number" and GobblerIndexConfig.GetZone(rawAura) ~= nil then
+			if type(rawAura) == "number" and (rawAura == 0 or GobblerIndexConfig.GetZone(rawAura) ~= nil) then
 				data.SelectedAuraZone = rawAura
 			end
 		end
@@ -278,7 +281,7 @@ local function grantLeaderstatsReward(player: Player, cashAmount: number, streng
 	end
 
 	if cashAmount > 0 then
-		local gpCashMult = if player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
+		local gpCashMult = if player:GetAttribute("HasPass_2101891216") == true and player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
 		local potionCashMult = if player:GetAttribute("PotionCashActive") == true then 2 else 1
 		local friendAttr = player:GetAttribute("FriendBoostMult")
 		local friendCashMult = if type(friendAttr) == "number" and friendAttr >= 1 then friendAttr else 1
@@ -327,26 +330,16 @@ function GobblerIndex.RecordDiscovery(player: Player, gobblerKey: string)
 	if newlyCompletedZone and noticeRemote then
 		local zoneInfo = GobblerIndexConfig.GetZone(newlyCompletedZone)
 		if zoneInfo then
-			local bonusText = GobblerIndexConfig.FormatBonusPercent(zoneInfo.CashBonus * 100)
 			noticeRemote:FireClient(
 				player,
 				string.format(
-					'🏆 <font color="#FFD43B">%s Index Complete!</font> <font color="#52FF7A">%s Cash</font> & <font color="#66F0FF">%s</font> Pickaxe Aura!',
+					'🏆 <font color="#FFD43B">%s Index Complete!</font> <font color="#66F0FF">%s</font> unlocked!',
 					zoneInfo.Name,
-					bonusText,
-					zoneInfo.Aura.Name
+					zoneInfo.Hammer.Name
 				)
 			)
 		end
 	end
-end
-
-function GobblerIndex.GetCashMultiplier(player: Player): number
-	local attr = player:GetAttribute("IndexCashMult")
-	if type(attr) == "number" and attr >= 1 then
-		return attr
-	end
-	return 1
 end
 
 local function handleClaimReward(player: Player, rawKey: any)
@@ -422,12 +415,29 @@ local function handleSelectAuraZone(player: Player, rawZoneIndex: any)
 		return
 	end
 	local zoneIdx = math.floor(rawZoneIndex)
+	local data = getOrCreateData(player)
+
+	-- Tier 0 = Starter Hammer (always unlocked for every player)
+	if zoneIdx == 0 then
+		data.SelectedAuraZone = 0
+		applyPlayerAttributes(player, data)
+		scheduleSave(player)
+		syncToClient(player)
+		if noticeRemote then
+			local starterSpec = GobblerIndexConfig.GetHammerOrDefault(0)
+			noticeRemote:FireClient(
+				player,
+				string.format('🔨 Equipped <font color="#C8D0DC">%s</font>!', starterSpec.Name)
+			)
+		end
+		return
+	end
+
 	local zoneInfo = GobblerIndexConfig.GetZone(zoneIdx)
 	if not zoneInfo then
 		return
 	end
 
-	local data = getOrCreateData(player)
 	local completed = computeCompletedZones(data.Unlocked)
 	if not completed[zoneIdx] then
 		return
@@ -441,7 +451,10 @@ local function handleSelectAuraZone(player: Player, rawZoneIndex: any)
 	if noticeRemote then
 		noticeRemote:FireClient(
 			player,
-			string.format('✨ Equipped <font color="#66F0FF">%s</font> Pickaxe Aura!', zoneInfo.Aura.Name)
+			string.format(
+				'🔨 Equipped <font color="#66F0FF">%s</font>!',
+				zoneInfo.Hammer.Name
+			)
 		)
 	end
 end

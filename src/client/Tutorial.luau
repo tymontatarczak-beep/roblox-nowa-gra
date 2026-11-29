@@ -340,6 +340,7 @@ type TutorialMeteorRig = {
 	MaxHits: number,
 	HitsLeft: number,
 	IsMining: boolean,
+	RangeCircleModel: Model,
 	DropUntil: number,
 	ShakeUntil: number,
 	ShakeDir: Vector3,
@@ -519,6 +520,31 @@ local function buildPersonalMeteor(
 	prompt.Parent = body
 	prompt.Triggered:Connect(onPromptTriggered)
 
+	-- Red mining range circle on the ground (shown while mining the tutorial meteor)
+	local rangeRadius = MeteorConfig.StopMineRange + 3
+	local rangeCircleModel = Instance.new("Model")
+	rangeCircleModel.Name = "TutorialMineRangeCircle"
+	local segCount = 36
+	local segLen = (2 * math.pi * rangeRadius / segCount) * 1.06
+	for i = 0, segCount - 1 do
+		local ang = (i / segCount) * math.pi * 2
+		local seg = Instance.new("Part")
+		seg.Name = "RingSeg_" .. tostring(i + 1)
+		seg.Shape = Enum.PartType.Block
+		seg.Material = Enum.Material.Neon
+		seg.Color = Color3.fromRGB(255, 38, 52)
+		seg.Transparency = 1
+		seg.Size = Vector3.new(0.48, 0.18, segLen)
+		seg.CFrame = CFrame.new(pos.X + math.cos(ang) * rangeRadius, pos.Y + 0.14, pos.Z + math.sin(ang) * rangeRadius) * CFrame.Angles(0, -ang, 0)
+		seg.Anchored = true
+		seg.CanCollide = false
+		seg.CanQuery = false
+		seg.CanTouch = false
+		seg.CastShadow = false
+		seg.Parent = rangeCircleModel
+	end
+	rangeCircleModel.Parent = model
+
 	model.Parent = parentFolder
 
 	-- Pop-in landing bounce
@@ -555,6 +581,7 @@ local function buildPersonalMeteor(
 		MaxHits = maxHits,
 		HitsLeft = maxHits,
 		IsMining = false,
+		RangeCircleModel = rangeCircleModel,
 		DropUntil = startTime + 0.44,
 		ShakeUntil = 0,
 		ShakeDir = Vector3.new(1, 0, 0),
@@ -1176,6 +1203,11 @@ function Tutorial.Init()
 					if meteorRig and not meteorRig.IsMining then
 						meteorRig.IsMining = true
 						meteorRig.Prompt.Enabled = false
+						for _, seg in meteorRig.RangeCircleModel:GetChildren() do
+							if seg:IsA("BasePart") then
+								seg.Transparency = 0.08
+							end
+						end
 						mineStartRemote:FireServer()
 					end
 				end)
@@ -1308,9 +1340,17 @@ function Tutorial.Init()
 				local hrp = character and character:FindFirstChild("HumanoidRootPart")
 				if hrp and hrp:IsA("BasePart") then
 					local flatDist = (Vector3.new(hrp.Position.X, 0, hrp.Position.Z) - Vector3.new(meteorRig.Pos.X, 0, meteorRig.Pos.Z)).Magnitude
-					if flatDist > MeteorConfig.StopMineRange + 2 then
+					if flatDist > MeteorConfig.StopMineRange + 3 then
 						meteorRig.IsMining = false
 						meteorRig.Prompt.Enabled = true
+						meteorRig.HitsLeft = meteorRig.MaxHits
+						meteorRig.FillBar.Size = UDim2.fromScale(1, 1)
+						meteorRig.HitsLabel.Text = string.format("%d/%d", meteorRig.MaxHits, meteorRig.MaxHits)
+						for _, seg in meteorRig.RangeCircleModel:GetChildren() do
+							if seg:IsA("BasePart") then
+								seg.Transparency = 1
+							end
+						end
 						mineStopRemote:FireServer()
 					end
 				end

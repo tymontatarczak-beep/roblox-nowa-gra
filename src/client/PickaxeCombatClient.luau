@@ -1,11 +1,11 @@
 --!strict
--- Client-side Pickaxe Combat & Cross-Platform Pickaxe Controls:
---   * PC: Left click (Tool.Activated)
---   * Mobile (TouchEnabled): Tap in world (ignoring gameProcessed UI touches) + dedicated on-screen
---     Action button positioned above the Jump button (visible only on Mobile).
---   * Console / Gamepad (Xbox / PlayStation): ButtonR2 (right trigger) swings pickaxe to mine meteors,
---     start training on rock, or slap nearby players.
---   * Mobile FPS optimization: hit burst particle count scaled 0.5x on touch-only mobile devices.
+-- Client-side PvP Hammer Combat & Cross-Platform Pickaxe / Hammer Controls:
+--   * Pickaxes are strictly for mining meteors & training on the Training Rock (NO PvP knockback on Pickaxes).
+--   * Only Hammers (Starter Hammer + Zone 1..5 Index Hammers) hit and knock back other players!
+--   * Strict 1.0s cooldown between Hammer swings & hits on both client and server (no animation spam).
+--   * PC: Left click (Tool.Activated) swings equipped Hammer (for PvP) or Pickaxe (for mining/training).
+--   * Mobile (TouchEnabled): Tap in world + dedicated on-screen Action button above the Jump button.
+--   * Console / Gamepad (Xbox / PlayStation): ButtonR2 (right trigger).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -14,22 +14,88 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GobblerIndexConfig = require(Shared:WaitForChild("GobblerIndexConfig"))
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 local PlatformUI = require(script.Parent.PlatformUI)
 local RigPoseController = require(script.Parent.RigPoseController)
 local UISounds = require(script.Parent.UISounds)
 
-local SLAP_COOLDOWN = 1.5
-local MELEE_SEARCH_RANGE = 10.5
+local SLAP_COOLDOWN = 1.0
+local MELEE_SEARCH_RANGE = 11.5
 local ACTION_DEBOUNCE = 0.14
 
 local PickaxeCombatClient = {}
 
 local initialized = false
 
-local function spawnHitParticles(worldPos: Vector3, auraZone: number, primaryColor: Color3, secondaryColor: Color3)
+local function isPickaxeTool(inst: Instance): boolean
+	return inst:IsA("Tool") and inst:GetAttribute("PickaxeId") ~= nil
+end
+
+local function isHammerTool(inst: Instance): boolean
+	return inst:IsA("Tool") and (inst:GetAttribute("HammerTier") ~= nil or inst:GetAttribute("IsHammer") == true)
+end
+
+-- Spawns a short, readable 3D swoosh arc in front of the player during a Hammer swing (no aggressive lighting)
+local function spawnSwingSwoosh(character: Model, hammerTool: Tool)
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if not (hrp and hrp:IsA("BasePart")) then
+		return
+	end
+
+	local rawTier = hammerTool:GetAttribute("HammerTier")
+	local tier = if type(rawTier) == "number" then math.clamp(math.floor(rawTier), 0, 5) else 0
+	local spec = GobblerIndexConfig.GetHammerOrDefault(tier)
+	local swooshColor = spec.PrimaryColor:Lerp(spec.AccentColor, 0.35)
+
+	task.delay(0.09, function()
+		if not hrp.Parent then
+			return
+		end
+		local baseCF = hrp.CFrame
+		local slash = Instance.new("Part")
+		slash.Name = "HammerSwingSwoosh"
+		slash.Size = Vector3.new(0.85, 0.12, 2.2)
+		slash.Color = swooshColor
+		slash.Material = Enum.Material.SmoothPlastic
+		slash.Transparency = 0.25
+		slash.Anchored = true
+		slash.CanCollide = false
+		slash.CanQuery = false
+		slash.CanTouch = false
+		slash.CastShadow = false
+
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Scale = Vector3.new(1, 0.35, 1)
+		mesh.Parent = slash
+
+		local startCF = baseCF * CFrame.new(0.75, 1.85, -2.1) * CFrame.Angles(math.rad(-32), math.rad(16), math.rad(-18))
+		local endCF = baseCF * CFrame.new(0.25, -0.35, -3.4) * CFrame.Angles(math.rad(-76), math.rad(-10), math.rad(12))
+		slash.CFrame = startCF
+		slash.Parent = workspace
+
+		local tw = TweenService:Create(
+			slash,
+			TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				CFrame = endCF,
+				Size = Vector3.new(1.35, 0.08, 3.3),
+				Transparency = 1,
+			}
+		)
+		tw:Play()
+		tw.Completed:Once(function()
+			if slash.Parent then
+				slash:Destroy()
+			end
+		end)
+	end)
+end
+
+local function spawnHitParticles(worldPos: Vector3, hammerTier: number, primaryColor: Color3, secondaryColor: Color3)
 	local anchor = Instance.new("Part")
-	anchor.Name = "PickaxeSlapFX"
+	anchor.Name = "HammerSlapFX"
 	anchor.Size = Vector3.new(0.4, 0.4, 0.4)
 	anchor.CFrame = CFrame.new(worldPos)
 	anchor.Transparency = 1
@@ -45,43 +111,30 @@ local function spawnHitParticles(worldPos: Vector3, auraZone: number, primaryCol
 		ColorSequenceKeypoint.new(0.55, secondaryColor),
 		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
 	})
-	local scaleBoost = 1 + auraZone * 0.22
+	local scaleBoost = 1 + hammerTier * 0.16
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55 * scaleBoost),
-		NumberSequenceKeypoint.new(0.45, 0.9 * scaleBoost),
+		NumberSequenceKeypoint.new(0, 0.45 * scaleBoost),
+		NumberSequenceKeypoint.new(0.45, 0.72 * scaleBoost),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.7, 0.2),
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(0.7, 0.35),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	emitter.Lifetime = NumberRange.new(0.32, 0.65)
-	emitter.Speed = NumberRange.new(10 * scaleBoost, 22 * scaleBoost)
+	emitter.Lifetime = NumberRange.new(0.28, 0.52)
+	emitter.Speed = NumberRange.new(8 * scaleBoost, 17 * scaleBoost)
 	emitter.SpreadAngle = Vector2.new(180, 180)
-	emitter.Drag = 3.5
-	emitter.LightEmission = 0.85
+	emitter.Drag = 4.0
+	emitter.LightEmission = 0.25
+	emitter.LightInfluence = 0.75
 	emitter.Rate = 0
 	emitter.Parent = anchor
 
-	local count = PlatformUI.ScaleEmitCount(16 + auraZone * 8)
+	local count = PlatformUI.ScaleEmitCount(12 + hammerTier * 4)
 	emitter:Emit(count)
 
-	if auraZone >= 5 then
-		-- Extra radiant flash light for Cosmic Zone 5 Aura!
-		local light = Instance.new("PointLight")
-		light.Color = primaryColor
-		light.Brightness = 3.2
-		light.Range = 16
-		light.Parent = anchor
-		task.delay(0.16, function()
-			if light.Parent then
-				light:Destroy()
-			end
-		end)
-	end
-
-	task.delay(0.85, function()
+	task.delay(0.75, function()
 		if anchor.Parent then
 			anchor:Destroy()
 		end
@@ -129,8 +182,20 @@ local function getEquippedPickaxe(character: Model?): Tool?
 		return nil
 	end
 	for _, child in character:GetChildren() do
-		if child:IsA("Tool") and child:GetAttribute("PickaxeId") ~= nil then
-			return child
+		if isPickaxeTool(child) then
+			return child :: Tool
+		end
+	end
+	return nil
+end
+
+local function getEquippedHammer(character: Model?): Tool?
+	if not character then
+		return nil
+	end
+	for _, child in character:GetChildren() do
+		if isHammerTool(child) then
+			return child :: Tool
 		end
 	end
 	return nil
@@ -146,7 +211,6 @@ local function equipPickaxeIfAvailable(localPlayer: Player): Tool?
 	if equipped then
 		return equipped
 	end
-	-- Don't override if player is intentionally holding a Core/Goober from the hotbar
 	if localPlayer:GetAttribute("HeldHotbarItemId") ~= nil then
 		return nil
 	end
@@ -155,9 +219,9 @@ local function equipPickaxeIfAvailable(localPlayer: Player): Tool?
 		return nil
 	end
 	for _, child in backpack:GetChildren() do
-		if child:IsA("Tool") and child:GetAttribute("PickaxeId") ~= nil then
-			humanoid:EquipTool(child)
-			return child
+		if isPickaxeTool(child) then
+			humanoid:EquipTool(child :: Tool)
+			return child :: Tool
 		end
 	end
 	return nil
@@ -225,7 +289,7 @@ local function triggerPromptTap(prompt: ProximityPrompt)
 	end)
 end
 
--- Builds the dedicated Mobile Pickaxe Action button (bottom-right, cleanly above the Jump button)
+-- Builds the dedicated Mobile Pickaxe / Hammer Action button (bottom-right, cleanly above the Jump button)
 local function buildMobileActionButton(localPlayer: Player, onAction: () -> ())
 	if not UserInputService.TouchEnabled then
 		return
@@ -343,14 +407,27 @@ local function buildMobileActionButton(localPlayer: Player, onAction: () -> ())
 		onAction()
 	end)
 
-	local function refreshVisibility()
+	local function refreshActionVisuals()
 		local carrying = localPlayer:GetAttribute("CarriedRockZone") ~= nil
 			or localPlayer:GetAttribute("CarriedRockId") ~= nil
 		btn.Visible = not carrying
+		local holdingHammer = getEquippedHammer(localPlayer.Character) ~= nil
+		icon.Text = if holdingHammer then "🔨" else "⛏️"
+		label.Text = if holdingHammer then "HIT" else "MINE"
 	end
-	refreshVisibility()
-	localPlayer:GetAttributeChangedSignal("CarriedRockZone"):Connect(refreshVisibility)
-	localPlayer:GetAttributeChangedSignal("CarriedRockId"):Connect(refreshVisibility)
+	refreshActionVisuals()
+	localPlayer:GetAttributeChangedSignal("CarriedRockZone"):Connect(refreshActionVisuals)
+	localPlayer:GetAttributeChangedSignal("CarriedRockId"):Connect(refreshActionVisuals)
+
+	local function hookChar(char: Model)
+		char.ChildAdded:Connect(refreshActionVisuals)
+		char.ChildRemoved:Connect(refreshActionVisuals)
+		refreshActionVisuals()
+	end
+	localPlayer.CharacterAdded:Connect(hookChar)
+	if localPlayer.Character then
+		hookChar(localPlayer.Character)
+	end
 end
 
 function PickaxeCombatClient.Init()
@@ -364,11 +441,12 @@ function PickaxeCombatClient.Init()
 	local slapReqRemote = remotes:WaitForChild("PickaxeSlapRequest") :: RemoteEvent
 	local slapHitRemote = remotes:WaitForChild("PickaxeSlapHit") :: RemoteEvent
 
-	local lastClientSlapAt = 0
+	local lastClientHammerSwingAt = 0
 	local lastActionAt = 0
 	local boundTools: { [Tool]: boolean } = {}
 
-	local function trySlapAndSwing(autoEquip: boolean, allowPromptInteract: boolean)
+	-- Pickaxe action: ONLY mines meteors / trains on rock + swings pickaxe visually (NEVER hits players!)
+	local function tryPickaxeMineAndSwing(autoEquip: boolean, allowPromptInteract: boolean)
 		if localPlayer:GetAttribute("CarriedRockZone") ~= nil or localPlayer:GetAttribute("CarriedRockId") ~= nil then
 			return
 		end
@@ -379,7 +457,6 @@ function PickaxeCombatClient.Init()
 		end
 		lastActionAt = now
 
-		-- 1) If near a Meteor or own Training Rock and not already mining/training, trigger it smoothly
 		if
 			allowPromptInteract
 			and localPlayer:GetAttribute("IsTraining") ~= true
@@ -396,7 +473,6 @@ function PickaxeCombatClient.Init()
 			return
 		end
 
-		-- 2) Ensure pickaxe is equipped when triggered via Gamepad R2 or Mobile Action button
 		local pickaxe = getEquippedPickaxe(localPlayer.Character)
 		if not pickaxe and autoEquip then
 			pickaxe = equipPickaxeIfAvailable(localPlayer)
@@ -406,38 +482,75 @@ function PickaxeCombatClient.Init()
 		end
 
 		RigPoseController.TriggerClickSwing(localPlayer)
+	end
 
-		-- 3) Slap nearby player if in range & off cooldown
-		if (now - lastClientSlapAt) >= SLAP_COOLDOWN then
-			local target = findNearestTarget(localPlayer)
-			if target then
-				lastClientSlapAt = now
-				slapReqRemote:FireServer(target)
-			end
+	-- Hammer action: enforces a hard 1.0s cooldown on both swing animation and server PvP hit request!
+	local function tryHammerSlapAndSwing()
+		if localPlayer:GetAttribute("CarriedRockZone") ~= nil or localPlayer:GetAttribute("CarriedRockId") ~= nil then
+			return
+		end
+		if localPlayer:GetAttribute("IsTraining") == true or localPlayer:GetAttribute("IsMining") == true then
+			return
+		end
+
+		local character = localPlayer.Character
+		local hammer = getEquippedHammer(character)
+		if not (character and hammer) then
+			return
+		end
+
+		local now = os.clock()
+		if (now - lastClientHammerSwingAt) < SLAP_COOLDOWN then
+			return
+		end
+		lastClientHammerSwingAt = now
+		lastActionAt = now
+
+		RigPoseController.TriggerClickSwing(localPlayer)
+		spawnSwingSwoosh(character, hammer)
+		local rawTier = hammer:GetAttribute("HammerTier")
+		UISounds.PlayHammerSwing(if type(rawTier) == "number" then rawTier else 0)
+
+		local target = findNearestTarget(localPlayer)
+		if target then
+			slapReqRemote:FireServer(target)
 		end
 	end
 
-	local function bindPickaxeTool(inst: Instance)
-		if not (inst:IsA("Tool") and inst:GetAttribute("PickaxeId") ~= nil) then
+	local function handleUnifiedInputAction(autoEquipPickaxe: boolean)
+		if getEquippedHammer(localPlayer.Character) ~= nil then
+			tryHammerSlapAndSwing()
+		else
+			tryPickaxeMineAndSwing(autoEquipPickaxe, true)
+		end
+	end
+
+	local function bindTool(inst: Instance)
+		if not (isPickaxeTool(inst) or isHammerTool(inst)) then
 			return
 		end
-		if boundTools[inst] then
+		local tool = inst :: Tool
+		if boundTools[tool] then
 			return
 		end
-		boundTools[inst] = true
-		inst.Activated:Connect(function()
-			trySlapAndSwing(false, true)
+		boundTools[tool] = true
+		tool.Activated:Connect(function()
+			if isHammerTool(tool) then
+				tryHammerSlapAndSwing()
+			else
+				tryPickaxeMineAndSwing(false, true)
+			end
 		end)
-		inst.Destroying:Connect(function()
-			boundTools[inst] = nil
+		tool.Destroying:Connect(function()
+			boundTools[tool] = nil
 		end)
 	end
 
 	local function watchCharacter(character: Model)
 		for _, child in character:GetChildren() do
-			bindPickaxeTool(child)
+			bindTool(child)
 		end
-		character.ChildAdded:Connect(bindPickaxeTool)
+		character.ChildAdded:Connect(bindTool)
 	end
 
 	localPlayer.CharacterAdded:Connect(watchCharacter)
@@ -445,22 +558,21 @@ function PickaxeCombatClient.Init()
 		watchCharacter(localPlayer.Character)
 	end
 
-	-- Mobile Touch-in-World tap + Console/Gamepad ButtonR2 (right trigger) pickaxe swing
+	-- Mobile Touch-in-World tap + Console/Gamepad ButtonR2 (right trigger)
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if gameProcessed then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.ButtonR2 then
-			trySlapAndSwing(true, true)
+			handleUnifiedInputAction(true)
 		elseif UserInputService.TouchEnabled and input.UserInputType == Enum.UserInputType.Touch then
-			-- Screen tap (ignoring UI touches via gameProcessed): mine meteor/rock or swing equipped pickaxe
-			trySlapAndSwing(false, true)
+			handleUnifiedInputAction(false)
 		end
 	end)
 
-	-- Optional Mobile Action Button above Jump button (visible only on TouchEnabled devices)
+	-- Dedicated Mobile Action Button above Jump button (visible only on TouchEnabled devices)
 	buildMobileActionButton(localPlayer, function()
-		trySlapAndSwing(true, true)
+		handleUnifiedInputAction(true)
 	end)
 
 	slapHitRemote.OnClientEvent:Connect(
@@ -468,17 +580,22 @@ function PickaxeCombatClient.Init()
 			attacker: any,
 			victim: any,
 			knockbackVel: any,
-			auraZone: any,
+			hammerTier: any,
 			primaryColor: any,
 			secondaryColor: any,
 			_droppedOrb: any
 		)
-			local zoneNum = if type(auraZone) == "number" then auraZone else 0
-			local c1 = if typeof(primaryColor) == "Color3" then primaryColor else Color3.fromRGB(255, 224, 120)
+			local tierNum = if type(hammerTier) == "number" then hammerTier else 0
+			local c1 = if typeof(primaryColor) == "Color3" then primaryColor else Color3.fromRGB(164, 170, 182)
 			local c2 = if typeof(secondaryColor) == "Color3" then secondaryColor else Color3.new(1, 1, 1)
 
-			if typeof(attacker) == "Instance" and attacker:IsA("Player") then
+			if typeof(attacker) == "Instance" and attacker:IsA("Player") and attacker ~= localPlayer then
 				RigPoseController.TriggerClickSwing(attacker)
+				local aChar = attacker.Character
+				local aHammer = getEquippedHammer(aChar)
+				if aChar and aHammer then
+					spawnSwingSwoosh(aChar, aHammer)
+				end
 			end
 
 			if typeof(victim) == "Instance" and victim:IsA("Player") then
@@ -487,7 +604,7 @@ function PickaxeCombatClient.Init()
 				local vHum = vChar and vChar:FindFirstChildOfClass("Humanoid")
 
 				if vHrp and vHrp:IsA("BasePart") then
-					spawnHitParticles(vHrp.Position + Vector3.new(0, 0.5, 0), zoneNum, c1, c2)
+					spawnHitParticles(vHrp.Position + Vector3.new(0, 0.5, 0), tierNum, c1, c2)
 
 					-- Apply crisp knockback on the victim's own client (network owner)
 					if victim == localPlayer and typeof(knockbackVel) == "Vector3" then
@@ -506,7 +623,7 @@ function PickaxeCombatClient.Init()
 					isNearby = (localHrp.Position - vHrp.Position).Magnitude <= 36
 				end
 				if isInvolved or isNearby then
-					UISounds.PlaySlapHit(zoneNum)
+					UISounds.PlaySlapHit(tierNum)
 				end
 			end
 		end

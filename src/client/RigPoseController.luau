@@ -51,8 +51,9 @@ local holdAnimStates: { [Player]: HoldAnimState } = {}
 local initialized = false
 
 local MINING_SWING_SPEED = 1 / MeteorConfig.MineTick
-local CLICK_SWING_DURATION = 0.34
+local CLICK_SWING_DURATION = 0.42
 local CLICK_SWING_COOLDOWN = 0.20
+local HAMMER_CLICK_SWING_COOLDOWN = 1.0
 
 local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
@@ -69,16 +70,51 @@ local function easeOutBack(t: number): number
 	return 1 + c3 * (u * u * u) + c1 * (u * u)
 end
 
+local function isSwingableTool(inst: Instance): boolean
+	if not inst:IsA("Tool") then
+		return false
+	end
+	return inst:GetAttribute("PickaxeId") ~= nil
+		or inst:GetAttribute("HammerTier") ~= nil
+		or inst:GetAttribute("IsHammer") == true
+end
+
+local function isHammerEquipped(character: Model?): boolean
+	if not character then
+		return false
+	end
+	for _, child in character:GetChildren() do
+		if child:IsA("Tool") and (child:GetAttribute("HammerTier") ~= nil or child:GetAttribute("IsHammer") == true) then
+			return true
+		end
+	end
+	return false
+end
+
 local function setPickaxeTrailEnabled(character: Model?, enabled: boolean)
 	if not character then
 		return
 	end
 	for _, child in character:GetChildren() do
-		if child:IsA("Tool") and child:GetAttribute("PickaxeId") ~= nil then
+		if isSwingableTool(child) then
 			local handle = child:FindFirstChild("Handle")
 			local trail = handle and handle:FindFirstChild("SwingTrail")
 			if trail and trail:IsA("Trail") then
 				trail.Enabled = enabled
+			end
+		end
+	end
+end
+
+local function setEquippedToolGripPitch(character: Model?, pitchDeg: number, rollDeg: number)
+	if not character then
+		return
+	end
+	for _, child in character:GetChildren() do
+		if isSwingableTool(child) then
+			local tool = child :: Tool
+			if tool:GetAttribute("HammerTier") ~= nil or tool:GetAttribute("IsHammer") == true then
+				tool.Grip = CFrame.new(0, -0.78, 0) * CFrame.Angles(math.rad(10 + pitchDeg), 0, math.rad(rollDeg))
 			end
 		end
 	end
@@ -113,6 +149,7 @@ end
 
 local function restoreAllJoints(state: PlayerRigState)
 	setPickaxeTrailEnabled(state.ActiveCharacter, false)
+	setEquippedToolGripPitch(state.ActiveCharacter, 0, 0)
 	for motor, origC0 in state.SavedC0 do
 		if motor.Parent then
 			motor.C0 = origC0
@@ -463,55 +500,55 @@ local function applySwingPose(
 	end
 end
 
--- Snappy Pet Sim 99 style click swing:
---   0.000..0.085s: Quick wind-up overhead (Quad Out)
---   0.085..0.195s: Energetic downward strike with crisp snap (Back Out) + Trail active
---   0.195..0.340s: Smooth eased recovery back to rest pose
-local function computeClickSwingPose(elapsed: number): (SwingPose, boolean)
-	if elapsed < 0.085 then
-		local u = easeOutQuad(math.clamp(elapsed / 0.085, 0, 1))
+-- Clear, smooth click swing with wind-up, energetic strike + swoosh trail, and follow-through:
+--   0.000..0.115s: Smooth wind-up overhead with torso twist & wrist cock (Quad Out)
+--   0.115..0.245s: Fast, weighty forward smash arc (Back Out) + Trail active
+--   0.245..0.420s: Smooth follow-through & recovery back to rest pose
+local function computeClickSwingPose(elapsed: number): (SwingPose, boolean, number, number)
+	if elapsed < 0.115 then
+		local u = easeOutQuad(math.clamp(elapsed / 0.115, 0, 1))
 		return {
-			TorsoPitch = lerp(0, 12, u),
-			TorsoYaw = lerp(0, -14, u),
-			HeadPitch = lerp(0, 8, u),
-			RightShoulderPitch = lerp(0, 156, u),
-			RightShoulderRoll = lerp(0, -8, u),
-			RightElbowPitch = lerp(0, 28, u),
-			RightWristPitch = lerp(0, 20, u),
-			LeftShoulderPitch = lerp(0, 32, u),
-			LeftShoulderRoll = lerp(0, -6, u),
-			LeftElbowPitch = lerp(0, 14, u),
-		}, false
-	elseif elapsed < 0.195 then
-		local rawU = math.clamp((elapsed - 0.085) / 0.11, 0, 1)
+			TorsoPitch = lerp(0, 18, u),
+			TorsoYaw = lerp(0, -22, u),
+			HeadPitch = lerp(0, 10, u),
+			RightShoulderPitch = lerp(0, 172, u),
+			RightShoulderRoll = lerp(0, -14, u),
+			RightElbowPitch = lerp(0, 34, u),
+			RightWristPitch = lerp(0, 26, u),
+			LeftShoulderPitch = lerp(0, 44, u),
+			LeftShoulderRoll = lerp(0, -10, u),
+			LeftElbowPitch = lerp(0, 18, u),
+		}, elapsed >= 0.085, lerp(0, -28, u), lerp(0, -8, u)
+	elseif elapsed < 0.245 then
+		local rawU = math.clamp((elapsed - 0.115) / 0.130, 0, 1)
 		local u = easeOutBack(rawU)
 		return {
-			TorsoPitch = lerp(12, -16, u),
-			TorsoYaw = lerp(-14, 12, u),
-			HeadPitch = lerp(8, 4, u),
-			RightShoulderPitch = lerp(156, 20, u),
-			RightShoulderRoll = lerp(-8, -12, u),
-			RightElbowPitch = lerp(28, 4, u),
-			RightWristPitch = lerp(20, -26, u),
-			LeftShoulderPitch = lerp(32, -14, u),
-			LeftShoulderRoll = lerp(-6, 10, u),
-			LeftElbowPitch = lerp(14, 8, u),
-		}, true
+			TorsoPitch = lerp(18, -22, u),
+			TorsoYaw = lerp(-22, 18, u),
+			HeadPitch = lerp(10, -6, u),
+			RightShoulderPitch = lerp(172, 12, u),
+			RightShoulderRoll = lerp(-14, -18, u),
+			RightElbowPitch = lerp(34, 4, u),
+			RightWristPitch = lerp(26, -34, u),
+			LeftShoulderPitch = lerp(44, -20, u),
+			LeftShoulderRoll = lerp(-10, 14, u),
+			LeftElbowPitch = lerp(18, 10, u),
+		}, true, lerp(-28, 42, u), lerp(-8, 6, u)
 	else
-		local u = easeOutQuad(math.clamp((elapsed - 0.195) / (CLICK_SWING_DURATION - 0.195), 0, 1))
-		local trailStillOn = elapsed < 0.22
+		local u = easeOutQuad(math.clamp((elapsed - 0.245) / (CLICK_SWING_DURATION - 0.245), 0, 1))
+		local trailStillOn = elapsed < 0.285
 		return {
-			TorsoPitch = lerp(-16, 0, u),
-			TorsoYaw = lerp(12, 0, u),
-			HeadPitch = lerp(4, 0, u),
-			RightShoulderPitch = lerp(20, 0, u),
-			RightShoulderRoll = lerp(-12, 0, u),
+			TorsoPitch = lerp(-22, 0, u),
+			TorsoYaw = lerp(18, 0, u),
+			HeadPitch = lerp(-6, 0, u),
+			RightShoulderPitch = lerp(12, 0, u),
+			RightShoulderRoll = lerp(-18, 0, u),
 			RightElbowPitch = lerp(4, 0, u),
-			RightWristPitch = lerp(-26, 0, u),
-			LeftShoulderPitch = lerp(-14, 0, u),
-			LeftShoulderRoll = lerp(10, 0, u),
-			LeftElbowPitch = lerp(8, 0, u),
-		}, trailStillOn
+			RightWristPitch = lerp(-34, 0, u),
+			LeftShoulderPitch = lerp(-20, 0, u),
+			LeftShoulderRoll = lerp(14, 0, u),
+			LeftElbowPitch = lerp(10, 0, u),
+		}, trailStillOn, lerp(42, 0, u), lerp(6, 0, u)
 	end
 end
 
@@ -548,18 +585,22 @@ function RigPoseController.RestorePlayer(player: Player)
 	end
 end
 
--- Triggers a responsive Pet Sim 99 style click swing with blade trail feedback.
-function RigPoseController.TriggerClickSwing(player: Player)
+-- Triggers a responsive click swing with blade/hammer swoosh trail feedback.
+-- Enforces a strict 1.0s swing cooldown when holding a Hammer so the animation cannot be spammed.
+function RigPoseController.TriggerClickSwing(player: Player): boolean
 	if isCarrying(player) or player:GetAttribute("IsTraining") == true or player:GetAttribute("IsMining") == true then
-		return
+		return false
 	end
 	local state = getOrCreateState(player)
 	local now = os.clock()
-	if (now - state.LastClickSwingAt) < CLICK_SWING_COOLDOWN then
-		return
+	local holdingHammer = isHammerEquipped(player.Character)
+	local requiredCooldown = if holdingHammer then HAMMER_CLICK_SWING_COOLDOWN else CLICK_SWING_COOLDOWN
+	if (now - state.LastClickSwingAt) < requiredCooldown then
+		return false
 	end
 	state.LastClickSwingAt = now
 	state.ClickSwingElapsed = 0
+	return true
 end
 
 -- Called when a server hit event (TrainingHit or MeteorHit) fires for a player.
@@ -626,23 +667,24 @@ function RigPoseController.Init()
 		watchPlayer(player)
 	end
 
-	-- Hook local player's pickaxe Tool.Activated for responsive click swings
+	-- Hook local player's pickaxe Tool.Activated for responsive click swings (Hammer swing is triggered via PickaxeCombatClient)
 	local localPlayer = Players.LocalPlayer
 	if localPlayer then
 		local boundTools: { [Tool]: boolean } = {}
 		local function bindPickaxeTool(inst: Instance)
-			if not (inst:IsA("Tool") and inst:GetAttribute("PickaxeId") ~= nil) then
+			if not inst:IsA("Tool") or inst:GetAttribute("PickaxeId") == nil then
 				return
 			end
-			if boundTools[inst] then
+			local tool = inst :: Tool
+			if boundTools[tool] then
 				return
 			end
-			boundTools[inst] = true
-			inst.Activated:Connect(function()
+			boundTools[tool] = true
+			tool.Activated:Connect(function()
 				RigPoseController.TriggerClickSwing(localPlayer)
 			end)
-			inst.Destroying:Connect(function()
-				boundTools[inst] = nil
+			tool.Destroying:Connect(function()
+				boundTools[tool] = nil
 			end)
 		end
 
@@ -742,8 +784,9 @@ function RigPoseController.Init()
 					states[player] = nil
 					continue
 				end
-				local pose, trailOn = computeClickSwingPose(activeState.ClickSwingElapsed)
+				local pose, trailOn, toolPitch, toolRoll = computeClickSwingPose(activeState.ClickSwingElapsed)
 				setPickaxeTrailEnabled(character, trailOn)
+				setEquippedToolGripPitch(character, toolPitch, toolRoll)
 				applySwingPose(activeState, character, pose, usedThisFrame, false)
 			elseif desired == "Hold" then
 				setPickaxeTrailEnabled(character, false)

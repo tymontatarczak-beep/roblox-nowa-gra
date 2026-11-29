@@ -420,9 +420,15 @@ local function handleBoostClicked(player: Player)
 	syncClient(player)
 end
 
-local function stopTutorialMining(st: PlayerTutorialState)
+local function stopTutorialMining(st: PlayerTutorialState, player: Player?)
 	st.IsMiningTutorial = false
 	st.MiningToken += 1
+	if not st.Completed and st.Step == TutorialConfig.STEP_METEOR and st.MeteorMaxHits > 0 and st.MeteorHitsLeft > 0 and st.MeteorHitsLeft < st.MeteorMaxHits then
+		st.MeteorHitsLeft = st.MeteorMaxHits
+		if player and player.Parent and meteorHitRemote then
+			meteorHitRemote:FireClient(player, st.MeteorHitsLeft, st.MeteorMaxHits, false)
+		end
+	end
 end
 
 local function handleMineStart(player: Player)
@@ -453,10 +459,6 @@ local function handleMineStart(player: Player)
 	local myToken = st.MiningToken
 
 	PickaxeTool.EnsureEquipped(player)
-	local flatTarget = Vector3.new(meteorPos.X, hrp.Position.Y, meteorPos.Z)
-	if (flatTarget - hrp.Position).Magnitude > 0.1 then
-		hrp.CFrame = CFrame.lookAt(hrp.Position, flatTarget)
-	end
 
 	task.spawn(function()
 		while states[player] == st and st.IsMiningTutorial and st.MiningToken == myToken and st.Step == TutorialConfig.STEP_METEOR do
@@ -471,12 +473,6 @@ local function handleMineStart(player: Player)
 			end
 
 			PickaxeTool.EnsureEquipped(player)
-			if curHum.MoveDirection.Magnitude < 0.05 then
-				local lookTarget = Vector3.new(meteorPos.X, curHrp.Position.Y, meteorPos.Z)
-				if (lookTarget - curHrp.Position).Magnitude > 0.1 then
-					curHrp.CFrame = CFrame.lookAt(curHrp.Position, lookTarget)
-				end
-			end
 
 			-- Fixed 5-hit Tutorial Meteor: every pickaxe hit removes exactly 1 hit
 			st.MeteorHitsLeft = math.max(0, st.MeteorHitsLeft - 1)
@@ -515,7 +511,7 @@ local function handleMineStart(player: Player)
 		end
 
 		if states[player] == st and st.MiningToken == myToken then
-			st.IsMiningTutorial = false
+			stopTutorialMining(st, player)
 		end
 	end)
 end
@@ -704,7 +700,7 @@ function TutorialService.Init()
 	;(mineStopRemote :: RemoteEvent).OnServerEvent:Connect(function(player: Player)
 		local st = states[player]
 		if st then
-			stopTutorialMining(st)
+			stopTutorialMining(st, player)
 		end
 	end)
 	;(requestStateRemote :: RemoteEvent).OnServerEvent:Connect(function(player: Player)

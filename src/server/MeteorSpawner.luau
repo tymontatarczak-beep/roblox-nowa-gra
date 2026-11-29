@@ -1,6 +1,8 @@
 --!strict
--- Meteor spawner: a wave of 9-12 meteors per biome is spawned ONLY at the start of each day (see DayCycle).
+-- Meteor spawner: a wave of 9-12+ meteors per biome is spawned ONLY at the start of each day (see DayCycle).
+-- Each player has an independent HP pool and mining progress per meteor (reset to 100% if mining is interrupted).
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -22,6 +24,7 @@ type PlannedMeteor = {
 	zoneIdx: number,
 	pos: Vector3,
 	groundY: number,
+	forcedCfg: MeteorConfig.Meteor?,
 }
 
 local MeteorSpawner = {}
@@ -29,6 +32,7 @@ local MeteorSpawner = {}
 local rng = Random.new()
 local container: Folder
 local waveToken = 0
+local playerMeteorHp: { [Player]: { [Model]: number } } = {}
 
 local function waitForMap(): ()
 	while workspace:GetAttribute("MapReady") ~= true do
@@ -36,26 +40,53 @@ local function waitForMap(): ()
 	end
 end
 
-local CHUNK_BREAK_THRESHOLDS = { 0.80, 0.60, 0.40, 0.20 }
-
-local function addHealthbar(model: Model, body: BasePart, rarityColor: Color3, weightKg: number, visualScale: number)
+local function addHealthbar(
+	model: Model,
+	body: BasePart,
+	rarity: MeteorConfig.Rarity,
+	rarityColor: Color3,
+	weightKg: number,
+	visualScale: number
+)
 	local bbCf, bbSize = model:GetBoundingBox()
 	local top = (bbCf.Position.Y + bbSize.Y / 2) - body.Position.Y
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Healthbar"
 	gui.Adornee = body
-	gui.Size = UDim2.fromOffset(128, 32)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, top + 1.0, 0)
+	gui.Size = UDim2.fromOffset(148, 52)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, top + 1.4, 0)
 	gui.AlwaysOnTop = true
-	gui.MaxDistance = 42 + math.max(0, visualScale - 1) * 8
+	gui.LightInfluence = 0
+	gui.MaxDistance = 46 + math.max(0, visualScale - 1) * 8
 	gui.Parent = body
+
+	-- Candy rarity title above the healthbar (rounded FredokaOne font, thick dark UIStroke, vivid rarity color, no aggressive glow)
+	local rarityLabel = Instance.new("TextLabel")
+	rarityLabel.Name = "RarityLabel"
+	rarityLabel.AnchorPoint = Vector2.new(0.5, 0)
+	rarityLabel.Position = UDim2.new(0.5, 0, 0, 0)
+	rarityLabel.Size = UDim2.new(1, 0, 0, 20)
+	rarityLabel.BackgroundTransparency = 1
+	rarityLabel.BorderSizePixel = 0
+	rarityLabel.Font = Enum.Font.FredokaOne
+	rarityLabel.Text = string.upper(tostring(rarity))
+	rarityLabel.TextScaled = true
+	rarityLabel.TextColor3 = rarityColor
+	rarityLabel.ZIndex = 2
+	rarityLabel.Parent = gui
+
+	local rarityStroke = Instance.new("UIStroke")
+	rarityStroke.Color = Color3.fromRGB(10, 12, 18)
+	rarityStroke.Thickness = 2.6
+	rarityStroke.LineJoinMode = Enum.LineJoinMode.Round
+	rarityStroke.Parent = rarityLabel
 
 	local weightLabel = Instance.new("TextLabel")
 	weightLabel.Name = "WeightLabel"
 	weightLabel.AnchorPoint = Vector2.new(0.5, 0)
-	weightLabel.Position = UDim2.new(0.5, 0, 0, 0)
-	weightLabel.Size = UDim2.new(1, 0, 0, 18)
+	weightLabel.Position = UDim2.new(0.5, 0, 0, 19)
+	weightLabel.Size = UDim2.new(1, 0, 0, 17)
 	weightLabel.BackgroundTransparency = 1
 	weightLabel.BorderSizePixel = 0
 	weightLabel.Font = Enum.Font.FredokaOne
@@ -75,16 +106,16 @@ local function addHealthbar(model: Model, body: BasePart, rarityColor: Color3, w
 	back.Name = "Bar"
 	back.AnchorPoint = Vector2.new(0.5, 1)
 	back.Position = UDim2.new(0.5, 0, 1, 0)
-	back.Size = UDim2.fromOffset(96, 10)
+	back.Size = UDim2.fromOffset(104, 12)
 	back.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
 	back.BorderSizePixel = 0
 	back.Parent = gui
 	local backCorner = Instance.new("UICorner")
-	backCorner.CornerRadius = UDim.new(0, 5)
+	backCorner.CornerRadius = UDim.new(0, 6)
 	backCorner.Parent = back
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2
-	stroke.Color = Color3.fromRGB(0, 0, 0)
+	stroke.Thickness = 2.2
+	stroke.Color = Color3.fromRGB(10, 12, 18)
 	stroke.Parent = back
 
 	local fill = Instance.new("Frame")
@@ -94,16 +125,8 @@ local function addHealthbar(model: Model, body: BasePart, rarityColor: Color3, w
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 	local fillCorner = Instance.new("UICorner")
-	fillCorner.CornerRadius = UDim.new(0, 5)
+	fillCorner.CornerRadius = UDim.new(0, 6)
 	fillCorner.Parent = fill
-end
-
-local function updateHealthbar(model: Model, ratio: number)
-	local body = model.PrimaryPart
-	local fill = if body then body:FindFirstChild("Fill", true) else nil
-	if fill and fill:IsA("Frame") then
-		fill.Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1)
-	end
 end
 
 local function ejectShellChunk(chunk: Model, isFinalBreak: boolean)
@@ -129,48 +152,6 @@ local function ejectShellChunk(chunk: Model, isFinalBreak: boolean)
 			chunk:Destroy()
 		end
 	end)
-end
-
-local function breakShellChunksForRatio(model: Model, ratio: number)
-	local shellFolder = model:FindFirstChild("ShellChunks")
-	if not shellFolder then
-		return
-	end
-
-	local targetBroken = 0
-	for _, threshold in CHUNK_BREAK_THRESHOLDS do
-		if ratio <= threshold then
-			targetBroken += 1
-		end
-	end
-
-	local alreadyBroken = model:GetAttribute("BrokenChunks")
-	local brokenCount = if type(alreadyBroken) == "number" then alreadyBroken else 0
-	if targetBroken <= brokenCount then
-		return
-	end
-
-	local intact: { Model } = {}
-	for _, child in shellFolder:GetChildren() do
-		if child:IsA("Model") and child:GetAttribute("Broken") ~= true then
-			table.insert(intact, child)
-		end
-	end
-
-	local toBreak = math.min(targetBroken - brokenCount, #intact)
-	for _ = 1, toBreak do
-		if #intact == 0 then
-			break
-		end
-		local pickIdx = rng:NextInteger(1, #intact)
-		local chosen = table.remove(intact, pickIdx)
-		if chosen then
-			ejectShellChunk(chosen, false)
-			brokenCount += 1
-		end
-	end
-
-	model:SetAttribute("BrokenChunks", brokenCount)
 end
 
 local function addPrompt(body: BasePart, visualScale: number)
@@ -254,8 +235,13 @@ end
 local METEOR_RANDOM_SCALE_MIN = 0.75
 local METEOR_RANDOM_SCALE_MAX = 1.45
 
-local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (Model?, BasePart?, CFrame, MeteorConfig.Meteor?, number)
-	local cfg = MeteorConfig.RandomType(zoneIdx, rng)
+local function buildMeteorAt(
+	zoneIdx: number,
+	pos: Vector3,
+	groundY: number,
+	forcedCfg: MeteorConfig.Meteor?
+): (Model?, BasePart?, CFrame, MeteorConfig.Meteor?, number)
+	local cfg = forcedCfg or MeteorConfig.RandomType(zoneIdx, rng)
 	local sizeLevel = ZoneConfig.RollMeteorSize()
 	local visualScale = MeteorConfig.GetVisualScale(sizeLevel)
 	local model = MeteorVisuals.Build(zoneIdx, cfg.Id, visualScale, true)
@@ -269,9 +255,30 @@ local function buildMeteorAt(zoneIdx: number, pos: Vector3, groundY: number): (M
 	model:ScaleTo(randomScale)
 	local effectiveScale = visualScale * randomScale
 
+	-- Compute true ground seating using only physical shell/body parts (excluding wide tilted OrbitRings / OrbitShards)
+	-- so high-tier meteors (Legendary, Mythic, Cosmic, Secret, Eternal) never hover or clip into the floor.
 	model:PivotTo(CFrame.new(pos.X, groundY + 10, pos.Z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
-	local bbCf, bbSize = model:GetBoundingBox()
-	local targetCf = model:GetPivot() + Vector3.new(0, groundY - (bbCf.Position.Y - bbSize.Y / 2), 0)
+	local orbitRingsFolder = model:FindFirstChild("OrbitRings")
+	local orbitShardsFolder = model:FindFirstChild("OrbitShards")
+	local lowestY = math.huge
+	for _, desc in model:GetDescendants() do
+		if desc:IsA("BasePart") then
+			if (orbitRingsFolder and desc:IsDescendantOf(orbitRingsFolder))
+				or (orbitShardsFolder and desc:IsDescendantOf(orbitShardsFolder))
+			then
+				continue
+			end
+			local partBottom = desc.Position.Y - desc.Size.Y * 0.5
+			if partBottom < lowestY then
+				lowestY = partBottom
+			end
+		end
+	end
+	if lowestY == math.huge then
+		local bbCf, bbSize = model:GetBoundingBox()
+		lowestY = bbCf.Position.Y - bbSize.Y * 0.5
+	end
+	local targetCf = model:GetPivot() + Vector3.new(0, groundY - lowestY, 0)
 	model:PivotTo(targetCf)
 
 	-- Meteors on every map always have base Size in 1..10,000 (ZoneWeightMult applies ONLY on Orb -> Gobbler hatch).
@@ -298,18 +305,21 @@ local function activateMeteor(model: Model, body: BasePart, cfg: MeteorConfig.Me
 	local weightKg = if type(rawWeight) == "number" then rawWeight else 1
 	local rawScale = model:GetAttribute("SizeMultiplier")
 	local visualScale = if type(rawScale) == "number" then rawScale else 1
-	addHealthbar(model, body, MeteorConfig.GetRarityColor(cfg.Rarity), weightKg, visualScale)
+	addHealthbar(model, body, cfg.Rarity, MeteorConfig.GetRarityColor(cfg.Rarity), weightKg, visualScale)
 	addPrompt(body, visualScale)
 	CollectionService:AddTag(model, MeteorConfig.Tag)
 
-	-- Global server-wide announcement whenever a Secret spawns in Volcano (Zone 4) or an Eternal spawns in Cosmic (Zone 5)
-	local zoneIdx = model:GetAttribute("Zone")
-	if zoneIdx == 4 and cfg.Rarity == "Secret" then
-		local displayName = GooberConfig.GetDisplayName(4, cfg.Id, cfg.VisualKey or cfg.GooberName)
-		Remotes.Get("SecretSpawned"):FireAllClients(displayName, "Volcano")
-	elseif zoneIdx == 5 and cfg.Rarity == "Eternal" then
-		local displayName = GooberConfig.GetDisplayName(5, cfg.Id, cfg.VisualKey or cfg.GooberName)
-		Remotes.Get("EternalSpawned"):FireAllClients(displayName, "Cosmic")
+	-- Global server-wide announcement whenever ANY Secret or Eternal meteor spawns
+	local rawZone = model:GetAttribute("Zone")
+	local zoneIdx = if type(rawZone) == "number" then rawZone else 5
+	local zoneCfg = MeteorConfig.GetZone(zoneIdx)
+	local zoneName = if zoneCfg then zoneCfg.Name else "Cosmic"
+	if cfg.Rarity == "Secret" then
+		local displayName = GooberConfig.GetDisplayName(zoneIdx, cfg.Id, cfg.VisualKey or cfg.GooberName)
+		Remotes.Get("SecretSpawned"):FireAllClients(displayName, zoneName)
+	elseif cfg.Rarity == "Eternal" then
+		local displayName = GooberConfig.GetDisplayName(zoneIdx, cfg.Id, cfg.VisualKey or cfg.GooberName)
+		Remotes.Get("EternalSpawned"):FireAllClients(displayName, zoneName)
 	end
 end
 
@@ -473,7 +483,7 @@ local function dropMeteorFromSky(plan: PlannedMeteor, token: number, onImpact: (
 	if token ~= waveToken then
 		return
 	end
-	local model, body, targetCf, cfg, size = buildMeteorAt(plan.zoneIdx, plan.pos, plan.groundY)
+	local model, body, targetCf, cfg, size = buildMeteorAt(plan.zoneIdx, plan.pos, plan.groundY, plan.forcedCfg)
 	if not (model and body and cfg) then
 		return
 	end
@@ -544,6 +554,7 @@ local function planFullWave(): { PlannedMeteor }
 					zoneIdx = zoneCfg.Index,
 					pos = pos,
 					groundY = groundY,
+					forcedCfg = MeteorConfig.RandomType(zoneCfg.Index, rng),
 				})
 			end
 		end
@@ -572,6 +583,8 @@ function MeteorSpawner.SpawnWave()
 end
 
 -- Drops a full wave gradually from the sky over `spreadDuration` seconds (used during Meteor Shower).
+-- Any ultra-rare Secret or Eternal meteors rolled in the wave are prioritized at the start of the drop schedule
+-- so they always land and activate well before the 10s Meteor Shower ends.
 function MeteorSpawner.SpawnShowerWave(spreadDuration: number, onImpact: ((Vector3) -> ())?)
 	local token = waveToken
 	local planned = planFullWave()
@@ -583,6 +596,16 @@ function MeteorSpawner.SpawnShowerWave(spreadDuration: number, onImpact: ((Vecto
 	for i = #planned, 2, -1 do
 		local j = rng:NextInteger(1, i)
 		planned[i], planned[j] = planned[j], planned[i]
+	end
+
+	-- Move any Secret / Eternal meteors to the front of the wave so they land immediately
+	local writeIdx = 1
+	for i = 1, #planned do
+		local cfg = planned[i].forcedCfg
+		if cfg and (cfg.Rarity == "Secret" or cfg.Rarity == "Eternal") then
+			planned[writeIdx], planned[i] = planned[i], planned[writeIdx]
+			writeIdx += 1
+		end
 	end
 
 	local span = math.max(spreadDuration, 0.5)
@@ -599,26 +622,69 @@ end
 -- Removes every meteor still on the field and cancels any in-flight shower drops.
 function MeteorSpawner.ClearAll()
 	waveToken += 1
+	for _, map in playerMeteorHp do
+		table.clear(map)
+	end
 	for _, child in container:GetChildren() do
 		child:Destroy()
 	end
 end
 
--- Applies damage. Returns true if this hit destroyed the meteor.
-function MeteorSpawner.Damage(model: Model, amount: number): boolean
-	local hp = model:GetAttribute("HP")
+local function clearMeteorFromAllPlayerProgress(model: Model)
+	for _, map in playerMeteorHp do
+		map[model] = nil
+	end
+end
+
+-- Resets a specific player's mining progress on a meteor back to 100% MaxHP and notifies their client UI.
+function MeteorSpawner.ResetPlayerProgress(player: Player, model: Model)
+	local map = playerMeteorHp[player]
+	if map then
+		map[model] = nil
+	end
+	if player.Parent and model.Parent then
+		local maxHp = model:GetAttribute("MaxHP")
+		local fullHp = if type(maxHp) == "number" and maxHp > 0 then maxHp else 100
+		Remotes.Get("MeteorPlayerHP"):FireClient(player, model, fullHp, fullHp, true)
+	end
+end
+
+-- Applies damage to `model` for `player`'s independent HP pool.
+-- Returns (destroyed, currentPlayerHp, maxHp).
+function MeteorSpawner.Damage(player: Player, model: Model, amount: number): (boolean, number, number)
 	local maxHp = model:GetAttribute("MaxHP")
-	if type(hp) ~= "number" or type(maxHp) ~= "number" or hp <= 0 then
-		return false
+	local globalHp = model:GetAttribute("HP")
+	if type(maxHp) ~= "number" or maxHp <= 0 or type(globalHp) ~= "number" or globalHp <= 0 then
+		return false, 0, 0
 	end
-	hp = math.max(hp - amount, 0)
-	model:SetAttribute("HP", hp)
-	local ratio = hp / maxHp
-	updateHealthbar(model, ratio)
-	if hp > 0 then
-		breakShellChunksForRatio(model, ratio)
-		return false
+	if not model.Parent or not CollectionService:HasTag(model, MeteorConfig.Tag) then
+		return false, 0, maxHp
 	end
+
+	local map = playerMeteorHp[player]
+	if not map then
+		map = {}
+		playerMeteorHp[player] = map
+	end
+
+	local curHp = map[model]
+	if type(curHp) ~= "number" then
+		curHp = maxHp
+	end
+	curHp = math.max(curHp - amount, 0)
+	map[model] = curHp
+
+	if player.Parent then
+		Remotes.Get("MeteorPlayerHP"):FireClient(player, model, curHp, maxHp, false)
+	end
+
+	if curHp > 0 then
+		return false, curHp, maxHp
+	end
+
+	-- This player reached 0 HP first and breaks the meteor!
+	clearMeteorFromAllPlayerProgress(model)
+	model:SetAttribute("HP", 0)
 
 	local body = model.PrimaryPart
 	local meteorCf = if body then body.CFrame else model:GetPivot()
@@ -699,13 +765,17 @@ function MeteorSpawner.Damage(model: Model, amount: number): boolean
 			model:Destroy()
 		end
 	end)
-	return true
+	return true, 0, maxHp
 end
 
 function MeteorSpawner.Init()
 	Remotes.Get("MeteorBreak")
+	Remotes.Get("MeteorPlayerHP")
 	Remotes.Get("SecretSpawned")
 	Remotes.Get("EternalSpawned")
+	Players.PlayerRemoving:Connect(function(player: Player)
+		playerMeteorHp[player] = nil
+	end)
 	local existing = workspace:FindFirstChild("ActiveMeteors")
 	if existing then
 		existing:Destroy()

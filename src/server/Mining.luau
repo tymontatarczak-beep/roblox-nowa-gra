@@ -1,9 +1,14 @@
 --!strict
--- Server-side auto-mining: pressing "Mine" equips pickaxe, faces meteor, and runs a 0.5s tick loop.
-local Players = game:GetService("Players")
+-- Server-side auto-mining:
+-- 1) Free movement while mining (never freezes/locks player movement or overrides HumanoidRootPart.CFrame).
+-- 2) Strict limit of 1 active meteor per player at a time (switching targets immediately cancels & resets the old meteor).
+-- 3) Leaving the red mining circle immediately cancels mining and resets that player's HP on the meteor back to 100%.
+-- 4) Independent per-player HP pool per meteor; when a player depletes their own HP bar to 0, they break the meteor and earn the Orb reward.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
@@ -17,12 +22,26 @@ local CoreInventory = require(script.Parent.CoreInventory)
 
 local Mining = {}
 
-local sessions: { [Player]: Model } = {} -- meteor currently mined by each player
+local sessions: { [Player]: Model } = {} -- meteor currently mined by each player (at most 1)
+local sessionTokens: { [Player]: number } = {}
 local lastNotice: { [Player]: number } = {}
 local miningStateRemote: RemoteEvent? = nil
 
-local function setMiningTarget(player: Player, meteor: Model?)
+local function isAlive(meteor: Model): boolean
+	local hp = meteor:GetAttribute("HP")
+	return meteor.Parent ~= nil and type(hp) == "number" and hp > 0 and CollectionService:HasTag(meteor, MeteorConfig.Tag)
+end
+
+-- Assigns a new mining target (or nil to stop) and automatically resets the player's progress on any previous unfinished meteor.
+local function setMiningTarget(player: Player, meteor: Model?, resetPrevious: boolean)
+	local prev = sessions[player]
+	sessionTokens[player] = (sessionTokens[player] or 0) + 1
 	sessions[player] = meteor
+
+	if resetPrevious and prev and prev ~= meteor and isAlive(prev) then
+		MeteorSpawner.ResetPlayerProgress(player, prev)
+	end
+
 	if player.Parent then
 		player:SetAttribute("IsMining", meteor ~= nil)
 		if miningStateRemote then
@@ -32,11 +51,15 @@ local function setMiningTarget(player: Player, meteor: Model?)
 end
 
 function Mining.Stop(player: Player)
-	setMiningTarget(player, nil)
+	setMiningTarget(player, nil, true)
 end
 
 function Mining.StopAll()
-	for player in sessions do
+	for player, prev in sessions do
+		sessionTokens[player] = (sessionTokens[player] or 0) + 1
+		if prev and isAlive(prev) then
+			MeteorSpawner.ResetPlayerProgress(player, prev)
+		end
 		if player.Parent then
 			player:SetAttribute("IsMining", false)
 			if miningStateRemote then
@@ -77,19 +100,6 @@ local function getRootAndHumanoid(player: Player): (BasePart?, Humanoid?)
 	return nil, nil
 end
 
-local function faceMeteor(hrp: BasePart, meteor: Model)
-	local targetPos = meteor:GetPivot().Position
-	local flatTarget = Vector3.new(targetPos.X, hrp.Position.Y, targetPos.Z)
-	if (flatTarget - hrp.Position).Magnitude > 0.1 then
-		hrp.CFrame = CFrame.lookAt(hrp.Position, flatTarget)
-	end
-end
-
-local function isAlive(meteor: Model): boolean
-	local hp = meteor:GetAttribute("HP")
-	return meteor.Parent ~= nil and type(hp) == "number" and hp > 0 and CollectionService:HasTag(meteor, MeteorConfig.Tag)
-end
-
 local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent, noticeRemote: RemoteEvent)
 	-- Orb inventory capacity: block mining (and thus picking up a new Orb) while full
 	if CoreInventory.IsFull(player, "Core") then
@@ -101,33 +111,43 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 		return
 	end
 
-	setMiningTarget(player, meteor)
+	-- Limit 1 meteor at a time: switching to a new meteor immediately interrupts & resets the old one
+	setMiningTarget(player, meteor, true)
+	local myToken = sessionTokens[player]
 
-	-- Auto-equip pickaxe and turn toward the meteor on start
+	-- Reset this meteor's HP to 100% for this player at the start of a fresh mining session
+	MeteorSpawner.ResetPlayerProgress(player, meteor)
+
+	-- Auto-equip pickaxe without locking or rotating HumanoidRootPart so player can walk freely
 	PickaxeTool.EnsureEquipped(player)
-	local startHrp = getRootAndHumanoid(player)
-	if startHrp then
-		faceMeteor(startHrp, meteor)
-	end
 
 	task.spawn(function()
-		while sessions[player] == meteor do
+		while sessions[player] == meteor and sessionTokens[player] == myToken do
 			local hrp, humanoid = getRootAndHumanoid(player)
 			if not hrp or not humanoid or not isAlive(meteor) or RockCarry.IsCarrying(player) or getStrength(player) <= 0 then
 				break
 			end
-			if MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.StopMineRange then
+			if not MeteorConfig.IsInsideMineZone(meteor, hrp.Position) then
 				break
 			end
 
 			PickaxeTool.EnsureEquipped(player)
-			if humanoid.MoveDirection.Magnitude < 0.05 then
-				faceMeteor(hrp, meteor)
-			end
 
-			local destroyed = MeteorSpawner.Damage(meteor, getDamage(player))
+			local destroyed = MeteorSpawner.Damage(player, meteor, getDamage(player))
 			hitRemote:FireAllClients(meteor, player)
 			if destroyed then
+				-- Clear target without resetting since the meteor was broken to 0 HP
+				if sessions[player] == meteor and sessionTokens[player] == myToken then
+					setMiningTarget(player, nil, false)
+				end
+
+				-- Stop any other players who were simultaneously mining this same meteor
+				for otherPlayer, otherMeteor in sessions do
+					if otherPlayer ~= player and otherMeteor == meteor then
+						setMiningTarget(otherPlayer, nil, false)
+					end
+				end
+
 				local zone = meteor:GetAttribute("Zone")
 				local id = meteor:GetAttribute("MeteorId")
 				local size = meteor:GetAttribute("SizeMultiplier")
@@ -166,12 +186,12 @@ local function startMining(player: Player, meteor: Model, hitRemote: RemoteEvent
 						string.format('🔥 MYTHIC DROP! You found a <font color="#FF4456">%s</font>! ✨', orbLabel)
 					)
 				end
-				break
+				return
 			end
 			task.wait(MeteorConfig.MineTick)
 		end
-		if sessions[player] == meteor then
-			setMiningTarget(player, nil)
+		if sessions[player] == meteor and sessionTokens[player] == myToken then
+			setMiningTarget(player, nil, true)
 		end
 	end)
 end
@@ -181,6 +201,20 @@ function Mining.Init()
 	local noticeRemote = Remotes.Get("Notice")
 	local miningBlockedRemote = Remotes.Get("MiningBlocked")
 	miningStateRemote = Remotes.Get("MiningState")
+
+	-- Per-frame range check so walking outside the red circle cancels mining & resets HP immediately (without waiting for the next 0.5s tick)
+	RunService.Heartbeat:Connect(function()
+		for player, meteor in sessions do
+			if not isAlive(meteor) then
+				setMiningTarget(player, nil, false)
+				continue
+			end
+			local hrp, humanoid = getRootAndHumanoid(player)
+			if not hrp or not humanoid or RockCarry.IsCarrying(player) or not MeteorConfig.IsInsideMineZone(meteor, hrp.Position) then
+				setMiningTarget(player, nil, true)
+			end
+		end
+	end)
 
 	local function hookPlayer(player: Player)
 		player.CharacterRemoving:Connect(function()
@@ -195,6 +229,7 @@ function Mining.Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
+		sessionTokens[player] = nil
 		lastNotice[player] = nil
 	end)
 
@@ -204,7 +239,7 @@ function Mining.Init()
 			return
 		end
 		local hrp = getRootAndHumanoid(player)
-		if not hrp or MeteorConfig.DistanceTo(meteor, hrp.Position) > MeteorConfig.StopMineRange then
+		if not hrp or not MeteorConfig.IsInsideMineZone(meteor, hrp.Position) then
 			return
 		end
 		if RockCarry.IsCarrying(player) then

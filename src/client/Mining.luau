@@ -27,6 +27,8 @@ local COSMIC_CULL_DIST = 265
 local HP_FADE_FAR = 40
 local HP_FADE_NEAR = 18
 local GRAVITY = Vector3.new(0, -34, 0)
+local CHUNK_BREAK_THRESHOLDS = { 0.80, 0.60, 0.40, 0.20 }
+local MINE_ZONE_RING_SEGMENTS = 36
 
 type LightEntry = {
 	light: PointLight,
@@ -56,6 +58,11 @@ type ShardEntry = {
 	bobAmp: number,
 }
 
+type ChunkPartTransparency = {
+	part: BasePart,
+	baseTransparency: number,
+}
+
 type MeteorRecord = {
 	model: Model,
 	body: BasePart,
@@ -75,8 +82,12 @@ type MeteorRecord = {
 	hpBar: Frame?,
 	hpFill: Frame?,
 	hpStroke: UIStroke?,
+	hpRarityLabel: TextLabel?,
+	hpRarityStroke: UIStroke?,
 	hpWeightLabel: TextLabel?,
 	hpWeightStroke: UIStroke?,
+	localHpRatio: number,
+	localBrokenChunks: { [Model]: { ChunkPartTransparency } },
 	connections: { RBXScriptConnection },
 }
 
@@ -106,14 +117,233 @@ type FlyingDebris = {
 	duration: number,
 }
 
+type MineZoneCircle = {
+	model: Model,
+	meteor: Model,
+	centerX: number,
+	centerZ: number,
+	groundY: number,
+	radius: number,
+	segments: { BasePart },
+	disc: BasePart,
+}
+
 local activeMeteors: { [Model]: MeteorRecord } = {}
 local activeShakes: { [Model]: ShakeState } = {}
 local flyingDebris: { FlyingDebris } = {}
 local handledBrokenChunks: { [Instance]: boolean } = {}
 
 local currentlyMinedMeteor: Model? = nil
+local activeMineCircle: MineZoneCircle? = nil
 local isCarrying: boolean = false
 local debrisFolder: Folder
+
+-- ============================================================================
+-- LOCAL RED MINING RANGE CIRCLE & PER-PLAYER CHUNK / HP RESTORE
+-- ============================================================================
+
+local function destroyMineZoneCircle()
+	local existing = activeMineCircle
+	activeMineCircle = nil
+	if existing and existing.model.Parent then
+		existing.model:Destroy()
+	end
+end
+
+local function createMineZoneCircle(meteor: Model)
+	destroyMineZoneCircle()
+	if not meteor.Parent then
+		return
+	end
+	local body = meteor.PrimaryPart
+	local centerPos = if body then body.Position else meteor:GetPivot().Position
+	local rawGroundY = meteor:GetAttribute("GroundY")
+	local groundY = if type(rawGroundY) == "number" then rawGroundY else 0
+	local radius = MeteorConfig.GetMineZoneRadius(meteor)
+
+	local ringModel = Instance.new("Model")
+	ringModel.Name = "LocalMiningRangeCircle"
+
+	-- Subtle red interior zone disc on the ground (Y = groundY + 0.05)
+	local disc = Instance.new("Part")
+	disc.Name = "ZoneFillDisc"
+	disc.Shape = Enum.PartType.Cylinder
+	disc.Material = Enum.Material.Neon
+	disc.Color = Color3.fromRGB(255, 42, 56)
+	disc.Transparency = 0.88
+	disc.Size = Vector3.new(0.06, radius * 2, radius * 2)
+	disc.CFrame = CFrame.new(centerPos.X, groundY + 0.05, centerPos.Z) * CFrame.Angles(0, 0, math.pi * 0.5)
+	disc.Anchored = true
+	disc.CanCollide = false
+	disc.CanQuery = false
+	disc.CanTouch = false
+	disc.CastShadow = false
+	disc.Parent = ringModel
+
+	-- Crisp red perimeter ring built from 36 smooth neon segments on the ground (Y = groundY + 0.14)
+	local segments: { BasePart } = {}
+	local segLen = (2 * math.pi * radius / MINE_ZONE_RING_SEGMENTS) * 1.06
+	local segThickness = 0.48
+	local segHeight = 0.18
+	for i = 0, MINE_ZONE_RING_SEGMENTS - 1 do
+		local ang = (i / MINE_ZONE_RING_SEGMENTS) * math.pi * 2
+		local sx = centerPos.X + math.cos(ang) * radius
+		local sz = centerPos.Z + math.sin(ang) * radius
+		local seg = Instance.new("Part")
+		seg.Name = "RingSeg_" .. tostring(i + 1)
+		seg.Shape = Enum.PartType.Block
+		seg.Material = Enum.Material.Neon
+		seg.Color = Color3.fromRGB(255, 38, 52)
+		seg.Transparency = 0.08
+		seg.Size = Vector3.new(segThickness, segHeight, segLen)
+		seg.CFrame = CFrame.new(sx, groundY + 0.14, sz) * CFrame.Angles(0, -ang, 0)
+		seg.Anchored = true
+		seg.CanCollide = false
+		seg.CanQuery = false
+		seg.CanTouch = false
+		seg.CastShadow = false
+		seg.Parent = ringModel
+		table.insert(segments, seg)
+	end
+
+	ringModel.Parent = debrisFolder
+	activeMineCircle = {
+		model = ringModel,
+		meteor = meteor,
+		centerX = centerPos.X,
+		centerZ = centerPos.Z,
+		groundY = groundY,
+		radius = radius,
+		segments = segments,
+		disc = disc,
+	}
+end
+
+local function updateMineZoneCircle(now: number)
+	local circle = activeMineCircle
+	if not circle then
+		return
+	end
+	if not circle.meteor.Parent or currentlyMinedMeteor ~= circle.meteor then
+		destroyMineZoneCircle()
+		return
+	end
+	-- Gentle breathing pulse so the red boundary is always crisp and readable
+	local pulse = 0.5 + 0.5 * math.sin(now * 4.5)
+	local segCol = Color3.fromRGB(255, 36, 48):Lerp(Color3.fromRGB(255, 110, 118), pulse * 0.35)
+	local segTr = 0.05 + pulse * 0.12
+	for _, seg in circle.segments do
+		if seg.Parent then
+			seg.Color = segCol
+			seg.Transparency = segTr
+		end
+	end
+	if circle.disc.Parent then
+		circle.disc.Transparency = 0.86 + pulse * 0.05
+	end
+end
+
+local function restoreLocalShellChunks(rec: MeteorRecord)
+	for chunk, partEntries in rec.localBrokenChunks do
+		handledBrokenChunks[chunk] = nil
+		if chunk.Parent then
+			for _, entry in partEntries do
+				if entry.part.Parent then
+					entry.part.Transparency = entry.baseTransparency
+				end
+			end
+		end
+	end
+	table.clear(rec.localBrokenChunks)
+end
+
+-- Dynamically resolves (or re-resolves) the Healthbar BillboardGui and its Bar / Fill children
+-- even if descendants replicated after the Model tag or PrimaryPart.
+local function ensureHealthbarReferences(rec: MeteorRecord): Frame?
+	local model = rec.model
+	local body = rec.body
+	if not (body and body.Parent) then
+		local newBody = model.PrimaryPart or model:FindFirstChild("Body")
+		if newBody and newBody:IsA("BasePart") then
+			body = newBody
+			rec.body = newBody
+		end
+	end
+
+	local gui = rec.hpGui
+	if not (gui and gui.Parent) then
+		local foundGui = (if body then body:FindFirstChild("Healthbar") else nil) or model:FindFirstChild("Healthbar", true)
+		if foundGui and foundGui:IsA("BillboardGui") then
+			gui = foundGui
+			gui.MaxDistance = math.max(46, gui.MaxDistance)
+			rec.hpGui = gui
+		end
+	end
+
+	if gui and gui.Parent then
+		if not (rec.hpBar and rec.hpBar.Parent) then
+			local bar = gui:FindFirstChild("Bar")
+			rec.hpBar = if bar and bar:IsA("Frame") then bar else nil
+			rec.hpStroke = if rec.hpBar then rec.hpBar:FindFirstChildOfClass("UIStroke") else nil
+		end
+		if not (rec.hpFill and rec.hpFill.Parent) then
+			local fill = (if rec.hpBar then rec.hpBar:FindFirstChild("Fill") else nil) or gui:FindFirstChild("Fill", true)
+			rec.hpFill = if fill and fill:IsA("Frame") then fill else nil
+		end
+		if not (rec.hpRarityLabel and rec.hpRarityLabel.Parent) then
+			local rarityLabel = gui:FindFirstChild("RarityLabel")
+			rec.hpRarityLabel = if rarityLabel and rarityLabel:IsA("TextLabel") then rarityLabel else nil
+			rec.hpRarityStroke = if rec.hpRarityLabel then rec.hpRarityLabel:FindFirstChildOfClass("UIStroke") else nil
+		end
+		if not (rec.hpWeightLabel and rec.hpWeightLabel.Parent) then
+			local weightLabel = gui:FindFirstChild("WeightLabel")
+			rec.hpWeightLabel = if weightLabel and weightLabel:IsA("TextLabel") then weightLabel else nil
+			rec.hpWeightStroke = if rec.hpWeightLabel then rec.hpWeightLabel:FindFirstChildOfClass("UIStroke") else nil
+		end
+	end
+
+	return rec.hpFill
+end
+
+local activeFillTweens: { [Frame]: Tween } = {}
+
+local function applyLocalMeteorHpRatio(rec: MeteorRecord, ratio: number, isReset: boolean)
+	local clamped = math.clamp(ratio, 0, 1)
+	rec.localHpRatio = clamped
+
+	local fill = ensureHealthbarReferences(rec)
+	if not fill then
+		local directFill = rec.model:FindFirstChild("Fill", true)
+		if directFill and directFill:IsA("Frame") then
+			fill = directFill
+			rec.hpFill = directFill
+		end
+	end
+
+	if fill then
+		local prevTween = activeFillTweens[fill]
+		if prevTween then
+			prevTween:Cancel()
+			activeFillTweens[fill] = nil
+		end
+		local targetSize = UDim2.new(clamped, 0, 1, 0)
+		if isReset or clamped >= 0.999 then
+			fill.Size = UDim2.new(1, 0, 1, 0)
+		else
+			local tw = TweenService:Create(
+				fill,
+				TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Size = targetSize }
+			)
+			activeFillTweens[fill] = tw
+			tw:Play()
+		end
+	end
+
+	if isReset or clamped >= 0.999 then
+		restoreLocalShellChunks(rec)
+	end
+end
 
 -- ============================================================================
 -- LOCAL PROXIMITY PROMPT VISIBILITY (Mining + Carry Mode)
@@ -152,11 +382,20 @@ end
 local function setCurrentlyMined(target: Model?)
 	local prev = currentlyMinedMeteor
 	currentlyMinedMeteor = target
-	if prev and prev ~= target and prev.Parent then
-		updateMeteorPrompt(prev)
+	if prev and prev ~= target then
+		local prevRec = activeMeteors[prev]
+		if prevRec and isMeteorAlive(prev) then
+			applyLocalMeteorHpRatio(prevRec, 1, true)
+		end
+		if prev.Parent then
+			updateMeteorPrompt(prev)
+		end
 	end
-	if target and target.Parent then
+	if target and target.Parent and isMeteorAlive(target) then
 		updateMeteorPrompt(target)
+		createMineZoneCircle(target)
+	else
+		destroyMineZoneCircle()
 	end
 end
 
@@ -740,6 +979,58 @@ local function playFinalBreakEffect(
 	end)
 end
 
+local function breakLocalShellChunksForRatio(rec: MeteorRecord, ratio: number)
+	local shellFolder = rec.model:FindFirstChild("ShellChunks")
+	if not shellFolder then
+		return
+	end
+
+	local targetBroken = 0
+	for _, threshold in CHUNK_BREAK_THRESHOLDS do
+		if ratio <= threshold then
+			targetBroken += 1
+		end
+	end
+
+	local alreadyBroken = 0
+	local intact: { Model } = {}
+	for _, child in shellFolder:GetChildren() do
+		if child:IsA("Model") then
+			if rec.localBrokenChunks[child] ~= nil or child:GetAttribute("Broken") == true then
+				alreadyBroken += 1
+			else
+				table.insert(intact, child)
+			end
+		end
+	end
+
+	if targetBroken <= alreadyBroken then
+		return
+	end
+
+	local toBreak = math.min(targetBroken - alreadyBroken, #intact)
+	for _ = 1, toBreak do
+		if #intact == 0 then
+			break
+		end
+		local pickIdx = rng:NextInteger(1, #intact)
+		local chosen = table.remove(intact, pickIdx)
+		if chosen then
+			local savedTransparencies: { ChunkPartTransparency } = {}
+			for _, desc in chosen:GetDescendants() do
+				if desc:IsA("BasePart") then
+					table.insert(savedTransparencies, {
+						part = desc,
+						baseTransparency = desc.Transparency,
+					})
+				end
+			end
+			rec.localBrokenChunks[chosen] = savedTransparencies
+			spawnChunkDebris(chosen, rec.model, rec.rarityColor, false)
+		end
+	end
+end
+
 -- ============================================================================
 -- METEOR TRACKING & 60 FPS IDLE ANIMATIONS (Distance-Culled)
 -- ============================================================================
@@ -763,6 +1054,13 @@ local function untrackMeteor(inst: Instance)
 			end
 		end
 
+		if rec.hpFill then
+			local prevTween = activeFillTweens[rec.hpFill]
+			if prevTween then
+				prevTween:Cancel()
+			end
+			activeFillTweens[rec.hpFill] = nil
+		end
 		for _, conn in rec.connections do
 			conn:Disconnect()
 		end
@@ -771,6 +1069,7 @@ local function untrackMeteor(inst: Instance)
 	activeShakes[inst] = nil
 	if currentlyMinedMeteor == inst then
 		currentlyMinedMeteor = nil
+		destroyMineZoneCircle()
 	end
 end
 
@@ -778,8 +1077,26 @@ local function trackMeteor(inst: Instance)
 	if not inst:IsA("Model") or activeMeteors[inst] then
 		return
 	end
-	local body = inst.PrimaryPart
-	if not body then
+	local body = inst.PrimaryPart or inst:FindFirstChild("Body")
+	if not (body and body:IsA("BasePart")) then
+		-- PrimaryPart hasn't replicated yet; listen for PrimaryPart or Body arrival
+		local waitConn: RBXScriptConnection? = nil
+		waitConn = inst.DescendantAdded:Connect(function(desc)
+			if desc.Name == "Body" and desc:IsA("BasePart") then
+				if waitConn then
+					waitConn:Disconnect()
+					waitConn = nil
+				end
+				trackMeteor(inst)
+			end
+		end)
+		inst:GetPropertyChangedSignal("PrimaryPart"):Once(function()
+			if waitConn then
+				waitConn:Disconnect()
+				waitConn = nil
+			end
+			trackMeteor(inst)
+		end)
 		return
 	end
 
@@ -896,7 +1213,7 @@ local function trackMeteor(inst: Instance)
 		end
 	end
 
-	-- Hook ShellChunks for instant 60 FPS local break-off debris
+	-- Hook ShellChunks for instant 60 FPS final break-off debris
 	local shellFolder = inst:FindFirstChild("ShellChunks")
 	if shellFolder then
 		for _, chunk in shellFolder:GetChildren() do
@@ -919,20 +1236,9 @@ local function trackMeteor(inst: Instance)
 	end
 
 	local function resolveHealthbar(rec: MeteorRecord)
-		local gui = body:FindFirstChild("Healthbar")
-		if gui and gui:IsA("BillboardGui") then
-			gui.MaxDistance = math.max(42, gui.MaxDistance)
-			local bar = gui:FindFirstChild("Bar")
-			local fill = if bar then bar:FindFirstChild("Fill") else nil
-			local stroke = if bar then bar:FindFirstChildOfClass("UIStroke") else nil
-			local weightLabel = gui:FindFirstChild("WeightLabel")
-			local weightStroke = if weightLabel then weightLabel:FindFirstChildOfClass("UIStroke") else nil
-			rec.hpGui = gui
-			rec.hpBar = if bar and bar:IsA("Frame") then bar else nil
-			rec.hpFill = if fill and fill:IsA("Frame") then fill else nil
-			rec.hpStroke = stroke
-			rec.hpWeightLabel = if weightLabel and weightLabel:IsA("TextLabel") then weightLabel else nil
-			rec.hpWeightStroke = weightStroke
+		ensureHealthbarReferences(rec)
+		if rec.hpFill then
+			rec.hpFill.Size = UDim2.new(math.clamp(rec.localHpRatio, 0, 1), 0, 1, 0)
 		end
 	end
 
@@ -955,20 +1261,24 @@ local function trackMeteor(inst: Instance)
 		hpBar = nil,
 		hpFill = nil,
 		hpStroke = nil,
+		hpRarityLabel = nil,
+		hpRarityStroke = nil,
 		hpWeightLabel = nil,
 		hpWeightStroke = nil,
+		localHpRatio = 1,
+		localBrokenChunks = {},
 		connections = connections,
 	}
 
 	resolveHealthbar(record)
 
-	-- Guard if MinePrompt or Healthbar is parented slightly after the tag replicates
+	-- Guard if MinePrompt, Healthbar, Bar, or Fill replicates after the tag
 	table.insert(
 		connections,
-		body.ChildAdded:Connect(function(child)
-			if child.Name == "MinePrompt" then
+		inst.DescendantAdded:Connect(function(desc)
+			if desc.Name == "MinePrompt" then
 				updateMeteorPrompt(inst)
-			elseif child.Name == "Healthbar" then
+			elseif desc.Name == "Healthbar" or desc.Name == "Bar" or desc.Name == "Fill" or desc.Name == "RarityLabel" or desc.Name == "WeightLabel" then
 				resolveHealthbar(record)
 			end
 		end)
@@ -997,6 +1307,9 @@ local function updateHealthbarFades()
 
 	local fadeSpan = HP_FADE_FAR - HP_FADE_NEAR
 	for meteor, rec in activeMeteors do
+		if not (rec.hpGui and rec.hpGui.Parent and rec.hpFill and rec.hpFill.Parent) then
+			ensureHealthbarReferences(rec)
+		end
 		local gui = rec.hpGui
 		if not (gui and gui.Parent and rec.body.Parent) then
 			continue
@@ -1013,6 +1326,12 @@ local function updateHealthbarFades()
 			end
 			if rec.hpStroke then
 				rec.hpStroke.Transparency = 0
+			end
+			if rec.hpRarityLabel then
+				rec.hpRarityLabel.TextTransparency = 0
+			end
+			if rec.hpRarityStroke then
+				rec.hpRarityStroke.Transparency = 0
 			end
 			if rec.hpWeightLabel then
 				rec.hpWeightLabel.TextTransparency = 0
@@ -1034,6 +1353,12 @@ local function updateHealthbarFades()
 			end
 			if rec.hpStroke then
 				rec.hpStroke.Transparency = tr
+			end
+			if rec.hpRarityLabel then
+				rec.hpRarityLabel.TextTransparency = tr
+			end
+			if rec.hpRarityStroke then
+				rec.hpRarityStroke.Transparency = tr
 			end
 			if rec.hpWeightLabel then
 				rec.hpWeightLabel.TextTransparency = tr
@@ -1069,13 +1394,8 @@ local function updateAmbientEffects(now: number)
 		local phase = now + rec.phaseOffset
 		local isHighTier = rec.rarity == "Rare" or rec.rarity == "Epic" or rec.rarity == "Legendary" or rec.rarity == "Mythic" or rec.rarity == "Cosmic" or rec.rarity == "Secret" or rec.rarity == "Eternal"
 
-		-- Calculate damage progress (0 = full HP, 1 = nearly broken) for progressive Core glow
-		local hp = meteor:GetAttribute("HP")
-		local maxHp = meteor:GetAttribute("MaxHP")
-		local damageRatio = 0
-		if type(hp) == "number" and type(maxHp) == "number" and maxHp > 0 then
-			damageRatio = math.clamp(1 - (hp / maxHp), 0, 1)
-		end
+		-- Calculate local damage progress (0 = full HP, 1 = nearly broken) for progressive Core glow
+		local damageRatio = math.clamp(1 - rec.localHpRatio, 0, 1)
 
 		-- 1. Subtle PointLight pulsing on Rare/Epic/Legendary + intensifying Core glow as HP drops
 		local pulseWave = math.sin(phase * 3.1)
@@ -1198,9 +1518,11 @@ function Mining.Init()
 
 	RunService.RenderStepped:Connect(function(dt: number)
 		local clampedDt = math.min(dt, 0.05)
+		local now = os.clock()
 		updateShakes(clampedDt)
 		updateFlyingDebris(clampedDt)
-		updateAmbientEffects(os.clock())
+		updateAmbientEffects(now)
+		updateMineZoneCircle(now)
 		updateHealthbarFades()
 	end)
 
@@ -1221,6 +1543,33 @@ function Mining.Init()
 			setCurrentlyMined(targetMeteor)
 		else
 			setCurrentlyMined(nil)
+		end
+	end)
+
+	local playerHpRemote = remotesFolder:WaitForChild("MeteorPlayerHP") :: RemoteEvent
+	playerHpRemote.OnClientEvent:Connect(function(meteor: Instance?, currentHp: any, maxHp: any, isReset: any)
+		if not (typeof(meteor) == "Instance" and meteor:IsA("Model")) then
+			return
+		end
+		local rec = activeMeteors[meteor]
+		if not rec then
+			trackMeteor(meteor)
+			rec = activeMeteors[meteor]
+		end
+		local curVal = if type(currentHp) == "number" then currentHp else 1
+		local maxVal = if type(maxHp) == "number" and maxHp > 0 then maxHp else 1
+		local ratio = math.clamp(curVal / maxVal, 0, 1)
+		if rec then
+			applyLocalMeteorHpRatio(rec, ratio, isReset == true)
+			if isReset ~= true and ratio > 0 then
+				breakLocalShellChunksForRatio(rec, ratio)
+			end
+		else
+			-- Direct fallback if record couldn't be created yet
+			local fill = meteor:FindFirstChild("Fill", true)
+			if fill and fill:IsA("Frame") then
+				fill.Size = UDim2.new(if isReset == true then 1 else ratio, 0, 1, 0)
+			end
 		end
 	end)
 

@@ -10,6 +10,7 @@
 --                         and 3 Strength Pack cards.
 --      * -- CASH --     : 3 Cash Pack cards.
 -- ZERO external rbxassetid:// assets — pure UI primitives & 3D ViewportFrames.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -642,7 +643,24 @@ function RobuxShop.Init()
 	local ownedGamepasses: { [string]: boolean } = {}
 	local countdownRemaining = ShopConfig.MagicOrb.CountdownSeconds
 
+	local function isGamepassOwnedOnClient(gp: ShopConfig.ShopGamepass): boolean
+		local hasPassAttrName = "HasPass_" .. tostring(gp.GamepassId)
+		return player:GetAttribute(hasPassAttrName) == true
+	end
+
 	local function requestBuy(productKey: string)
+		local gp = ShopConfig.GetGamepassByKey(productKey)
+		if gp then
+			if isGamepassOwnedOnClient(gp) then
+				return
+			end
+			if gp.GamepassId > 0 then
+				pcall(function()
+					MarketplaceService:PromptGamePassPurchase(player, gp.GamepassId)
+				end)
+				return
+			end
+		end
 		requestPurchaseRemote:FireServer(productKey)
 	end
 
@@ -2149,9 +2167,11 @@ function RobuxShop.Init()
 			end
 		end
 
-		-- 3) GAMEPASSES (OWNED! state synced strictly from server)
+		-- 3) GAMEPASSES (OWNED! state synced strictly from server HasPass_<passId> attribute on LocalPlayer)
 		for _, handle in gamepassHandles do
-			local isOwned = ownedGamepasses[handle.Config.Key] == true
+			local hasPassAttrName = "HasPass_" .. tostring(handle.Config.GamepassId)
+			local isOwned = player:GetAttribute(hasPassAttrName) == true
+			ownedGamepasses[handle.Config.Key] = isOwned
 			if isOwned then
 				handle.RobuxIcon.Visible = false
 				handle.PriceLbl.Text = "OWNED!"
@@ -2251,7 +2271,8 @@ function RobuxShop.Init()
 		end
 		if type(payload.OwnedGamepasses) == "table" then
 			for _, gp in ShopConfig.Gamepasses do
-				ownedGamepasses[gp.Key] = (payload.OwnedGamepasses[gp.Key] == true)
+				local hasPassAttrName = "HasPass_" .. tostring(gp.GamepassId)
+				ownedGamepasses[gp.Key] = (player:GetAttribute(hasPassAttrName) == true)
 			end
 		end
 		refreshDynamicBanners()
@@ -2275,11 +2296,16 @@ function RobuxShop.Init()
 	end)
 
 	for _, gp in ShopConfig.Gamepasses do
-		player:GetAttributeChangedSignal(gp.AttributeName):Connect(function()
-			ownedGamepasses[gp.Key] = (player:GetAttribute(gp.AttributeName) == true)
+		local hasPassAttrName = "HasPass_" .. tostring(gp.GamepassId)
+		player:GetAttributeChangedSignal(hasPassAttrName):Connect(function()
+			ownedGamepasses[gp.Key] = (player:GetAttribute(hasPassAttrName) == true)
 			refreshDynamicBanners()
 		end)
-		ownedGamepasses[gp.Key] = (player:GetAttribute(gp.AttributeName) == true)
+		player:GetAttributeChangedSignal(gp.AttributeName):Connect(function()
+			ownedGamepasses[gp.Key] = (player:GetAttribute(hasPassAttrName) == true)
+			refreshDynamicBanners()
+		end)
+		ownedGamepasses[gp.Key] = (player:GetAttribute(hasPassAttrName) == true)
 	end
 
 	player:GetAttributeChangedSignal("TrainingLevel"):Connect(function()

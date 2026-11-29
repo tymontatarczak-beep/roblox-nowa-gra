@@ -1,15 +1,19 @@
 --!strict
--- Server-authoritative Pickaxe Slap / PvP Knockback system:
--- 1) Players outside Safe Zones (SpawnZone & all Plot_1..Plot_6 bases) can slap nearby players with their Pickaxe.
--- 2) Knockback scales with the attacker's equipped Gobbler Index Pickaxe Aura (`IndexPickaxeAuraZone`):
---      No aura (0):  25 (base, 1.0x)
---      Zone 1 Aura: +10% (27.5)
---      Zone 2 Aura: +20% (30.0)
---      Zone 3 Aura: +35% (33.75)
---      Zone 4 Aura: +50% (37.5)
---      Zone 5 Aura: +65% (41.25) — controlled Cosmic knockback + aura-colored particle burst!
--- 3) If the slapped victim is carrying a regular Orb (excludes Robux Magic Orbs & Tutorial Orbs),
---    the Orb drops onto the ground with a physical hop & 1s Hold E ProximityPrompt.
+-- Server-authoritative PvP Hammer Slap / Knockback & Orb-Drop system:
+-- 1) Pickaxes CANNOT hit or knock back players (Pickaxes are strictly for mining meteors & training).
+-- 2) Only an equipped Hammer Tool (`IsHammer` / `HammerTier`) can hit and knock back nearby players.
+-- 3) Knockback scales with the attacker's equipped Hammer tier (`EquippedHammerTier`, 0..5):
+--      Tier 0 (Starter Hammer):  26 (base, 1.00x)
+--      Tier 1 (Meadow Hammer):   33 (+25%)
+--      Tier 2 (Desert Hammer):   39 (+50%)
+--      Tier 3 (Frost Hammer):    47 (+80%)
+--      Tier 4 (Volcano Hammer):  56 (+115%)
+--      Tier 5 (Cosmic Hammer):   66 (+155%) — huge Cosmic knockback + candy particle burst!
+-- 4) Whenever a player is hit/knocked back by a Hammer, they ALWAYS lose the Orb they are currently
+--    holding in their hand (whether carried overhead via RockCarry or held in hand from the hotbar via HeldItem),
+--    dropping it onto the ground with a physical hop & 1s Hold E ProximityPrompt.
+-- 5) All hit validation (equipped Hammer check, distance check, server cooldown, knockback & Orb drop)
+--    runs authoritatively on the server.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -21,19 +25,9 @@ local HeldItem = require(script.Parent.HeldItem)
 local Remotes = require(script.Parent.Remotes)
 local RockCarry = require(script.Parent.RockCarry)
 
-local SLAP_COOLDOWN = 1.5
-local MAX_SLAP_RANGE = 11.5
-local BASE_KNOCKBACK = 25
+local SLAP_COOLDOWN = 1.0
+local MAX_SLAP_RANGE = 12.0
 local PLOT_SAFE_MARGIN = 2.0
-
-local AURA_KNOCKBACK_MULT: { [number]: number } = {
-	[0] = 1.00, -- Base (25)
-	[1] = 1.10, -- Zone 1 Aura (+10% -> 27.5)
-	[2] = 1.20, -- Zone 2 Aura (+20% -> 30.0)
-	[3] = 1.35, -- Zone 3 Aura (+35% -> 33.75)
-	[4] = 1.50, -- Zone 4 Aura (+50% -> 37.5)
-	[5] = 1.65, -- Zone 5 Cosmic Aura (+65% -> 41.25)
-}
 
 local PickaxeCombat = {}
 
@@ -43,22 +37,9 @@ local initialized = false
 local slapHitRemote: RemoteEvent? = nil
 local noticeRemote: RemoteEvent? = nil
 
-local function isPositionInSafeZone(pos: Vector3): boolean
-	-- 1) SpawnZone bounds (covers spawn courtyard & bases)
-	local spawnFolder = workspace:FindFirstChild("SpawnZone")
-	if spawnFolder then
-		local minX = spawnFolder:GetAttribute("MinX")
-		local maxX = spawnFolder:GetAttribute("MaxX")
-		local minZ = spawnFolder:GetAttribute("MinZ")
-		local maxZ = spawnFolder:GetAttribute("MaxZ")
-		if type(minX) == "number" and type(maxX) == "number" and type(minZ) == "number" and type(maxZ) == "number" then
-			if pos.X >= minX and pos.X <= maxX and pos.Z >= minZ and pos.Z <= maxZ then
-				return true
-			end
-		end
-	end
-
-	-- 2) Every player Plot_1..Plot_6 bounding box (safe zone even if lengthened via Base Upgrades)
+-- Player bases/plots (Plot_1..Plot_6) remain protected so players incubating/hatching inside their base fence cannot be griefed,
+-- while anywhere outside player bases (including the courtyard and all mining zones) allows Hammer PvP & testing!
+local function isPositionInsidePlayerPlot(pos: Vector3): boolean
 	local plotsFolder = workspace:FindFirstChild("PlotSpawns")
 	if plotsFolder then
 		for _, plot in plotsFolder:GetChildren() do
@@ -83,38 +64,49 @@ local function isPositionInSafeZone(pos: Vector3): boolean
 			end
 		end
 	end
-
 	return false
 end
 
-local function hasPickaxeEquipped(player: Player): boolean
+-- Returns true ONLY if the player currently has a Hammer Tool equipped in their Character (never a Pickaxe!).
+local function getEquippedHammerTool(player: Player): Tool?
 	local character = player.Character
 	if not character then
-		return false
+		return nil
 	end
 	for _, child in character:GetChildren() do
-		if child:IsA("Tool") and child:GetAttribute("PickaxeId") ~= nil then
-			return true
+		if child:IsA("Tool") and (child:GetAttribute("HammerTier") ~= nil or child:GetAttribute("IsHammer") == true) then
+			return child
 		end
 	end
-	return false
+	return nil
 end
 
-local function getAuraZone(player: Player): number
-	local raw = player:GetAttribute("IndexPickaxeAuraZone")
-	if type(raw) == "number" and raw >= 1 then
-		return math.clamp(math.floor(raw), 1, 5)
+local function getHammerTier(player: Player, hammerTool: Tool?): number
+	if hammerTool then
+		local toolTier = hammerTool:GetAttribute("HammerTier")
+		if type(toolTier) == "number" then
+			return math.clamp(math.floor(toolTier), 0, 5)
+		end
+	end
+	local raw = player:GetAttribute("EquippedHammerTier")
+	if type(raw) == "number" then
+		return math.clamp(math.floor(raw), 0, 5)
+	end
+	local legacy = player:GetAttribute("IndexPickaxeAuraZone")
+	if type(legacy) == "number" then
+		return math.clamp(math.floor(legacy), 0, 5)
 	end
 	return 0
 end
 
-function PickaxeCombat.GetKnockbackForce(auraZone: number): number
-	local mult = AURA_KNOCKBACK_MULT[auraZone] or 1.0
-	return BASE_KNOCKBACK * mult
+function PickaxeCombat.GetKnockbackForce(hammerTier: number): number
+	local spec = GobblerIndexConfig.GetHammerOrDefault(hammerTier)
+	return spec.KnockbackForce
 end
 
-local function tryDropVictimOrb(victim: Player, victimPos: Vector3, knockDir: Vector3): boolean
-	-- Case 1: Overhead carried meteor Orb (always a regular world meteor Orb)
+-- Always knocks loose any Orb the victim is currently holding in their hands (overhead CarriedRock or hotbar HeldItem Core).
+local function dropVictimHeldOrb(victim: Player, victimPos: Vector3, knockDir: Vector3): boolean
+	-- Case 1: Overhead carried meteor Orb (RockCarry)
 	if RockCarry.IsCarrying(victim) then
 		local zone = victim:GetAttribute("CarriedRockZone")
 		local meteorId = victim:GetAttribute("CarriedRockId")
@@ -124,17 +116,32 @@ local function tryDropVictimOrb(victim: Player, victimPos: Vector3, knockDir: Ve
 		if type(zone) == "number" and type(meteorId) == "number" then
 			local effSize = if type(size) == "number" then size else 1
 			local effLevel = if type(sizeLevel) == "number" then sizeLevel else 1
-			DroppedOrbs.Spawn(victimPos + Vector3.new(0, 2.5, 0), zone, meteorId, effSize, effLevel, victimPos.Y - 3, knockDir)
+			DroppedOrbs.Spawn(
+				victimPos + Vector3.new(0, 2.5, 0),
+				zone,
+				meteorId,
+				effSize,
+				effLevel,
+				victimPos.Y - 3,
+				knockDir
+			)
 			return true
 		end
 		return false
 	end
 
-	-- Case 2: Holding a regular Orb in hands from hotbar (never drop Robux Magic Orbs or Tutorial Orbs!)
+	-- Case 2: Holding an Orb ("Core") in hands from hotbar / backpack (HeldItem)
 	local heldId = HeldItem.GetHeldItemId(victim)
-	if heldId and victim:GetAttribute("TutorialActive") ~= true then
+	if type(heldId) ~= "string" or heldId == "" then
+		local attrHeld = victim:GetAttribute("HeldHotbarItemId")
+		if type(attrHeld) == "string" and attrHeld ~= "" then
+			heldId = attrHeld
+		end
+	end
+
+	if heldId then
 		local item = CoreInventory.GetById(victim, heldId)
-		if item and item.ItemKind == "Core" and item.MeteorType ~= "MagicOrb" then
+		if item and item.ItemKind == "Core" then
 			local removed = CoreInventory.RemoveBatchByIds(victim, { heldId }, "Core")
 			if #removed > 0 then
 				HeldItem.Clear(victim)
@@ -160,11 +167,10 @@ local function findNearestValidVictim(attacker: Player, attackerHrp: BasePart, r
 	local candidates: { Player } = {}
 	if typeof(requestedTarget) == "Instance" and requestedTarget:IsA("Player") and requestedTarget ~= attacker then
 		table.insert(candidates, requestedTarget)
-	else
-		for _, p in Players:GetPlayers() do
-			if p ~= attacker then
-				table.insert(candidates, p)
-			end
+	end
+	for _, p in Players:GetPlayers() do
+		if p ~= attacker and p ~= requestedTarget then
+			table.insert(candidates, p)
 		end
 	end
 
@@ -192,7 +198,7 @@ local function findNearestValidVictim(attacker: Player, attackerHrp: BasePart, r
 	return bestPlayer, bestHrp
 end
 
-local function handleSlapRequest(attacker: Player, requestedTarget: any)
+local function handleHammerHitRequest(attacker: Player, requestedTarget: any)
 	if not attacker.Parent then
 		return
 	end
@@ -203,7 +209,10 @@ local function handleSlapRequest(attacker: Player, requestedTarget: any)
 	then
 		return
 	end
-	if not hasPickaxeEquipped(attacker) then
+
+	-- Strict weapon check: ONLY a Hammer Tool can hit players (Pickaxes are rejected!)
+	local hammerTool = getEquippedHammerTool(attacker)
+	if not hammerTool then
 		return
 	end
 
@@ -219,8 +228,8 @@ local function handleSlapRequest(attacker: Player, requestedTarget: any)
 		return
 	end
 
-	-- Safe Zone check for attacker
-	if isPositionInSafeZone(attackerHrp.Position) then
+	-- Players inside an active plot fence cannot attack or be attacked
+	if isPositionInsidePlayerPlot(attackerHrp.Position) then
 		return
 	end
 
@@ -229,41 +238,46 @@ local function handleSlapRequest(attacker: Player, requestedTarget: any)
 		return
 	end
 
-	-- Safe Zone check for victim (bases/plots are 100% Safe Zones!)
-	if isPositionInSafeZone(victimHrp.Position) then
+	if isPositionInsidePlayerPlot(victimHrp.Position) then
 		return
 	end
 
 	lastSlapAt[attacker] = now
 
-	-- Compute knockback vector scaled by attacker's Gobbler Index Pickaxe Aura
-	local auraZone = getAuraZone(attacker)
-	local force = PickaxeCombat.GetKnockbackForce(auraZone)
+	-- Compute knockback vector scaled by attacker's equipped Hammer tier
+	local hammerTier = getHammerTier(attacker, hammerTool)
+	local hammerSpec = GobblerIndexConfig.GetHammerOrDefault(hammerTier)
+	local force = hammerSpec.KnockbackForce
 	local flatDelta = Vector3.new(victimHrp.Position.X - attackerHrp.Position.X, 0, victimHrp.Position.Z - attackerHrp.Position.Z)
 	local dir = if flatDelta.Magnitude > 0.05 then flatDelta.Unit else attackerHrp.CFrame.LookVector
-	local upBoost = math.clamp(force * 0.35, 11, 18)
+	local upBoost = math.clamp(force * 0.36, 12, 22)
 	local knockbackVel = Vector3.new(dir.X * force, upBoost, dir.Z * force)
 
-	-- Drop carried regular Orb if victim was holding one
-	local droppedOrb = tryDropVictimOrb(victim, victimHrp.Position, dir)
+	-- Apply server-side impulse fallback as well as client impulse so knockback works even on idle/unfocused test clients
+	local victimHum = victim.Character and victim.Character:FindFirstChildOfClass("Humanoid")
+	if victimHum and victimHum.Health > 0 then
+		victimHum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+	victimHrp.AssemblyLinearVelocity = knockbackVel
 
-	-- Resolve aura colors for hit particle burst
-	local auraSpec = if auraZone > 0 then GobblerIndexConfig.GetPickaxeAura(auraZone) else nil
-	local primaryColor = if auraSpec then auraSpec.PrimaryColor else Color3.fromRGB(255, 224, 120)
-	local secondaryColor = if auraSpec then auraSpec.SecondaryColor else Color3.fromRGB(255, 255, 255)
+	-- ALWAYS drop the Orb the victim is currently holding in hand
+	local droppedOrb = dropVictimHeldOrb(victim, victimHrp.Position, dir)
+
+	local primaryColor = hammerSpec.PrimaryColor
+	local secondaryColor = hammerSpec.SecondaryColor
 
 	if slapHitRemote then
-		slapHitRemote:FireAllClients(attacker, victim, knockbackVel, auraZone, primaryColor, secondaryColor, droppedOrb)
+		slapHitRemote:FireAllClients(attacker, victim, knockbackVel, hammerTier, primaryColor, secondaryColor, droppedOrb)
 	end
 
 	if droppedOrb and noticeRemote then
 		noticeRemote:FireClient(
 			victim,
-			string.format('💥 <font color="#FF6B6B">%s</font> knocked your <font color="#FFD43B">Orb</font> to the ground!', attacker.DisplayName)
+			string.format('🔨💥 <font color="#FF6B6B">%s</font> smashed your <font color="#FFD43B">Orb</font> out of your hands!', attacker.DisplayName)
 		)
 		noticeRemote:FireClient(
 			attacker,
-			string.format('⛏️ Knocked <font color="#FFD43B">%s\'s Orb</font> loose! Hold <font color="#52FF7A">E</font> to grab it!', victim.DisplayName)
+			string.format('🔨 Knocked <font color="#FFD43B">%s\'s Orb</font> loose! Hold <font color="#52FF7A">E</font> to grab it!', victim.DisplayName)
 		)
 	end
 end
@@ -275,10 +289,13 @@ function PickaxeCombat.Init()
 	initialized = true
 
 	local slapReqRemote = Remotes.Get("PickaxeSlapRequest")
+	local hammerReqRemote = Remotes.Get("HammerSlapRequest")
 	slapHitRemote = Remotes.Get("PickaxeSlapHit")
 	noticeRemote = Remotes.Get("Notice")
 
-	slapReqRemote.OnServerEvent:Connect(handleSlapRequest)
+	slapReqRemote.OnServerEvent:Connect(handleHammerHitRequest)
+	hammerReqRemote.OnServerEvent:Connect(handleHammerHitRequest)
+
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastSlapAt[player] = nil
 	end)

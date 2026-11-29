@@ -352,7 +352,7 @@ local function handlePlaceOrb(player: Player, orbId: any, worldPos: any, noticeR
 	local baseDuration = if isMagicOrb
 		then 0
 		else MeteorConfig.CalculateIncubationTime(chosenCore.ZoneIndex, chosenCore.Rarity, chosenCore.SizeLevel)
-	local ownsFasterOrbs = player:GetAttribute("OwnsFasterOrbs") == true
+	local ownsFasterOrbs = player:GetAttribute("HasPass_2098315931") == true and player:GetAttribute("OwnsFasterOrbs") == true
 	local duration = if baseDuration > 0 and ownsFasterOrbs
 		then math.max(1, math.ceil(baseDuration * 0.5))
 		else baseDuration
@@ -593,7 +593,7 @@ function Incubator.GetIncubatingCoresForSave(player: Player): { CoreInventory.Co
 end
 
 local function applyFasterOrbsToActive(player: Player)
-	if player:GetAttribute("OwnsFasterOrbs") ~= true then
+	if player:GetAttribute("HasPass_2098315931") ~= true or player:GetAttribute("OwnsFasterOrbs") ~= true then
 		return
 	end
 	for orb, state in activeOrbs do
@@ -636,6 +636,9 @@ function Incubator.Init()
 		leavingByUserId[player.UserId] = nil
 		lastIncubatingByUserId[player.UserId] = nil
 		player:GetAttributeChangedSignal("OwnsFasterOrbs"):Connect(function()
+			applyFasterOrbsToActive(player)
+		end)
+		player:GetAttributeChangedSignal("HasPass_2098315931"):Connect(function()
 			applyFasterOrbsToActive(player)
 		end)
 	end

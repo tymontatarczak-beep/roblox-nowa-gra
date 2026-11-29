@@ -3,7 +3,6 @@
 -- Paste your real Developer Product IDs and Gamepass IDs from Roblox Creator Hub below.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
 
@@ -16,27 +15,10 @@ local ShopConfig = {}
 -- (2x Cash, 2x Faster Orbs, Double Your Strength, Upgraded Training Rock) on every rejoin
 -- so you can test buying from scratch each session. Must remain `false` in production!
 ShopConfig.RESET_SHOP_ON_REJOIN = false
-
--- !!! PRZED PUBLIKACJĄ GRY DLA GRACZY PRZEŁĄCZ NA `false` !!!
--- Gdy `true`, Gamepassy są traktowane przy wejściu jako NIEposiadane (pomija
--- MarketplaceService:UserOwnsGamePassAsync), dzięki czemu konto twórcy / testowe
--- widzi w sklepie cenę Robux zamiast "OWNED!", a kliknięcie wywołuje PromptGamePassPurchase.
--- Domyślnie działa TYLKO w Roblox Studio (bezpieczne na produkcji, dopóki ALLOW_LIVE = false).
-ShopConfig.FORCE_GAMEPASS_UNOWNED_FOR_TESTING = true
-
--- !!! ZAWSZE `false` NA PRODUKCJI !!!
--- Ustaw `true` wyłącznie na czas ręcznych testów na prywatnym opublikowanym serwerze
--- (wtedy zadziała tylko dla `game.CreatorId` lub ID wpisanych w `FORCE_GAMEPASS_UNOWNED_USER_IDS`).
+ShopConfig.TEST_FREE_PURCHASES = false
+ShopConfig.FORCE_GAMEPASS_UNOWNED_FOR_TESTING = false
 ShopConfig.FORCE_GAMEPASS_UNOWNED_ALLOW_LIVE = false
-
--- Opcjonalna lista UserId objętych trybem testowym Gamepassów.
--- Pusta tabela `{}` = wszystkie konta w Studio (lub wyłącznie `game.CreatorId` gdy ALLOW_LIVE = true).
--- Przykład: `[12345678] = true`
 ShopConfig.FORCE_GAMEPASS_UNOWNED_USER_IDS = {} :: { [number]: boolean }
-
--- Opcjonalna lista kluczy Gamepassów do wymuszenia jako nieposiadane.
--- Pusta tabela `{}` = WSZYSTKIE Gamepassy z katalogu (`FasterOrbs`, `DoubleCash`).
--- Przykład: `FasterOrbs = true`
 ShopConfig.FORCE_GAMEPASS_UNOWNED_KEYS = {} :: { [string]: boolean }
 
 -- ============================================================================
@@ -765,26 +747,9 @@ function ShopConfig.RollMagicOrbPet(rng: Random?): MagicOrbPet
 end
 
 -- Returns true when a Gamepass should be treated as UNOWNED for QA/creator testing.
--- Ignores live servers unless `FORCE_GAMEPASS_UNOWNED_ALLOW_LIVE` is explicitly enabled.
-function ShopConfig.IsGamepassForcedUnownedForTesting(userId: number, gamepassKey: string?): boolean
-	if ShopConfig.FORCE_GAMEPASS_UNOWNED_FOR_TESTING ~= true then
-		return false
-	end
-	if not RunService:IsStudio() and ShopConfig.FORCE_GAMEPASS_UNOWNED_ALLOW_LIVE ~= true then
-		return false
-	end
-	if gamepassKey ~= nil and next(ShopConfig.FORCE_GAMEPASS_UNOWNED_KEYS) ~= nil then
-		if ShopConfig.FORCE_GAMEPASS_UNOWNED_KEYS[gamepassKey] ~= true then
-			return false
-		end
-	end
-	if next(ShopConfig.FORCE_GAMEPASS_UNOWNED_USER_IDS) ~= nil then
-		return ShopConfig.FORCE_GAMEPASS_UNOWNED_USER_IDS[userId] == true
-	end
-	if RunService:IsStudio() then
-		return true
-	end
-	return game.CreatorId > 0 and userId == game.CreatorId
+-- Permanently disabled (returns false) so every player is checked strictly via player.UserId.
+function ShopConfig.IsGamepassForcedUnownedForTesting(_userId: number, _gamepassKey: string?): boolean
+	return false
 end
 
 return ShopConfig

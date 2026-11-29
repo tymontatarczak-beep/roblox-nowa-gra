@@ -1255,8 +1255,8 @@ candyMeteorDecorators.SolarSphinx = function(model, body, r, withEffects)
 	end
 end
 
--- 8. NebulaGobbler (COSMIC): deep galactic purple boulder (#5B17B8) with pulsing neon-purple cracks (#A83BFF / #D46BFF),
--- counter-rotating cosmic planetary rings, orbiting crystal moons, vivid purple sky beam pillar, PointLight & floating stardust!
+-- 8. NebulaGobbler (MYTHIC in Zone 2): deep galactic purple boulder (#5B17B8) with pulsing neon-purple cracks (#A83BFF / #D46BFF),
+-- counter-rotating cosmic planetary rings, orbiting crystal moons, PointLight & floating stardust!
 candyMeteorDecorators.NebulaGobbler = function(model, body, r, withEffects)
 	local cosmicDark = rgb(52, 16, 108)
 	local cosmicMid = Color3.fromHex("#5B17B8")
@@ -1353,6 +1353,363 @@ candyMeteorDecorators.NebulaGobbler = function(model, body, r, withEffects)
 			}),
 			14,
 			false
+		)
+	end
+end
+
+-- ============================================================================
+-- HIGH-TIER RARE METEOR DECORATORS FOR ZONES 3..5 (Cosmic, Secret, Eternal)
+-- ============================================================================
+
+-- FrostEmperor (Zone 3 COSMIC): royal cosmic-indigo & frost crystal geode with counter-rotating rings & orbiting frost stars
+candyMeteorDecorators.FrostEmperor = function(model, body, r, withEffects)
+	local frostIndigo = rgb(58, 18, 146)
+	local frostDeep = rgb(36, 12, 96)
+	local cosmicViolet = rgb(168, 86, 255)
+	local royalGold = rgb(255, 218, 68)
+	local iceCyan = rgb(92, 244, 255)
+
+	buildChunkedShell(model, r, BLOCK, frostIndigo, frostDeep, Vector3.new(1.24, 1.2, 1.22), function(chunk, idx, dir, cf, rad)
+		makeWedge(
+			chunk,
+			Vector3.new(0.68 * rad, 0.62 * rad, 0.68 * rad),
+			cf * CFrame.new(0.18 * rad, 0.14 * rad, -0.38 * rad) * A(0.26, -0.34, 0.28),
+			frostDeep,
+			M.SmoothPlastic
+		)
+		local crack = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.14 * rad, 1.24 * rad, 0.16 * rad),
+			cf * CFrame.new(0, 0, -0.56 * rad) * A(0, 0, 0.48 * (if idx % 2 == 0 then 1 else -1)),
+			cosmicViolet,
+			M.Neon
+		)
+		markPulseCrystal(crack)
+
+		local pos = dir * (1.02 * rad)
+		local look = CFrame.lookAt(pos, pos + dir)
+		local spireCol = if idx % 2 == 0 then iceCyan else royalGold
+		local spire = makeWedge(chunk, Vector3.new(0.32 * rad, 0.36 * rad, 0.92 * rad), look * CFrame.new(0, 0, -0.24 * rad), spireCol, M.Neon, 0.04)
+		markPulseCrystal(spire)
+	end)
+
+	local ringsFolder = Instance.new("Folder")
+	ringsFolder.Name = "OrbitRings"
+	ringsFolder.Parent = model
+	makeRingModel(ringsFolder, "Ring_1", 1.74 * r, 0.095 * r, 12, 24, -16, 1.45, cosmicViolet, 0.04)
+	makeRingModel(ringsFolder, "Ring_2", 2.06 * r, 0.085 * r, 12, -22, 18, -1.08, royalGold, 0.06)
+
+	local orbitFolder = Instance.new("Folder")
+	orbitFolder.Name = "OrbitShards"
+	orbitFolder.Parent = model
+	local shardCols = { royalGold, iceCyan, cosmicViolet, rgb(255, 255, 255), royalGold }
+	for i = 1, 5 do
+		local baseAngle = (i - 1) * (math.pi * 2 / 5)
+		local orbitRadius = (1.88 + (i % 2) * 0.36) * r
+		local orbitHeight = (0.18 + ((i % 3) - 1) * 0.34) * r
+		local shard = makePart(
+			orbitFolder,
+			BLOCK,
+			Vector3.new(0.28 * r, 0.48 * r, 0.28 * r),
+			CFrame.new(math.cos(baseAngle) * orbitRadius, orbitHeight, math.sin(baseAngle) * orbitRadius) * A(0.45, baseAngle, 0.35),
+			shardCols[i],
+			M.Neon
+		)
+		shard.Name = "OrbitShard_" .. tostring(i)
+		shard.CanQuery = false
+		shard.CanTouch = false
+		shard:SetAttribute("OrbitRadius", orbitRadius)
+		shard:SetAttribute("OrbitSpeed", 1.48 + i * 0.15)
+		shard:SetAttribute("OrbitAngle", baseAngle)
+		shard:SetAttribute("OrbitHeight", orbitHeight)
+		shard:SetAttribute("OrbitBob", 0.28 * r)
+		markPulseCrystal(shard)
+	end
+
+	if withEffects then
+		addLight(body, cosmicViolet, 24 * r, 2.2)
+		addMinimalistAura(
+			body,
+			"FrostEmperorAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 255, 255)),
+				ColorSequenceKeypoint.new(0.4, royalGold),
+				ColorSequenceKeypoint.new(1, cosmicViolet),
+			}),
+			14,
+			true
+		)
+	end
+end
+
+-- VolcanoDragon (Zone 4 SECRET): obsidian & blinding pure white-gold volcanic monolith with dual radiant rings & orbiting embers
+candyMeteorDecorators.VolcanoDragon = function(model, body, r, withEffects)
+	local obsidianDark = rgb(32, 24, 42)
+	local obsidianDeep = rgb(22, 16, 30)
+	local pureWhite = rgb(255, 255, 255)
+	local radiantGold = rgb(255, 234, 128)
+	local lavaOrange = rgb(255, 118, 36)
+
+	buildChunkedShell(model, r, BLOCK, obsidianDark, obsidianDeep, Vector3.new(1.26, 1.22, 1.24), function(chunk, idx, dir, cf, rad)
+		makeWedge(
+			chunk,
+			Vector3.new(0.7 * rad, 0.66 * rad, 0.7 * rad),
+			cf * CFrame.new(0.2 * rad, 0.16 * rad, -0.38 * rad) * A(0.28, -0.35, 0.3),
+			obsidianDeep,
+			M.SmoothPlastic
+		)
+		local crackA = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.16 * rad, 1.28 * rad, 0.18 * rad),
+			cf * CFrame.new(0, 0, -0.56 * rad) * A(0, 0, 0.5 * (if idx % 2 == 0 then 1 else -1)),
+			pureWhite,
+			M.Neon
+		)
+		markPulseCrystal(crackA)
+		local crackB = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.72 * rad, 0.14 * rad, 0.18 * rad),
+			cf * CFrame.new(0.08 * rad, 0.16 * rad, -0.57 * rad) * A(0, 0, -0.38 * (if idx % 2 == 0 then 1 else -1)),
+			radiantGold,
+			M.Neon
+		)
+		markPulseCrystal(crackB)
+
+		local pos = dir * (1.04 * rad)
+		local look = CFrame.lookAt(pos, pos + dir)
+		local hornCol = if idx % 2 == 0 then pureWhite else radiantGold
+		local horn = makeWedge(chunk, Vector3.new(0.34 * rad, 0.38 * rad, 0.98 * rad), look * CFrame.new(0, 0, -0.26 * rad), hornCol, M.Neon, 0.02)
+		markPulseCrystal(horn)
+	end)
+
+	local ringsFolder = Instance.new("Folder")
+	ringsFolder.Name = "OrbitRings"
+	ringsFolder.Parent = model
+	makeRingModel(ringsFolder, "Ring_1", 1.78 * r, 0.1 * r, 12, 25, -18, 1.6, pureWhite, 0.02)
+	makeRingModel(ringsFolder, "Ring_2", 2.12 * r, 0.09 * r, 12, -24, 20, -1.2, radiantGold, 0.05)
+
+	local orbitFolder = Instance.new("Folder")
+	orbitFolder.Name = "OrbitShards"
+	orbitFolder.Parent = model
+	local shardCols = { pureWhite, radiantGold, lavaOrange, pureWhite, radiantGold, lavaOrange }
+	for i = 1, 6 do
+		local baseAngle = (i - 1) * (math.pi * 2 / 6)
+		local orbitRadius = (1.92 + (i % 2) * 0.38) * r
+		local orbitHeight = (0.2 + ((i % 3) - 1) * 0.36) * r
+		local shard = makePart(
+			orbitFolder,
+			BLOCK,
+			Vector3.new(0.28 * r, 0.52 * r, 0.28 * r),
+			CFrame.new(math.cos(baseAngle) * orbitRadius, orbitHeight, math.sin(baseAngle) * orbitRadius) * A(0.45, baseAngle, 0.35),
+			shardCols[i],
+			M.Neon
+		)
+		shard.Name = "OrbitShard_" .. tostring(i)
+		shard.CanQuery = false
+		shard.CanTouch = false
+		shard:SetAttribute("OrbitRadius", orbitRadius)
+		shard:SetAttribute("OrbitSpeed", 1.55 + i * 0.15)
+		shard:SetAttribute("OrbitAngle", baseAngle)
+		shard:SetAttribute("OrbitHeight", orbitHeight)
+		shard:SetAttribute("OrbitBob", 0.3 * r)
+		markPulseCrystal(shard)
+	end
+
+	if withEffects then
+		addLight(body, pureWhite, 26 * r, 2.45)
+		addMinimalistAura(
+			body,
+			"SecretVolcanoMeteorAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, pureWhite),
+				ColorSequenceKeypoint.new(0.45, radiantGold),
+				ColorSequenceKeypoint.new(1, lavaOrange),
+			}),
+			14,
+			true
+		)
+	end
+end
+
+-- GalaxyGolem (Zone 5 COSMIC): dark cosmic stone with neon purple-cyan crystal spires & dual planetary rings
+candyMeteorDecorators.GalaxyGolem = function(model, body, r, withEffects)
+	candyMeteorDecorators.NebulaGobbler(model, body, r, withEffects)
+end
+
+-- SupernovaPhoenix (Zone 5 SECRET): blinding white-gold supernova boulder with radiant solar rings & orbiting star shards
+candyMeteorDecorators.SupernovaPhoenix = function(model, body, r, withEffects)
+	local starWhite = rgb(252, 252, 255)
+	local starCream = rgb(245, 236, 210)
+	local radiantGold = rgb(255, 224, 82)
+	local solarCyan = rgb(142, 248, 255)
+
+	buildChunkedShell(model, r, BLOCK, starWhite, starCream, Vector3.new(1.26, 1.22, 1.24), function(chunk, idx, dir, cf, rad)
+		makeWedge(
+			chunk,
+			Vector3.new(0.7 * rad, 0.64 * rad, 0.7 * rad),
+			cf * CFrame.new(0.2 * rad, 0.15 * rad, -0.38 * rad) * A(0.28, -0.35, 0.3),
+			radiantGold,
+			M.SmoothPlastic
+		)
+		local crack = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.16 * rad, 1.28 * rad, 0.18 * rad),
+			cf * CFrame.new(0, 0, -0.56 * rad) * A(0, 0, 0.5 * (if idx % 2 == 0 then 1 else -1)),
+			starWhite,
+			M.Neon
+		)
+		markPulseCrystal(crack)
+
+		local pos = dir * (1.04 * rad)
+		local look = CFrame.lookAt(pos, pos + dir)
+		local spireCol = if idx % 2 == 0 then starWhite else radiantGold
+		local spire = makeWedge(chunk, Vector3.new(0.34 * rad, 0.38 * rad, 0.96 * rad), look * CFrame.new(0, 0, -0.26 * rad), spireCol, M.Neon, 0.02)
+		markPulseCrystal(spire)
+	end)
+
+	local ringsFolder = Instance.new("Folder")
+	ringsFolder.Name = "OrbitRings"
+	ringsFolder.Parent = model
+	makeRingModel(ringsFolder, "Ring_1", 1.78 * r, 0.1 * r, 12, 25, -18, 1.65, starWhite, 0.02)
+	makeRingModel(ringsFolder, "Ring_2", 2.12 * r, 0.09 * r, 12, -24, 20, -1.25, radiantGold, 0.04)
+
+	local orbitFolder = Instance.new("Folder")
+	orbitFolder.Name = "OrbitShards"
+	orbitFolder.Parent = model
+	local shardCols = { starWhite, radiantGold, solarCyan, starWhite, radiantGold, solarCyan }
+	for i = 1, 6 do
+		local baseAngle = (i - 1) * (math.pi * 2 / 6)
+		local orbitRadius = (1.92 + (i % 2) * 0.38) * r
+		local orbitHeight = (0.2 + ((i % 3) - 1) * 0.36) * r
+		local shard = makePart(
+			orbitFolder,
+			BLOCK,
+			Vector3.new(0.28 * r, 0.52 * r, 0.28 * r),
+			CFrame.new(math.cos(baseAngle) * orbitRadius, orbitHeight, math.sin(baseAngle) * orbitRadius) * A(0.45, baseAngle, 0.35),
+			shardCols[i],
+			M.Neon
+		)
+		shard.Name = "OrbitShard_" .. tostring(i)
+		shard.CanQuery = false
+		shard.CanTouch = false
+		shard:SetAttribute("OrbitRadius", orbitRadius)
+		shard:SetAttribute("OrbitSpeed", 1.6 + i * 0.15)
+		shard:SetAttribute("OrbitAngle", baseAngle)
+		shard:SetAttribute("OrbitHeight", orbitHeight)
+		shard:SetAttribute("OrbitBob", 0.3 * r)
+		markPulseCrystal(shard)
+	end
+
+	if withEffects then
+		addLight(body, starWhite, 26 * r, 2.5)
+		addMinimalistAura(
+			body,
+			"SupernovaPhoenixAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, starWhite),
+				ColorSequenceKeypoint.new(0.5, radiantGold),
+				ColorSequenceKeypoint.new(1, solarCyan),
+			}),
+			14,
+			true
+		)
+	end
+end
+
+-- CelestialDragon (Zone 5 ETERNAL): supreme celestial turquoise-white-violet dragon crystal monolith with counter-rotating rings & 6 orbiting stars!
+candyMeteorDecorators.CelestialDragon = function(model, body, r, withEffects)
+	local eternalTurquoise = rgb(78, 255, 232)
+	local eternalMint = rgb(162, 255, 246)
+	local pureWhite = rgb(255, 255, 255)
+	local cosmicViolet = rgb(156, 56, 255)
+	local cosmicMagenta = rgb(228, 86, 255)
+	local celestialDeep = rgb(42, 28, 96)
+
+	buildChunkedShell(model, r, BLOCK, celestialDeep, cosmicViolet, Vector3.new(1.28, 1.24, 1.26), function(chunk, idx, dir, cf, rad)
+		makeWedge(
+			chunk,
+			Vector3.new(0.72 * rad, 0.68 * rad, 0.72 * rad),
+			cf * CFrame.new(0.22 * rad, 0.16 * rad, -0.4 * rad) * A(0.28, -0.35, 0.3),
+			celestialDeep,
+			M.SmoothPlastic
+		)
+		local crackA = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.16 * rad, 1.32 * rad, 0.18 * rad),
+			cf * CFrame.new(0, 0, -0.57 * rad) * A(0, 0, 0.52 * (if idx % 2 == 0 then 1 else -1)),
+			eternalTurquoise,
+			M.Neon
+		)
+		markPulseCrystal(crackA)
+
+		local crackB = makePart(
+			chunk,
+			BLOCK,
+			Vector3.new(0.76 * rad, 0.15 * rad, 0.18 * rad),
+			cf * CFrame.new(0.08 * rad, 0.16 * rad, -0.58 * rad) * A(0, 0, -0.4 * (if idx % 2 == 0 then 1 else -1)),
+			pureWhite,
+			M.Neon
+		)
+		markPulseCrystal(crackB)
+
+		local pos = dir * (1.06 * rad)
+		local look = CFrame.lookAt(pos, pos + dir)
+		local hornCol = if idx % 3 == 0 then pureWhite elseif idx % 2 == 0 then eternalTurquoise else cosmicMagenta
+		local horn = makeWedge(chunk, Vector3.new(0.36 * rad, 0.42 * rad, 1.08 * rad), look * CFrame.new(0, 0, -0.28 * rad), hornCol, M.Neon, 0.02)
+		markPulseCrystal(horn)
+	end)
+
+	local ringsFolder = Instance.new("Folder")
+	ringsFolder.Name = "OrbitRings"
+	ringsFolder.Parent = model
+	makeRingModel(ringsFolder, "Ring_1", 1.84 * r, 0.11 * r, 12, 26, -18, 1.75, eternalTurquoise, 0.02)
+	makeRingModel(ringsFolder, "Ring_2", 2.2 * r, 0.095 * r, 12, -24, 22, -1.35, cosmicMagenta, 0.04)
+
+	local orbitFolder = Instance.new("Folder")
+	orbitFolder.Name = "OrbitShards"
+	orbitFolder.Parent = model
+	local shardCols = { eternalTurquoise, pureWhite, cosmicMagenta, eternalMint, pureWhite, cosmicViolet }
+	for i = 1, 6 do
+		local baseAngle = (i - 1) * (math.pi * 2 / 6)
+		local orbitRadius = (1.96 + (i % 2) * 0.4) * r
+		local orbitHeight = (0.22 + ((i % 3) - 1) * 0.38) * r
+		local shard = makePart(
+			orbitFolder,
+			BLOCK,
+			Vector3.new(0.3 * r, 0.56 * r, 0.3 * r),
+			CFrame.new(math.cos(baseAngle) * orbitRadius, orbitHeight, math.sin(baseAngle) * orbitRadius) * A(0.48, baseAngle, 0.38),
+			shardCols[i],
+			M.Neon
+		)
+		shard.Name = "OrbitShard_" .. tostring(i)
+		shard.CanQuery = false
+		shard.CanTouch = false
+		shard:SetAttribute("OrbitRadius", orbitRadius)
+		shard:SetAttribute("OrbitSpeed", 1.7 + i * 0.16)
+		shard:SetAttribute("OrbitAngle", baseAngle)
+		shard:SetAttribute("OrbitHeight", orbitHeight)
+		shard:SetAttribute("OrbitBob", 0.32 * r)
+		markPulseCrystal(shard)
+	end
+
+	if withEffects then
+		addLight(body, eternalTurquoise, 28 * r, 2.75)
+		addMinimalistAura(
+			body,
+			"EternalCelestialMeteorAura",
+			ColorSequence.new({
+				ColorSequenceKeypoint.new(0, eternalTurquoise),
+				ColorSequenceKeypoint.new(0.35, pureWhite),
+				ColorSequenceKeypoint.new(0.7, cosmicMagenta),
+				ColorSequenceKeypoint.new(1, cosmicViolet),
+			}),
+			14,
+			true
 		)
 	end
 end
@@ -1489,11 +1846,17 @@ function MeteorVisuals.Build(zone: number, id: number, scale: number, withEffect
 		return model
 	end
 
-	-- Standard Zone 2..5 meteor
+	-- Standard Zone 3..5 meteor
 	local body = (legacyBuilders[cfg.ShapeStyle] or legacyBuilders.Boulder)(model, r, cfg)
 	body.CanCollide = true
 	body.Name = "Body"
 	model.PrimaryPart = body
+
+	-- Also nest the dedicated Core inside standard meteors so inner glow and 0-HP break reveal work identically
+	local core = MeteorVisuals.BuildCore(zone, id, scale * 0.62, withEffects)
+	if core then
+		core.Parent = model
+	end
 
 	if withEffects and cfg.HasParticles then
 		addLight(body, cfg.AccentColor, 10 * scale, 1.2)

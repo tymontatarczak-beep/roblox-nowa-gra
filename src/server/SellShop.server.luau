@@ -91,13 +91,11 @@ sellItemsRemote.OnServerEvent:Connect(function(player: Player, rawIds: any, rawT
 	end
 
 	if totalPayout > 0 then
-		local multAttr = player:GetAttribute("IndexCashMult")
-		local cashMult = if type(multAttr) == "number" and multAttr >= 1 then multAttr else 1
-		local gpCashMult = if player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
+		local gpCashMult = if player:GetAttribute("HasPass_2101891216") == true and player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
 		local potionCashMult = if player:GetAttribute("PotionCashActive") == true then 2 else 1
 		local friendAttr = player:GetAttribute("FriendBoostMult")
 		local friendCashMult = if type(friendAttr) == "number" and friendAttr >= 1 then friendAttr else 1
-		local finalMult = cashMult * gpCashMult * potionCashMult * friendCashMult
+		local finalMult = gpCashMult * potionCashMult * friendCashMult
 		if finalMult > 1 then
 			totalPayout = math.max(totalPayout, math.round(totalPayout * finalMult))
 		end

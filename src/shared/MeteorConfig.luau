@@ -1025,4 +1025,24 @@ function MeteorConfig.DistanceTo(meteor: Model, point: Vector3): number
 	return (rel - clamped).Magnitude
 end
 
+-- Returns the exact horizontal mining zone radius (measured on the X/Z plane from the meteor's center)
+-- that matches the red mining circle on the ground.
+function MeteorConfig.GetMineZoneRadius(meteor: Model): number
+	local body = meteor.PrimaryPart
+	local halfExtent = if body then math.max(body.Size.X, body.Size.Z) * 0.5 else 1.3
+	return MeteorConfig.StopMineRange + halfExtent
+end
+
+-- Horizontal (2D X/Z) distance from a world point to the meteor's center.
+function MeteorConfig.HorizontalDistanceTo(meteor: Model, point: Vector3): number
+	local body = meteor.PrimaryPart
+	local center = if body then body.Position else meteor:GetPivot().Position
+	return Vector2.new(point.X - center.X, point.Z - center.Z).Magnitude
+end
+
+-- True when `point` is inside the horizontal red mining circle around `meteor`.
+function MeteorConfig.IsInsideMineZone(meteor: Model, point: Vector3): boolean
+	return MeteorConfig.HorizontalDistanceTo(meteor, point) <= MeteorConfig.GetMineZoneRadius(meteor)
+end
+
 return MeteorConfig

@@ -1024,7 +1024,7 @@ function BaseGoobers.Init()
 		end
 	end)
 
-	-- Exact 1.0s passive Cash income loop (applies permanent Gobbler Index +0.5%/zone multiplier with fractional carryover)
+	-- Exact 1.0s passive Cash income loop (with fractional carryover)
 	task.spawn(function()
 		while true do
 			task.wait(INCOME_INTERVAL)
@@ -1034,13 +1034,11 @@ function BaseGoobers.Init()
 					local leaderstats = player:FindFirstChild("leaderstats")
 					local cash = leaderstats and leaderstats:FindFirstChild("Cash")
 					if cash and cash:IsA("NumberValue") then
-						local multAttr = player:GetAttribute("IndexCashMult")
-						local cashMult = if type(multAttr) == "number" and multAttr >= 1 then multAttr else 1
-						local gpCashMult = if player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
+						local gpCashMult = if player:GetAttribute("HasPass_2101891216") == true and player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
 						local potionCashMult = if player:GetAttribute("PotionCashActive") == true then 2 else 1
 						local friendAttr = player:GetAttribute("FriendBoostMult")
 						local friendCashMult = if type(friendAttr) == "number" and friendAttr >= 1 then friendAttr else 1
-						local exactGain = cps * cashMult * gpCashMult * potionCashMult * friendCashMult + (cashRemainderByPlayer[player] or 0)
+						local exactGain = cps * gpCashMult * potionCashMult * friendCashMult + (cashRemainderByPlayer[player] or 0)
 						local wholeGain = math.floor(exactGain)
 						cashRemainderByPlayer[player] = exactGain - wholeGain
 						if wholeGain > 0 then

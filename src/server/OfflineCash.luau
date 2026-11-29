@@ -104,10 +104,8 @@ local function computeCurrentOnlineCashPerSec(player: Player): number
 	if baseCps <= 0 then
 		return 0
 	end
-	local multAttr = player:GetAttribute("IndexCashMult")
-	local indexMult = if type(multAttr) == "number" and multAttr >= 1 then multAttr else 1
-	local gpMult = if player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
-	return baseCps * indexMult * gpMult
+	local gpMult = if player:GetAttribute("HasPass_2101891216") == true and player:GetAttribute("OwnsDoubleCash") == true then 2 else 1
+	return baseCps * gpMult
 end
 
 local function syncRateAttributes(player: Player)
@@ -603,10 +601,10 @@ local function watchPlayer(player: Player)
 	player:GetAttributeChangedSignal("CashPerSec"):Connect(function()
 		syncRateAttributes(player)
 	end)
-	player:GetAttributeChangedSignal("IndexCashMult"):Connect(function()
+	player:GetAttributeChangedSignal("OwnsDoubleCash"):Connect(function()
 		syncRateAttributes(player)
 	end)
-	player:GetAttributeChangedSignal("OwnsDoubleCash"):Connect(function()
+	player:GetAttributeChangedSignal("HasPass_2101891216"):Connect(function()
 		syncRateAttributes(player)
 	end)
 	player:GetAttributeChangedSignal("AssignedPlotIndex"):Connect(function()

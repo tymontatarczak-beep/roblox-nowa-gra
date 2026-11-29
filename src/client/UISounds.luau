@@ -130,6 +130,12 @@ function UISounds.PlaySlapHit(auraZone: number?)
 	end
 end
 
+-- Crisp, lightweight swoosh sound when swinging the PvP Hammer
+function UISounds.PlayHammerSwing(hammerTier: number?)
+	local z = if type(hammerTier) == "number" then math.clamp(hammerTier, 0, 5) else 0
+	playOneShot(SOUND_SOFT_POP, 0.22, 0.86 + z * 0.04, 0.04, 0.35)
+end
+
 -- Short candy sparkle chime when upgrading the Training Rock
 function UISounds.PlayUpgradeCelebration()
 	playOneShot(SOUND_PING, 0.34, 1.22, 0.02, 0.75)

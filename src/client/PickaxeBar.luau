@@ -13,6 +13,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GobblerIndexConfig = require(Shared:WaitForChild("GobblerIndexConfig"))
+local HammerModel = require(Shared:WaitForChild("HammerModel"))
 local PickaxeConfig = require(Shared:WaitForChild("PickaxeConfig"))
 local PickaxeModel = require(Shared:WaitForChild("PickaxeModel"))
 local MeteorConfig = require(Shared:WaitForChild("MeteorConfig"))
@@ -42,7 +44,7 @@ type ItemSlotHandle = {
 
 local PickaxeBar = {}
 
-local MAX_VISIBLE_ITEMS = 8
+local MAX_VISIBLE_ITEMS = 7
 local PICKAXE_SLOT_SIZE = 68
 local PICKAXE_SLOT_SIZE_EQUIPPED = 72
 local ITEM_SLOT_SIZE = 66
@@ -54,9 +56,9 @@ local BG_IDLE_COLOR = Color3.fromRGB(24, 28, 42)
 local BG_EQUIPPED_COLOR = Color3.fromRGB(30, 44, 42)
 local CASH_TEXT_COLOR = Color3.fromRGB(92, 255, 112)
 local CORE_TAG_COLOR = Color3.fromRGB(220, 232, 255)
+local HAMMER_TAG_COLOR = Color3.fromRGB(255, 214, 102)
 
-local KEY_CODES_2_TO_9: { Enum.KeyCode } = {
-	Enum.KeyCode.Two,
+local KEY_CODES_ITEMS: { Enum.KeyCode } = {
 	Enum.KeyCode.Three,
 	Enum.KeyCode.Four,
 	Enum.KeyCode.Five,
@@ -223,6 +225,25 @@ local function isPickaxeTool(inst: Instance): boolean
 		return true
 	end
 	return PickaxeConfig.Get(inst.Name) ~= nil
+end
+
+local function isHammerTool(inst: Instance): boolean
+	if not inst:IsA("Tool") then
+		return false
+	end
+	return inst:GetAttribute("HammerTier") ~= nil or inst:GetAttribute("IsHammer") == true
+end
+
+local function getCurrentHammerSpec(player: Player): GobblerIndexConfig.HammerSpec
+	local tierAttr = player:GetAttribute("EquippedHammerTier")
+	if type(tierAttr) == "number" then
+		return GobblerIndexConfig.GetHammerOrDefault(tierAttr)
+	end
+	local auraAttr = player:GetAttribute("IndexPickaxeAuraZone")
+	if type(auraAttr) == "number" then
+		return GobblerIndexConfig.GetHammerOrDefault(auraAttr)
+	end
+	return GobblerIndexConfig.GetHammerOrDefault(0)
 end
 
 local function getCurrentPickaxeConfig(player: Player): PickaxeConfig.Pickaxe
@@ -482,7 +503,61 @@ function PickaxeBar.Init()
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 
+	-- Slot 2: PvP Hammer (Starter Hammer or equipped Index Hammer)
+	local hammerSlot = Instance.new("TextButton")
+	hammerSlot.Name = "HammerSlot2"
+	hammerSlot.LayoutOrder = 2
+	hammerSlot.Size = UDim2.fromOffset(PICKAXE_SLOT_SIZE, PICKAXE_SLOT_SIZE)
+	hammerSlot.Parent = barContainer
+
+	local hammerStroke = styleCandySlot(hammerSlot, STROKE_IDLE_COLOR)
+	addSlotKeyLabel(hammerSlot, "2")
+
+	local hammerViewport = Instance.new("ViewportFrame")
+	hammerViewport.Name = "HammerViewport"
+	hammerViewport.AnchorPoint = Vector2.new(0.5, 0.5)
+	hammerViewport.Position = UDim2.fromScale(0.5, 0.46)
+	hammerViewport.Size = UDim2.fromScale(0.90, 0.88)
+	hammerViewport.BackgroundTransparency = 1
+	hammerViewport.Active = false
+	hammerViewport.Ambient = Color3.fromRGB(228, 232, 244)
+	hammerViewport.LightColor = Color3.fromRGB(255, 252, 245)
+	hammerViewport.LightDirection = Vector3.new(-1, -1, -0.6)
+	hammerViewport.ZIndex = 2
+	hammerViewport.Parent = hammerSlot
+
+	local hammerTag = Instance.new("TextLabel")
+	hammerTag.Name = "HammerTag"
+	hammerTag.AnchorPoint = Vector2.new(0.5, 1)
+	hammerTag.Position = UDim2.new(0.5, 0, 1, -3)
+	hammerTag.Size = UDim2.new(1, -8, 0, 14)
+	hammerTag.BackgroundTransparency = 1
+	hammerTag.Active = false
+	hammerTag.Font = Enum.Font.FredokaOne
+	hammerTag.Text = "PvP"
+	hammerTag.TextSize = 11
+	hammerTag.TextColor3 = HAMMER_TAG_COLOR
+	hammerTag.TextXAlignment = Enum.TextXAlignment.Center
+	hammerTag.TextYAlignment = Enum.TextYAlignment.Bottom
+	hammerTag.ZIndex = 4
+	hammerTag.Parent = hammerSlot
+
+	local hammerTagStroke = Instance.new("UIStroke")
+	hammerTagStroke.Color = Color3.fromRGB(12, 14, 22)
+	hammerTagStroke.Thickness = 1.8
+	hammerTagStroke.LineJoinMode = Enum.LineJoinMode.Round
+	hammerTagStroke.Parent = hammerTag
+
+	local hammerClickOverlay = addClickOverlay(hammerSlot)
+
+	local hammerCamera = Instance.new("Camera")
+	hammerCamera.FieldOfView = 38
+	hammerCamera.CFrame = CFrame.lookAt(Vector3.new(4.9, 0.15, 0.2), Vector3.new(0, 0, 0))
+	hammerCamera.Parent = hammerViewport
+	hammerViewport.CurrentCamera = hammerCamera
+
 	local previewModel: Model? = nil
+	local hammerPreviewModel: Model? = nil
 	local currentItems: { InventoryItem } = {}
 
 	local function isCarrying(): boolean
@@ -541,6 +616,27 @@ function PickaxeBar.Init()
 		previewModel = model
 	end
 
+	local function refreshHammerViewportModel()
+		if hammerPreviewModel then
+			hammerPreviewModel:Destroy()
+			hammerPreviewModel = nil
+		end
+
+		local spec = getCurrentHammerSpec(player)
+		local model = HammerModel.CreatePreviewModel(spec.Tier)
+		model.Parent = hammerViewport
+
+		local bbCFrame, bbSize = model:GetBoundingBox()
+		local centerOffset = model:GetPivot():ToObjectSpace(bbCFrame).Position
+		model:PivotTo(CFrame.Angles(math.rad(-42), math.rad(-18), 0) * CFrame.new(-centerOffset))
+
+		local radius = math.max(1.4, bbSize.Magnitude * 0.5)
+		local camDist = (radius / math.sin(math.rad(19))) * 0.80
+		hammerCamera.CFrame = CFrame.lookAt(Vector3.new(camDist, camDist * 0.05, camDist * 0.06), Vector3.new(0, 0, 0))
+
+		hammerPreviewModel = model
+	end
+
 	local function isEquipped(): boolean
 		local character = player.Character
 		if not character then
@@ -548,6 +644,19 @@ function PickaxeBar.Init()
 		end
 		for _, child in character:GetChildren() do
 			if isPickaxeTool(child) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function isHammerEquipped(): boolean
+		local character = player.Character
+		if not character then
+			return false
+		end
+		for _, child in character:GetChildren() do
+			if isHammerTool(child) then
 				return true
 			end
 		end
@@ -609,6 +718,25 @@ function PickaxeBar.Init()
 			Thickness = if equipped then 4.2 else 2.8,
 			Transparency = if equipped then 0 else 0.14,
 		}):Play()
+
+		local hammerEquipped = isHammerEquipped()
+		local hammerSpec = getCurrentHammerSpec(player)
+		local hammerColor = hammerSpec.PrimaryColor
+		local hStrokeColor = if hammerEquipped then hammerColor:Lerp(Color3.new(1, 1, 1), 0.25) else hammerColor
+		local hBgColor = if hammerEquipped then BG_IDLE_COLOR:Lerp(hammerColor, 0.26) else BG_IDLE_COLOR
+		local hTargetSize = if hammerEquipped then PICKAXE_SLOT_SIZE_EQUIPPED else PICKAXE_SLOT_SIZE
+
+		TweenService:Create(hammerSlot, tweenInfo, {
+			Size = UDim2.fromOffset(hTargetSize, hTargetSize),
+			BackgroundColor3 = hBgColor,
+			BackgroundTransparency = if hammerEquipped then 0.12 else 0.22,
+		}):Play()
+
+		TweenService:Create(hammerStroke, tweenInfo, {
+			Color = hStrokeColor,
+			Thickness = if hammerEquipped then 4.2 else 2.8,
+			Transparency = if hammerEquipped then 0 else 0.14,
+		}):Play()
 	end
 
 	local function togglePickaxe()
@@ -646,6 +774,39 @@ function PickaxeBar.Init()
 					tool = child :: Tool
 					break
 				end
+			end
+		end
+		if tool then
+			humanoid:EquipTool(tool)
+		end
+	end
+
+	local function toggleHammer()
+		if isCarrying() then
+			return
+		end
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not (character and humanoid and humanoid.Health > 0) then
+			return
+		end
+
+		setSelectedItem(nil, true, nil)
+
+		if isHammerEquipped() then
+			humanoid:UnequipTools()
+			return
+		end
+
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		if not backpack then
+			return
+		end
+		local tool: Tool? = nil
+		for _, child in backpack:GetChildren() do
+			if isHammerTool(child) then
+				tool = child :: Tool
+				break
 			end
 		end
 		if tool then
@@ -713,7 +874,7 @@ function PickaxeBar.Init()
 			local item = visibleItems[i]
 			local itemKind = item.ItemKind or "Core"
 			item.ItemKind = itemKind
-			local slotNumber = i + 1 -- 2..9
+			local slotNumber = i + 2 -- 3..9 (Slot 1 = Pickaxe, Slot 2 = Hammer)
 			local rarityColor = MeteorConfig.GetRarityColor(item.Rarity)
 
 			local itemBtn = Instance.new("TextButton")
@@ -862,6 +1023,7 @@ function PickaxeBar.Init()
 	end
 
 	slotClickOverlay.Activated:Connect(togglePickaxe)
+	hammerClickOverlay.Activated:Connect(toggleHammer)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if gameProcessed or isCarrying() then
@@ -871,7 +1033,11 @@ function PickaxeBar.Init()
 			togglePickaxe()
 			return
 		end
-		for i, keyCode in KEY_CODES_2_TO_9 do
+		if input.KeyCode == Enum.KeyCode.Two then
+			toggleHammer()
+			return
+		end
+		for i, keyCode in KEY_CODES_ITEMS do
 			if input.KeyCode == keyCode then
 				toggleItemSlot(i)
 				return
@@ -910,7 +1076,7 @@ function PickaxeBar.Init()
 		end
 		charAddedConn = character.ChildAdded:Connect(function(child)
 			if child:IsA("Tool") then
-				if isPickaxeTool(child) and selectedItemId ~= nil then
+				if (isPickaxeTool(child) or isHammerTool(child)) and selectedItemId ~= nil then
 					setSelectedItem(nil, true)
 				end
 				refreshEquippedStyle()
@@ -933,8 +1099,14 @@ function PickaxeBar.Init()
 		refreshViewportModel()
 		refreshEquippedStyle()
 	end
+	local function onHammerChanged()
+		refreshHammerViewportModel()
+		refreshEquippedStyle()
+	end
 	player:GetAttributeChangedSignal("EquippedPickaxeId"):Connect(onPickaxeChanged)
 	player:GetAttributeChangedSignal("EquippedPickaxe"):Connect(onPickaxeChanged)
+	player:GetAttributeChangedSignal("EquippedHammerTier"):Connect(onHammerChanged)
+	player:GetAttributeChangedSignal("IndexPickaxeAuraZone"):Connect(onHammerChanged)
 
 	-- Carry Mode focus: hide entire hotbar & tooltip while carrying a meteor core
 	local function refreshCarryVisibility()
@@ -955,6 +1127,7 @@ function PickaxeBar.Init()
 	player:GetAttributeChangedSignal("CarriedRockZone"):Connect(refreshCarryVisibility)
 
 	refreshViewportModel()
+	refreshHammerViewportModel()
 	refreshEquippedStyle()
 	requestInventoryRemote:FireServer()
 end
