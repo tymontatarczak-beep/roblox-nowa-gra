@@ -21,6 +21,7 @@ local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local BaseGoobers = require(script.Parent.BaseGoobers)
 local BaseUpgrade = require(script.Parent.BaseUpgrade)
 local CoreInventory = require(script.Parent.CoreInventory)
+local DevDataReset = require(script.Parent.DevDataReset)
 local Incubator = require(script.Parent.Incubator)
 local PotionService = require(script.Parent.PotionService)
 
@@ -243,7 +244,7 @@ end
 
 local function savePlayerNow(player: Player, isLeaving: boolean): boolean
 	local userId = player.UserId
-	if userId <= 0 or not progressStore then
+	if userId <= 0 or not progressStore or DevDataReset.IsSaveSuppressed(userId) then
 		return false
 	end
 	if not loadedByUserId[userId] or loadFailedByUserId[userId] then
@@ -282,6 +283,10 @@ end
 
 local function loadPlayer(player: Player)
 	local userId = player.UserId
+	DevDataReset.WaitForPreloadReset(userId)
+	if not player.Parent then
+		return
+	end
 	loadedByUserId[userId] = nil
 	loadFailedByUserId[userId] = nil
 	savedOnLeaveByUserId[userId] = nil
@@ -399,6 +404,12 @@ function PlayerDataService.Init()
 		return
 	end
 	initialized = true
+
+	DevDataReset.RegisterCacheReset("PlayerDataService", function(userId: number)
+		loadedByUserId[userId] = nil
+		loadFailedByUserId[userId] = nil
+		savedOnLeaveByUserId[userId] = nil
+	end)
 
 	Players.PlayerAdded:Connect(function(player: Player)
 		task.spawn(loadPlayer, player)

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CodesConfig = require(Shared:WaitForChild("CodesConfig"))
+local DevDataReset = require(script.Parent.DevDataReset)
 local Remotes = require(script.Parent.Remotes)
 
 local DATASTORE_NAME = "PlayerSettingsAndCodes_LAUNCH_V1"
@@ -87,6 +88,7 @@ end
 
 local function loadPlayerData(player: Player): StoredPlayerData
 	local userId = player.UserId
+	DevDataReset.WaitForPreloadReset(userId)
 	if loadedByUserId[userId] and dataByUserId[userId] then
 		return dataByUserId[userId]
 	end
@@ -125,7 +127,7 @@ local function loadPlayerData(player: Player): StoredPlayerData
 end
 
 local function saveUserIdNow(userId: number)
-	if userId <= 0 or not settingsStore then
+	if userId <= 0 or not settingsStore or DevDataReset.IsSaveSuppressed(userId) then
 		dirtyByUserId[userId] = nil
 		return
 	end
@@ -190,6 +192,17 @@ function SettingsService.Init()
 		return
 	end
 	initialized = true
+
+	DevDataReset.RegisterCacheReset("SettingsService", function(userId: number, onlinePlayer: Player?)
+		dirtyByUserId[userId] = nil
+		saveScheduledByUserId[userId] = nil
+		loadedByUserId[userId] = nil
+		local fresh = makeDefaultData()
+		dataByUserId[userId] = if onlinePlayer then fresh else nil
+		if onlinePlayer and onlinePlayer.Parent and settingsSyncRemote then
+			settingsSyncRemote:FireClient(onlinePlayer, toClientPayload(fresh))
+		end
+	end)
 
 	settingsSyncRemote = Remotes.Get("SettingsSync")
 	updateSettingsRemote = Remotes.Get("UpdateSettings")

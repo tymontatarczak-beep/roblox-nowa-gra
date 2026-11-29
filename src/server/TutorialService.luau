@@ -18,6 +18,7 @@ local SpeedConfig = require(Shared:WaitForChild("SpeedConfig"))
 local TutorialConfig = require(Shared:WaitForChild("TutorialConfig"))
 
 local CoreInventory = require(script.Parent.CoreInventory)
+local DevDataReset = require(script.Parent.DevDataReset)
 local PickaxeTool = require(script.Parent.PickaxeTool)
 local Remotes = require(script.Parent.Remotes)
 local Training = require(script.Parent.Training)
@@ -520,7 +521,7 @@ local function handleMineStart(player: Player)
 end
 
 local function saveCompletionByUserId(userId: number)
-	if userId <= 0 or not tutorialStore then
+	if userId <= 0 or not tutorialStore or DevDataReset.IsSaveSuppressed(userId) then
 		pendingCompletionSave[userId] = nil
 		return
 	end
@@ -568,6 +569,10 @@ function TutorialService.NotifyOrbHatched(player: Player)
 end
 
 local function setupPlayer(player: Player)
+	DevDataReset.WaitForPreloadReset(player.UserId)
+	if not player.Parent then
+		return
+	end
 	local st: PlayerTutorialState = {
 		Completed = false,
 		Loaded = false,
@@ -671,6 +676,19 @@ function TutorialService.Init()
 		return
 	end
 	initialized = true
+
+	DevDataReset.RegisterCacheReset("TutorialService", function(userId: number, onlinePlayer: Player?)
+		pendingCompletionSave[userId] = nil
+		if onlinePlayer then
+			cleanupPlayer(onlinePlayer)
+			if onlinePlayer.Parent then
+				onlinePlayer:SetAttribute("TutorialActive", false)
+				onlinePlayer:SetAttribute("TutorialStep", TutorialConfig.STEP_NONE)
+				onlinePlayer:SetAttribute("TutorialBoostPrompt", false)
+				onlinePlayer:SetAttribute("TutorialFrozen", false)
+			end
+		end
+	end)
 
 	stateSyncRemote = Remotes.Get("TutorialStateSync")
 	boostClickedRemote = Remotes.Get("TutorialBoostClicked")

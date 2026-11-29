@@ -5,6 +5,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 
+local DevDataReset = require(script.Parent.DevDataReset)
 local Remotes = require(script.Parent.Remotes)
 
 local DATASTORE_NAME = "GlobalIncomePerSec_LAUNCH_V1"
@@ -80,7 +81,7 @@ local function getPlayerCurrentIncome(player: Player): number
 end
 
 local function savePlayerScore(userId: number)
-	if userId <= 0 or not orderedStore then
+	if userId <= 0 or not orderedStore or DevDataReset.IsSaveSuppressed(userId) then
 		return
 	end
 
@@ -243,6 +244,10 @@ local function onPlayerAdded(player: Player)
 	-- Load existing record from OrderedDataStore asynchronously (pcall-protected)
 	if userId > 0 and orderedStore then
 		task.spawn(function()
+			DevDataReset.WaitForPreloadReset(userId)
+			if not player.Parent then
+				return
+			end
 			local store = orderedStore :: OrderedDataStore
 			local ok, savedVal = pcall(function()
 				return store:GetAsync(tostring(userId))
@@ -268,6 +273,14 @@ local function onPlayerAdded(player: Player)
 		leaderboardUpdatedRemote:FireClient(player, cachedEntries, getSecondsUntilNextRefresh())
 	end
 end
+
+DevDataReset.RegisterCacheReset("GlobalLeaderboard", function(userId: number, onlinePlayer: Player?)
+	bestIncomeByUserId[userId] = nil
+	lastSavedByUserId[userId] = nil
+	if onlinePlayer and onlinePlayer.Parent then
+		onlinePlayer:SetAttribute("BestCashPerSec", 0)
+	end
+end)
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in Players:GetPlayers() do

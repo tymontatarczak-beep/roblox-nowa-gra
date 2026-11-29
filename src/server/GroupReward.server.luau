@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GroupRewardConfig = require(Shared:WaitForChild("GroupRewardConfig"))
+local DevDataReset = require(script.Parent.DevDataReset)
 local Remotes = require(script.Parent.Remotes)
 
 local DATASTORE_NAME = "GroupRewardClaimed_LAUNCH_V1"
@@ -37,6 +38,10 @@ end
 
 local function loadClaimState(player: Player)
 	local userId = player.UserId
+	DevDataReset.WaitForPreloadReset(userId)
+	if not player.Parent then
+		return
+	end
 	if claimedByUserId[userId] then
 		player:SetAttribute("GroupRewardClaimed", true)
 		loadedByUserId[userId] = true
@@ -65,7 +70,7 @@ local function loadClaimState(player: Player)
 end
 
 local function saveClaimState(userId: number)
-	if userId <= 0 or not claimStore then
+	if userId <= 0 or not claimStore or DevDataReset.IsSaveSuppressed(userId) then
 		pendingClaimSave[userId] = nil
 		return
 	end
@@ -94,6 +99,15 @@ end
 local function onPlayerAdded(player: Player)
 	task.spawn(loadClaimState, player)
 end
+
+DevDataReset.RegisterCacheReset("GroupReward", function(userId: number, onlinePlayer: Player?)
+	claimedByUserId[userId] = nil
+	loadedByUserId[userId] = nil
+	pendingClaimSave[userId] = nil
+	if onlinePlayer and onlinePlayer.Parent then
+		onlinePlayer:SetAttribute("GroupRewardClaimed", false)
+	end
+end)
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in Players:GetPlayers() do

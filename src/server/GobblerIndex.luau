@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GobblerIndexConfig = require(Shared:WaitForChild("GobblerIndexConfig"))
+local DevDataReset = require(script.Parent.DevDataReset)
 local Remotes = require(script.Parent.Remotes)
 
 type PlayerIndexData = {
@@ -184,7 +185,7 @@ local function savePlayerDataNow(player: Player)
 	if not data or not data.Dirty or not data.Loaded then
 		return
 	end
-	if player.UserId <= 0 or not indexStore then
+	if player.UserId <= 0 or not indexStore or DevDataReset.IsSaveSuppressed(player.UserId) then
 		data.Dirty = false
 		return
 	end
@@ -218,6 +219,10 @@ local function scheduleSave(player: Player)
 end
 
 local function loadPlayerData(player: Player)
+	DevDataReset.WaitForPreloadReset(player.UserId)
+	if not player.Parent then
+		return
+	end
 	local data = getOrCreateData(player)
 	applyPlayerAttributes(player, data)
 
@@ -451,6 +456,20 @@ function GobblerIndex.Init()
 		return
 	end
 	initialized = true
+
+	DevDataReset.RegisterCacheReset("GobblerIndex", function(_userId: number, onlinePlayer: Player?)
+		if onlinePlayer then
+			local fresh = createEmptyData()
+			fresh.Loaded = true
+			dataByPlayer[onlinePlayer] = fresh
+			saveScheduled[onlinePlayer] = nil
+			claimBusy[onlinePlayer] = nil
+			if onlinePlayer.Parent then
+				applyPlayerAttributes(onlinePlayer, fresh)
+				syncToClient(onlinePlayer)
+			end
+		end
+	end)
 
 	syncRemote = Remotes.Get("GobblerIndexSync")
 	local reqRemote = Remotes.Get("RequestGobblerIndex")

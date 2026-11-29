@@ -17,6 +17,7 @@ local ShopConfig = require(Shared:WaitForChild("ShopConfig"))
 local TrainingConfig = require(Shared:WaitForChild("TrainingConfig"))
 local ZoneConfig = require(Shared:WaitForChild("ZoneConfig"))
 local CoreInventory = require(script.Parent.CoreInventory)
+local DevDataReset = require(script.Parent.DevDataReset)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local PotionService = require(script.Parent.PotionService)
 local Remotes = require(script.Parent.Remotes)
@@ -73,15 +74,48 @@ local function getStoreKey(userId: number): string
 end
 
 local function createEmptyData(): PlayerShopData
+	local owned: { [string]: boolean } = {}
+	for _, gp in ShopConfig.Gamepasses do
+		owned[gp.Key] = false
+	end
 	return {
 		StrengthDoubles = 0,
 		SavedTrainingLevel = 1,
 		ProcessedReceipts = {},
 		ReceiptSet = {},
-		OwnedGamepasses = {},
+		OwnedGamepasses = owned,
 		Loaded = false,
 		Dirty = false,
 	}
+end
+
+local function checkGamepassOwnership(userId: number, gamePassId: number): (boolean, boolean)
+	-- Local Server test players (Player1, Player2, ...) have negative UserIds; never treat them as owners
+	if userId <= 0 or gamePassId <= 0 then
+		return true, false
+	end
+
+	local lastErr: any = nil
+	for attempt = 1, 2 do
+		local ok, result = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(userId, gamePassId)
+		end)
+		if ok then
+			return true, result == true
+		end
+		lastErr = result
+		if attempt < 2 then
+			task.wait(0.35)
+		end
+	end
+
+	warn(string.format(
+		"[ShopService] UserOwnsGamePassAsync failed for userId=%d gamePassId=%d: %s",
+		userId,
+		gamePassId,
+		tostring(lastErr)
+	))
+	return false, false
 end
 
 local function getOrCreateData(player: Player): PlayerShopData
@@ -133,8 +167,12 @@ local function isResetShopOnRejoin(): boolean
 	return RunService:IsStudio() and ShopConfig.RESET_SHOP_ON_REJOIN == true
 end
 
+local function isGamepassForcedUnowned(player: Player, gamepassKey: string?): boolean
+	return ShopConfig.IsGamepassForcedUnownedForTesting(player.UserId, gamepassKey)
+end
+
 local function savePlayerData(player: Player): boolean
-	if isResetShopOnRejoin() then
+	if isResetShopOnRejoin() or DevDataReset.IsSaveSuppressed(player.UserId) then
 		return true
 	end
 	local data = dataByPlayer[player]
@@ -367,11 +405,16 @@ local function notifyPurchaseResult(
 	end
 end
 
-local function grantGamepass(player: Player, gp: ShopConfig.ShopGamepass)
+local function grantGamepass(player: Player, gp: ShopConfig.ShopGamepass, showUnlockNotice: boolean)
 	local data = getOrCreateData(player)
+	local alreadyOwned = data.OwnedGamepasses[gp.Key] == true
 	data.OwnedGamepasses[gp.Key] = true
 	applyPlayerAttributes(player, data)
 	syncPlayerState(player)
+
+	if alreadyOwned or not showUnlockNotice then
+		return
+	end
 
 	local msg = string.format(
 		'🎟️ Unlocked Gamepass: <font color="#FFD43B">%s</font>!',
@@ -414,13 +457,18 @@ local function handlePurchaseRequest(player: Player, productKey: any)
 			return
 		end
 
-		-- Verify ownership via MarketplaceService before prompting
-		local okCheck, owns = pcall(function()
-			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, gamepass.GamepassId)
-		end)
-		if okCheck and owns == true then
-			grantGamepass(player, gamepass)
-			return
+		-- Verify live ownership via MarketplaceService before prompting
+		-- (skipped when Studio RESET_SHOP_ON_REJOIN or FORCE_GAMEPASS_UNOWNED_FOR_TESTING is active
+		-- so the creator / test account can test PromptGamePassPurchase cleanly)
+		if not isResetShopOnRejoin() and not isGamepassForcedUnowned(player, gamepass.Key) then
+			local okCheck, owns = checkGamepassOwnership(player.UserId, gamepass.GamepassId)
+			if okCheck and owns then
+				grantGamepass(player, gamepass, false)
+				if noticeRemote then
+					noticeRemote:FireClient(player, string.format('✅ You already own <font color="#FFD43B">%s</font>!', gamepass.DisplayName))
+				end
+				return
+			end
 		end
 
 		pcall(function()
@@ -570,7 +618,14 @@ local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurch
 end
 
 local function loadPlayerData(player: Player)
-	local data = getOrCreateData(player)
+	DevDataReset.WaitForPreloadReset(player.UserId)
+	if not player.Parent then
+		return
+	end
+
+	-- Always start from a clean cache object on join so no stale state lingers
+	local data = createEmptyData()
+	dataByPlayer[player] = data
 	applyPlayerAttributes(player, data)
 
 	-- Temporary Studio test mode: reset all shop test purchases cleanly on every rejoin
@@ -579,7 +634,9 @@ local function loadPlayerData(player: Player)
 		data.SavedTrainingLevel = 1
 		table.clear(data.ProcessedReceipts)
 		table.clear(data.ReceiptSet)
-		table.clear(data.OwnedGamepasses)
+		for _, gp in ShopConfig.Gamepasses do
+			data.OwnedGamepasses[gp.Key] = false
+		end
 		data.Loaded = true
 		data.Dirty = false
 		player:SetAttribute("TrainingLevel", 1)
@@ -610,16 +667,27 @@ local function loadPlayerData(player: Player)
 		end
 	end
 
-	-- Check live Gamepass ownership via MarketplaceService:UserOwnsGamePassAsync
+	-- Check live Gamepass ownership strictly on the server via MarketplaceService:UserOwnsGamePassAsync
+	-- (when FORCE_GAMEPASS_UNOWNED_FOR_TESTING is active for this player/gamepass, force UNOWNED so
+	-- the shop displays the Robux price and allows PromptGamePassPurchase testing)
+	local anyForcedUnowned = false
 	for _, gp in ShopConfig.Gamepasses do
-		if gp.GamepassId > 0 and player.Parent then
-			local ok, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, gp.GamepassId)
-			end)
-			if ok and owns == true then
-				data.OwnedGamepasses[gp.Key] = true
+		if player.Parent then
+			if isGamepassForcedUnowned(player, gp.Key) then
+				data.OwnedGamepasses[gp.Key] = false
+				anyForcedUnowned = true
+			elseif data.OwnedGamepasses[gp.Key] ~= true then
+				local ok, owns = checkGamepassOwnership(player.UserId, gp.GamepassId)
+				data.OwnedGamepasses[gp.Key] = (ok and owns == true)
 			end
 		end
+	end
+	if anyForcedUnowned then
+		warn(string.format(
+			"[ShopService] TEST MODE: FORCE_GAMEPASS_UNOWNED_FOR_TESTING active for %s (UserId=%d) — Gamepasses treated as UNOWNED. Set ShopConfig.FORCE_GAMEPASS_UNOWNED_FOR_TESTING = false before live release!",
+			player.Name,
+			player.UserId
+		))
 	end
 
 	data.Loaded = true
@@ -638,11 +706,30 @@ local function loadPlayerData(player: Player)
 	syncPlayerState(player)
 end
 
+function ShopService.OwnsGamepass(player: Player, gamepassKey: string): boolean
+	local data = dataByPlayer[player]
+	return if data then data.OwnedGamepasses[gamepassKey] == true else false
+end
+
 function ShopService.Init()
 	if initialized then
 		return
 	end
 	initialized = true
+
+	DevDataReset.RegisterCacheReset("ShopService", function(_userId: number, onlinePlayer: Player?)
+		if onlinePlayer then
+			saveScheduled[onlinePlayer] = nil
+			local fresh = createEmptyData()
+			fresh.Loaded = true
+			dataByPlayer[onlinePlayer] = fresh
+			if onlinePlayer.Parent then
+				onlinePlayer:SetAttribute("TrainingLevel", 1)
+				applyPlayerAttributes(onlinePlayer, fresh)
+				syncPlayerState(onlinePlayer)
+			end
+		end
+	end)
 
 	requestPurchaseRemote = Remotes.Get("RequestShopPurchase")
 	requestStateRemote = Remotes.Get("RequestShopState")
@@ -658,7 +745,7 @@ function ShopService.Init()
 		end
 		local gp = ShopConfig.GetGamepassById(gamePassId)
 		if gp then
-			grantGamepass(player, gp)
+			grantGamepass(player, gp, true)
 		end
 	end)
 

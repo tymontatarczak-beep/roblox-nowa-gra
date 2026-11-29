@@ -23,6 +23,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BaseUpgradeConfig = require(Shared:WaitForChild("BaseUpgradeConfig"))
+local DevDataReset = require(script.Parent.DevDataReset)
 local Remotes = require(script.Parent.Remotes)
 
 local DATASTORE_NAME = "OfflineCash_LAUNCH_V1"
@@ -228,7 +229,7 @@ local function computePileScale(amount: number): number
 end
 
 local function savePlayerDataNow(userId: number, offlinePerSec: number, unclaimedCash: number)
-	if userId <= 0 or not offlineStore then
+	if userId <= 0 or not offlineStore or DevDataReset.IsSaveSuppressed(userId) then
 		return
 	end
 	local store = offlineStore :: DataStore
@@ -520,6 +521,10 @@ local function loadAndSpawnForPlayer(player: Player)
 		return
 	end
 	local userId = player.UserId
+	DevDataReset.WaitForPreloadReset(userId)
+	if not player.Parent then
+		return
+	end
 
 	-- Load saved offline timestamp & rate from DataStore (pcall-protected)
 	local savedLeaveTime = 0
@@ -641,6 +646,28 @@ function OfflineCash.Init()
 		return
 	end
 	initialized = true
+
+	DevDataReset.RegisterCacheReset("OfflineCash", function(userId: number, onlinePlayer: Player?)
+		loadedByUserId[userId] = nil
+		leavingByUserId[userId] = nil
+		if onlinePlayer then
+			pendingCashByPlayer[onlinePlayer] = 0
+			lastKnownOfflinePerSec[onlinePlayer] = 0
+			claimingByPlayer[onlinePlayer] = nil
+			if onlinePlayer.Parent then
+				onlinePlayer:SetAttribute("PendingOfflineCash", 0)
+				onlinePlayer:SetAttribute("OfflineCashPerSec", 0)
+				onlinePlayer:SetAttribute("OfflineCashPerDay", 0)
+				local plot = getPlayerPlot(onlinePlayer)
+				if plot then
+					destroyPlotPile(plot)
+					plot:SetAttribute("PendingOfflineCash", 0)
+					plot:SetAttribute("OfflineCashPerSec", 0)
+					plot:SetAttribute("OfflineCashPerDay", 0)
+				end
+			end
+		end
+	end)
 
 	offlineCashClaimedRemote = Remotes.Get("OfflineCashClaimed")
 

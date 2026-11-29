@@ -2149,19 +2149,20 @@ function RobuxShop.Init()
 			end
 		end
 
-		-- 3) GAMEPASSES (OWNED! state)
+		-- 3) GAMEPASSES (OWNED! state synced strictly from server)
 		for _, handle in gamepassHandles do
 			local isOwned = ownedGamepasses[handle.Config.Key] == true
-				or player:GetAttribute(handle.Config.AttributeName) == true
 			if isOwned then
 				handle.RobuxIcon.Visible = false
 				handle.PriceLbl.Text = "OWNED!"
 				handle.BuyBtn.Active = false
+				handle.BuyBtn.Interactable = false
 				handle.BuyGrad.Color = ColorSequence.new(rgb(255, 224, 72), rgb(232, 148, 22))
 			else
 				handle.RobuxIcon.Visible = true
 				handle.PriceLbl.Text = tostring(handle.Config.RobuxPrice)
 				handle.BuyBtn.Active = true
+				handle.BuyBtn.Interactable = true
 				handle.BuyGrad.Color = ColorSequence.new(rgb(114, 255, 62), rgb(34, 206, 28))
 			end
 		end
@@ -2249,10 +2250,8 @@ function RobuxShop.Init()
 			trainingLevel = payload.TrainingLevel
 		end
 		if type(payload.OwnedGamepasses) == "table" then
-			for k, v in payload.OwnedGamepasses do
-				if type(k) == "string" then
-					ownedGamepasses[k] = (v == true)
-				end
+			for _, gp in ShopConfig.Gamepasses do
+				ownedGamepasses[gp.Key] = (payload.OwnedGamepasses[gp.Key] == true)
 			end
 		end
 		refreshDynamicBanners()
